@@ -75,6 +75,19 @@ export class AccountInfoComponent {
     readonly currentPlaylist = computed(
         () => this.data.playlist ?? this.xtreamStore.currentPlaylist()
     );
+    /** Fuente gestionada por el panel de Zenit Play: no se muestran servidor ni usuario. */
+    readonly familyManaged = computed(() => {
+        const playlist = this.currentPlaylist() as
+            | { id?: string; _id?: string }
+            | null
+            | undefined;
+        const id = playlist?._id ?? playlist?.id;
+        try {
+            return !!id && localStorage.getItem('family.playlistId') === id;
+        } catch {
+            return false;
+        }
+    });
     readonly loadState = signal<AccountLoadState>('loading');
     readonly requestsPaused = signal(false);
     readonly accountInfo = signal<XtreamAccountInfo | null>(null);
@@ -94,8 +107,8 @@ export class AccountInfoComponent {
         return (
             playlist?.title ||
             playlist?.name ||
-            info?.server_info?.url ||
-            info?.user_info?.username ||
+            (this.familyManaged() ? null : info?.server_info?.url) ||
+            (this.familyManaged() ? null : info?.user_info?.username) ||
             '-'
         );
     });
@@ -180,11 +193,15 @@ export class AccountInfoComponent {
             value: this.accountInfo()?.user_info?.status || '-',
             tone: this.isActive() ? 'positive' : undefined,
         },
-        {
-            labelKey: 'XTREAM.ACCOUNT_INFO.USERNAME',
-            value: this.accountInfo()?.user_info?.username || '-',
-            mono: true,
-        },
+        ...(this.familyManaged()
+            ? []
+            : [
+                  {
+                      labelKey: 'XTREAM.ACCOUNT_INFO.USERNAME',
+                      value: this.accountInfo()?.user_info?.username || '-',
+                      mono: true,
+                  },
+              ]),
         {
             labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
             value: this.activeConnectionsLabel(),

@@ -339,7 +339,11 @@ async function handleApi(request, env, url) {
       return json(out);
     }
 
-    // Web: descarga el Worker, probando los servidores en orden.
+    // Web: el Worker tendría que descargar la lista del proveedor. Desactivado por defecto
+    // para que Cloudflare no contacte nunca con ningún proveedor (WEB_PLAYLIST = "on" lo activa).
+    if (env.WEB_PLAYLIST !== "on") {
+      return json({ error: "La versión web no está disponible. Usa la app Zenit Play en tu Mac, Android TV o Fire TV." }, 403);
+    }
     const { res, error } = await fetchFirstWorking(src.urls, env);
     if (!res) return json({ error }, 502);
     return new Response(res.body, {

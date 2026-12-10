@@ -127,7 +127,7 @@ async function downloadM3uViaPanel(
         headers: { authorization: `Bearer ${token}` },
         cache: 'no-store',
     });
-    if (res.status === 401 || res.status === 403) throw new SessionExpired();
+    if (res.status === 401) throw new SessionExpired();
     if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `Error ${res.status}`);
@@ -234,7 +234,10 @@ export async function syncFamilyPlaylist(
         // Con fuente guardada se sigue usando; sin ella, se avisa.
         if (!existing) {
             showFamilyNotice(
-                'No se ha podido cargar tu lista. Comprueba la conexión o avisa al administrador.'
+                isInstalledApp()
+                    ? 'No se ha podido cargar tu lista. Comprueba la conexión o avisa al administrador.'
+                    : (error as Error)?.message ||
+                          'No se ha podido cargar tu lista.'
             );
         }
     } finally {
