@@ -25,7 +25,10 @@ export interface ZenitAudioNotice {
 }
 
 const SILENT_AFTER_MS = 4500;
-const RESTORE_GIVE_UP_MS = 9000;
+/** Si al volver a la pista buena tarda más que esto, se recarga el canal. */
+const RESTORE_RELOAD_AFTER_MS = 6000;
+/** Tiempo máximo esperando a que vuelva el sonido tras recargar. */
+const RECOVER_MAX_MS = 25000;
 const NO_STATS_NOTICE_MS = 2500;
 const STALE_STATS_GRACE_MS = 1500;
 
@@ -85,6 +88,8 @@ export class ZenitAudioSwitchWatcher {
     private currentTrackId: number | null = null;
     private lastGoodTrackId: number | null = null;
     private statsSupported = false;
+    /** Primera pista de cada emisión: la que MPV elige solo al abrirla. */
+    private readonly initialTrack = new Map<string, number>();
 
     private switching = false;
     private restoring = false;
@@ -93,25 +98,28 @@ export class ZenitAudioSwitchWatcher {
     private sawGap = false;
     private timer: ReturnType<typeof setTimeout> | null = null;
     private latest: EmbeddedMpvSession | null = null;
+    /** Canal recargado para recuperar el sonido: el aviso sigue hasta que suene. */
+    private recovering: { streamUrl: string; deadline: number } | null = null;
 
     constructor(
         private readonly setAudioTrack: (trackId: number) => Promise<void>,
         private readonly labelFor: (
             track: EmbeddedMpvAudioTrack,
             index: number
-        ) => string
+        ) => string,
+        private readonly reload: () => void = () => undefined
     ) {}
 
     observe(session: EmbeddedMpvSession | null): void {
         this.latest = session;
         if (!session || session.status === 'closed') {
-            this.reset(null);
+            if (this.streamKey !== null) this.reset(null);
             return;
         }
 
         const key = `${session.id}|${session.streamUrl}`;
         if (key !== this.streamKey) {
-            this.reset(key);
+            this.reset(key, session.streamUrl);
         }
 
         if (reportsAudioStats(session)) this.statsSupported = true;
@@ -119,12 +127,26 @@ export class ZenitAudioSwitchWatcher {
         const trackId = session.selectedAudioTrackId;
         const audible = hasAudio(session);
 
+        if (this.recovering) {
+            if (audible && session.status === 'playing') {
+                this.recovering = null;
+                this.finishOk(session);
+            }
+            if (trackId !== null && this.currentTrackId === null)
+                this.currentTrackId = trackId;
+            return;
+        }
+
         if (trackId !== this.currentTrackId) {
             const previous = this.currentTrackId;
             this.currentTrackId = trackId;
             if (previous === null || trackId === null) {
                 // Primera pista de la emisión (o sin audio): es la base.
-                if (trackId !== null && audible) this.lastGoodTrackId = trackId;
+                if (trackId !== null) {
+                    if (!this.initialTrack.has(session.streamUrl))
+                        this.initialTrack.set(session.streamUrl, trackId);
+                    if (audible) this.lastGoodTrackId = trackId;
+                }
                 return;
             }
             if (this.restoring && trackId === this.lastGoodTrackId) {
@@ -161,6 +183,7 @@ export class ZenitAudioSwitchWatcher {
 
     dispose(): void {
         this.clearTimer();
+        this.recovering = null;
         this.notice.set(null);
     }
 
@@ -193,10 +216,9 @@ export class ZenitAudioSwitchWatcher {
         }
 
         if (this.restoring) {
-            // Tampoco vuelve el sonido en la anterior: no insistimos más.
-            this.switching = false;
-            this.restoring = false;
-            this.notice.set(null);
+            // Volver a la pista buena está tardando: recargar el canal es
+            // más rápido que esperar a MPV (vuelve con la pista de siempre).
+            this.startRecovery(session, this.lastGoodTrackId);
             return;
         }
 
@@ -213,14 +235,13 @@ export class ZenitAudioSwitchWatcher {
 
         if (back === null || back === silentId) {
             this.switching = false;
-            this.notice.set({
-                kind: 'silent',
-                text: 'Esta pista no tiene sonido ahora mismo. Prueba con otra.',
-            });
-            this.timer = setTimeout(() => {
-                this.timer = null;
-                this.notice.set(null);
-            }, 4000);
+            this.flash('Esta pista no tiene sonido ahora mismo. Prueba con otra.');
+            return;
+        }
+
+        if (back === this.initialTrack.get(session.streamUrl)) {
+            // La buena es la que el canal trae de serie: recargar es lo más rápido.
+            this.startRecovery(session, back);
             return;
         }
 
@@ -234,12 +255,57 @@ export class ZenitAudioSwitchWatcher {
                 back
             )}…`,
         });
-        this.timer = setTimeout(() => this.onTimeout(), RESTORE_GIVE_UP_MS);
-        void this.setAudioTrack(back).catch(() => {
-            this.switching = false;
-            this.restoring = false;
-            this.notice.set(null);
+        this.timer = setTimeout(() => this.onTimeout(), RESTORE_RELOAD_AFTER_MS);
+        void this.setAudioTrack(back).catch(() => this.startRecovery(session, back));
+    }
+
+    /** Recarga el canal y deja el aviso hasta que vuelva a sonar. */
+    private startRecovery(
+        session: EmbeddedMpvSession,
+        back: number | null
+    ): void {
+        this.clearTimer();
+        this.switching = false;
+        this.restoring = false;
+        const name =
+            back !== null && back === this.initialTrack.get(session.streamUrl)
+                ? ` con ${this.describe(session, back)}`
+                : '';
+        this.recovering = {
+            streamUrl: session.streamUrl,
+            deadline: Date.now() + RECOVER_MAX_MS,
+        };
+        this.notice.set({
+            kind: 'restoring',
+            text: `Esta pista no tiene sonido. Recargando el canal${name}…`,
         });
+        this.armRecoveryTimeout();
+        this.reload();
+    }
+
+    private armRecoveryTimeout(): void {
+        if (!this.recovering) return;
+        this.clearTimer();
+        this.timer = setTimeout(
+            () => {
+                this.timer = null;
+                if (!this.recovering) return;
+                this.recovering = null;
+                this.flash(
+                    'El sonido no vuelve. Prueba a cambiar de canal y volver.'
+                );
+            },
+            Math.max(0, this.recovering.deadline - Date.now())
+        );
+    }
+
+    private flash(text: string): void {
+        this.clearTimer();
+        this.notice.set({ kind: 'silent', text });
+        this.timer = setTimeout(() => {
+            this.timer = null;
+            this.notice.set(null);
+        }, 5000);
     }
 
     private finishOk(session: EmbeddedMpvSession): void {
@@ -258,11 +324,22 @@ export class ZenitAudioSwitchWatcher {
     private describe(session: EmbeddedMpvSession, trackId: number): string {
         const index = session.audioTracks.findIndex((t) => t.id === trackId);
         if (index < 0) return `la pista ${trackId}`;
-        return `«${this.labelFor(session.audioTracks[index], index)}»`;
+        const label = this.labelFor(session.audioTracks[index], index).replace(
+            / · sin sonido/g,
+            ''
+        );
+        return `«${label}»`;
     }
 
-    private reset(key: string | null): void {
+    private reset(key: string | null, streamUrl: string | null = null): void {
         this.clearTimer();
+        // Un cambio de canal cancela la recuperación; la recarga del mismo, no.
+        if (
+            this.recovering &&
+            ((streamUrl !== null && streamUrl !== this.recovering.streamUrl) ||
+                Date.now() > this.recovering.deadline)
+        )
+            this.recovering = null;
         this.streamKey = key;
         this.currentTrackId = null;
         this.lastGoodTrackId = null;
@@ -271,7 +348,8 @@ export class ZenitAudioSwitchWatcher {
         this.restoring = false;
         this.targetTrackId = null;
         this.sawGap = false;
-        this.notice.set(null);
+        if (this.recovering) this.armRecoveryTimeout();
+        else this.notice.set(null);
     }
 
     private clearTimer(): void {

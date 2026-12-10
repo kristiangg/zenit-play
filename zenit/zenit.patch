@@ -12,6 +12,33 @@ index 2693d43..063d1f0 100644
  
          await module.finishStartupAfterFirstLoad();
  
+diff --git a/apps/tv/src/main.tsx b/apps/tv/src/main.tsx
+index ed10f94..cc248bf 100644
+--- a/apps/tv/src/main.tsx
++++ b/apps/tv/src/main.tsx
+@@ -3,6 +3,7 @@ import { startTvLog } from '@iptvnator/tv/data-access';
+ import { TvApp } from '@iptvnator/tv/feature';
+ import { currentTvPlatform } from '@iptvnator/tv/ui';
+ import { tvPlatformLabels } from '@iptvnator/tv/util';
++import { zenitStart } from './zenit/zenit-start';
+ import './tokens.css';
+ import './theme.css';
+ import './horizontal-rail.css';
+@@ -17,9 +18,13 @@ startTvLog({
+     version: __TV_BUILD_INFO__.version,
+     platform: tvPlatformLabels[currentTvPlatform()],
+ });
+-render(<TvApp buildInfo={__TV_BUILD_INFO__} />, root);
++// Zenit Play: primero el acceso con usuario y contraseña y la fuente del panel.
++void zenitStart().then(() =>
++    render(<TvApp buildInfo={__TV_BUILD_INFO__} />, root)
++);
+ 
+ import './settings.css';
+ import './dialog.css';
+ import './about.css';
+ import './focus.css';
++import './zenit/zenit-tv.css';
 diff --git a/apps/web/src/app/app-language-preference.ts b/apps/web/src/app/app-language-preference.ts
 index f66d043..c73b633 100644
 --- a/apps/web/src/app/app-language-preference.ts
@@ -93,6 +120,20 @@ index 4802425..b5db364 100644
          // Splash is rendered eagerly by index.html so the user sees something
          // immediately instead of a blank Material-grey background. Once Angular
          // is bootstrapped, AppComponent has rendered and we can drop the
+diff --git a/apps/web/src/styles.scss b/apps/web/src/styles.scss
+index 1f92aec..61c31e0 100644
+--- a/apps/web/src/styles.scss
++++ b/apps/web/src/styles.scss
+@@ -416,3 +416,9 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
+ .channel-scroll-focus:focus-visible {
+     @include focus-ring.focus-ring-declarations($offset: -2px);
+ }
++
++// ─── Zenit Play: TV ───────────────────────────────────────────────────────────
++// Con el mando no hay teclado: fuera los atajos tipo Ctrl+K / Ctrl+S.
++html.tv-shell :is(kbd, .settings-kbd, .palette-search__kbd) {
++    display: none !important;
++}
 diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
 index fd04c52..d3a78dc 100644
 --- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
@@ -220,20 +261,141 @@ index 89121af..9722fc9 100644
          {
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
-diff --git a/apps/web/src/styles.scss b/apps/web/src/styles.scss
-index 1f92aec..61c31e0 100644
---- a/apps/web/src/styles.scss
-+++ b/apps/web/src/styles.scss
-@@ -416,3 +416,9 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
- .channel-scroll-focus:focus-visible {
-     @include focus-ring.focus-ring-declarations($offset: -2px);
- }
-+
-+// ─── Zenit Play: TV ───────────────────────────────────────────────────────────
-+// Con el mando no hay teclado: fuera los atajos tipo Ctrl+K / Ctrl+S.
-+html.tv-shell :is(kbd, .settings-kbd, .palette-search__kbd) {
-+    display: none !important;
+diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
+index abf0b4c..4957494 100644
+--- a/libs/tv/data-access/src/player.ts
++++ b/libs/tv/data-access/src/player.ts
+@@ -1,6 +1,22 @@
+ import { Media, Playback, Progress } from '@iptvnator/tv/util';
+ import { tvLog } from './tv-log';
+ 
++/** Zenit Play: puente con el reproductor nativo de Android (android-shell.ts). */
++interface ZenitPlayer {
++    current(kind: string, url: string): void;
++    play(
++        url: string,
++        startSeconds: number
++    ): Promise<{
++        positionMs: number;
++        durationMs: number;
++        started: boolean;
++        ended: boolean;
++        failed: boolean;
++    } | null>;
++    leave(): void;
 +}
++
+ /** The stream's file type from its path, never the address itself. */
+ function mediaType(url: string) {
+     try {
+@@ -139,6 +155,44 @@ export class NativePlayer {
+         this.revision = revision;
+         this.lastPlayback = { sourceId: item.sourceId, url: playback.url };
+         this.opened = Date.now();
++        // Zenit Play (Android TV / Fire TV): películas y episodios se ven en el
++        // reproductor nativo de Android, más fluido y con selección de audio.
++        const zenit = (window as unknown as { __zenitPlayer?: ZenitPlayer })
++            .__zenitPlayer;
++        zenit?.current(item.kind, playback.url);
++        if (zenit && item.kind !== 'live') {
++            const result = await zenit.play(
++                playback.url,
++                Number.isFinite(resume) && resume > 0 ? resume : 0
++            );
++            if (generation !== this.generation) return;
++            if (result && (result.started || result.positionMs > 0)) {
++                const seconds = Math.max(0, result.positionMs / 1000);
++                const duration = Math.max(0, result.durationMs / 1000);
++                const watched =
++                    result.ended || (duration > 0 && seconds / duration > 0.95);
++                const progress: Progress = {
++                    item,
++                    seconds,
++                    duration,
++                    updated: Date.now(),
++                    revision: this.revision,
++                    ...(watched ? { watched: true } : {}),
++                };
++                this.save(progress).catch(() =>
++                    this.saveFailure(
++                        'Viewing progress could not be saved. Free TV storage and retry.',
++                        () => this.save(progress),
++                        progress
++                    )
++                );
++                this.item = undefined;
++                zenit.leave();
++                this.changed();
++                return;
++            }
++            // Si el reproductor nativo no arranca, se intenta aquí mismo.
++        }
+         tvLog().info(
+             'player',
+             `Opening ${item.kind} (${mediaType(playback.url)})`
+diff --git a/libs/tv/data-access/src/provider-gateway.ts b/libs/tv/data-access/src/provider-gateway.ts
+index f66a15a..c11035b 100644
+--- a/libs/tv/data-access/src/provider-gateway.ts
++++ b/libs/tv/data-access/src/provider-gateway.ts
+@@ -25,6 +25,13 @@ let webOs: WebOsDeviceService | undefined;
+  * Another shell (for example Android TV) adds its locator here.
+  */
+ export function deviceServiceLocator(): DeviceServiceLocator | undefined {
++    // Zenit Play: en Android TV / Fire TV, el backend Java de la app.
++    const zenit =
++        typeof window === 'undefined'
++            ? undefined
++            : (window as unknown as { __zenitDeviceService?: DeviceServiceLocator })
++                  .__zenitDeviceService;
++    if (zenit) return zenit;
+     if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
+     return undefined;
+ }
+diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
+index efdee1c..189a9cc 100644
+--- a/libs/tv/feature/src/app.tsx
++++ b/libs/tv/feature/src/app.tsx
+@@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
+ import { Home, CatalogScreen } from './screens';
+ import { Detail } from './detail';
+ import { useDetailSeason } from './use-detail-season';
++import { ZenitAccount } from './zenit-account';
+ import { Live } from './live';
+ import { Backdrop, TvIcon } from '@iptvnator/tv/ui';
+ import { useMetadata } from './use-metadata';
+@@ -34,7 +35,7 @@ import type { FilmographyMemory } from './use-filmography-search';
+ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+     const personMemory = useRef<FilmographyMemory>(new WeakMap());
+     const settingsMemory = useRef<SettingsMemory>({
+-        category: 'connection',
++        category: 'appearance',
+         controls: {},
+         scroll: {},
+     });
+@@ -245,7 +246,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+                         detailsBusy={seriesDetails.busy || homeActions.pending}
+                     />
+                 ) : r.view === 'sources' ? (
+-                    <Sources tv={tv} />
++                    // Zenit Play: sin pantalla de fuentes (no se enseña el proveedor).
++                    <ZenitAccount tv={tv} />
+                 ) : r.view === 'settings' ? (
+                     <Settings
+                         tv={tv}
+diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
+index 984ca05..a032823 100644
+--- a/libs/tv/feature/src/settings-navigation.ts
++++ b/libs/tv/feature/src/settings-navigation.ts
+@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+ import type { JSX } from 'preact';
+ 
+ export const settingsCategories = [
+-    ['connection', 'Connection', 'Home server & diagnostics'],
+-    ['library', 'Library & sync', 'Shared sources'],
++    // Zenit Play: sin "Connection" ni "Library & sync" (la fuente la da el panel).
+     ['appearance', 'Appearance', 'Home composition'],
+     ['epg', 'Programme guide', 'Provider schedules'],
+     ['playback', 'Playback', 'Autoplay next episode'],
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
 index 7359512..2c82c09 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
@@ -399,7 +561,7 @@ index 3cd9a4f..6c444eb 100644
 +    }
 +}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..f228725 100644
+index 9e51ba8..4898210 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 @@ -64,6 +64,10 @@ import {
@@ -413,19 +575,20 @@ index 9e51ba8..f228725 100644
  import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
  
  const RECORDING_MESSAGE_DISMISS_DELAY_MS = 5000;
-@@ -131,6 +135,11 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -131,6 +135,12 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
       */
      private readonly translationsTick = injectTranslationTick();
      readonly controller = inject(EmbeddedMpvSessionController);
 +    /** Zenit Play: aviso al cambiar de audio y vuelta atrás si no suena. */
 +    readonly zenitAudio = new ZenitAudioSwitchWatcher(
 +        (trackId) => this.controller.setAudioTrack(trackId),
-+        (track, index) => this.trackLabel(track, index)
++        (track, index) => this.trackLabel(track, index),
++        () => this.retry()
 +    );
      private readonly videoFitSessionId = computed(() =>
          this.controller.sessionId()
      );
-@@ -431,6 +440,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -431,6 +441,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -436,7 +599,7 @@ index 9e51ba8..f228725 100644
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +718,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +719,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
@@ -444,7 +607,7 @@ index 9e51ba8..f228725 100644
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1006,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1007,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
@@ -452,96 +615,6 @@ index 9e51ba8..f228725 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
-diff --git a/apps/tv/src/main.tsx b/apps/tv/src/main.tsx
-index ed10f94..cc248bf 100644
---- a/apps/tv/src/main.tsx
-+++ b/apps/tv/src/main.tsx
-@@ -3,6 +3,7 @@ import { startTvLog } from '@iptvnator/tv/data-access';
- import { TvApp } from '@iptvnator/tv/feature';
- import { currentTvPlatform } from '@iptvnator/tv/ui';
- import { tvPlatformLabels } from '@iptvnator/tv/util';
-+import { zenitStart } from './zenit/zenit-start';
- import './tokens.css';
- import './theme.css';
- import './horizontal-rail.css';
-@@ -17,9 +18,13 @@ startTvLog({
-     version: __TV_BUILD_INFO__.version,
-     platform: tvPlatformLabels[currentTvPlatform()],
- });
--render(<TvApp buildInfo={__TV_BUILD_INFO__} />, root);
-+// Zenit Play: primero el acceso con usuario y contraseña y la fuente del panel.
-+void zenitStart().then(() =>
-+    render(<TvApp buildInfo={__TV_BUILD_INFO__} />, root)
-+);
- 
- import './settings.css';
- import './dialog.css';
- import './about.css';
- import './focus.css';
-+import './zenit/zenit-tv.css';
-diff --git a/libs/tv/data-access/src/provider-gateway.ts b/libs/tv/data-access/src/provider-gateway.ts
-index f66a15a..c11035b 100644
---- a/libs/tv/data-access/src/provider-gateway.ts
-+++ b/libs/tv/data-access/src/provider-gateway.ts
-@@ -25,6 +25,13 @@ let webOs: WebOsDeviceService | undefined;
-  * Another shell (for example Android TV) adds its locator here.
-  */
- export function deviceServiceLocator(): DeviceServiceLocator | undefined {
-+    // Zenit Play: en Android TV / Fire TV, el backend Java de la app.
-+    const zenit =
-+        typeof window === 'undefined'
-+            ? undefined
-+            : (window as unknown as { __zenitDeviceService?: DeviceServiceLocator })
-+                  .__zenitDeviceService;
-+    if (zenit) return zenit;
-     if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
-     return undefined;
- }
-diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..189a9cc 100644
---- a/libs/tv/feature/src/app.tsx
-+++ b/libs/tv/feature/src/app.tsx
-@@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
- import { Home, CatalogScreen } from './screens';
- import { Detail } from './detail';
- import { useDetailSeason } from './use-detail-season';
-+import { ZenitAccount } from './zenit-account';
- import { Live } from './live';
- import { Backdrop, TvIcon } from '@iptvnator/tv/ui';
- import { useMetadata } from './use-metadata';
-@@ -34,7 +35,7 @@ import type { FilmographyMemory } from './use-filmography-search';
- export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
-     const personMemory = useRef<FilmographyMemory>(new WeakMap());
-     const settingsMemory = useRef<SettingsMemory>({
--        category: 'connection',
-+        category: 'appearance',
-         controls: {},
-         scroll: {},
-     });
-@@ -245,7 +246,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
-                         detailsBusy={seriesDetails.busy || homeActions.pending}
-                     />
-                 ) : r.view === 'sources' ? (
--                    <Sources tv={tv} />
-+                    // Zenit Play: sin pantalla de fuentes (no se enseña el proveedor).
-+                    <ZenitAccount tv={tv} />
-                 ) : r.view === 'settings' ? (
-                     <Settings
-                         tv={tv}
-diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..a032823 100644
---- a/libs/tv/feature/src/settings-navigation.ts
-+++ b/libs/tv/feature/src/settings-navigation.ts
-@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
- import type { JSX } from 'preact';
- 
- export const settingsCategories = [
--    ['connection', 'Connection', 'Home server & diagnostics'],
--    ['library', 'Library & sync', 'Shared sources'],
-+    // Zenit Play: sin "Connection" ni "Library & sync" (la fuente la da el panel).
-     ['appearance', 'Appearance', 'Home composition'],
-     ['epg', 'Programme guide', 'Provider schedules'],
-     ['playback', 'Playback', 'Autoplay next episode'],
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java
 index c62ed94..7424379 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java

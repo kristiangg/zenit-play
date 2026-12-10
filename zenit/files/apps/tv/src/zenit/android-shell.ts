@@ -12,6 +12,7 @@ type ShellWindow = Window & {
     TvShell?: { postMessage(message: string): void };
     __tvShell?: Record<string, unknown>;
     __zenitDeviceService?: unknown;
+    __zenitPlayer?: unknown;
     webOS?: { platformBack?: () => void };
     webapis?: unknown;
 };
@@ -130,6 +131,7 @@ function installNativeFallback(): void {
                     ? target.src
                     : target.currentSrc || target.src;
             if (!video || !/^https?:\/\//i.test(url)) return;
+            if (nativeFailed.has(url)) return;
             // Un mismo fallo puede llegar por <source> y por <video>.
             if (url === lastUrl && Date.now() - lastAt < 5000) return;
             lastUrl = url;
@@ -140,32 +142,131 @@ function installNativeFallback(): void {
     );
 }
 
-export function openNativePlayer(url: string, video?: HTMLVideoElement): void {
+export interface NativeResult {
+    positionMs: number;
+    durationMs: number;
+    playedMs?: number;
+    started: boolean;
+    ended: boolean;
+    failed: boolean;
+}
+
+/** Direcciones con las que el reproductor nativo ya falló (no repetir). */
+const nativeFailed = new Set<string>();
+
+function newId(): string {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, '0')
+    ).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Abre el reproductor nativo de Android (Media3) y resuelve cuando se cierra.
+ * Resuelve null si no se pudo abrir.
+ */
+export function runNativePlayer(
+    url: string,
+    options: { live: boolean; startSeconds?: number }
+): Promise<NativeResult | null> {
     let path = '';
     try {
         path = new URL(url).pathname;
     } catch {
-        return;
+        return Promise.resolve(null);
     }
+    const id = newId();
+    return new Promise((resolve) => {
+        const onResult = (event: Event) => {
+            const detail = (event as CustomEvent<{ id?: string; result?: NativeResult | null }>)
+                .detail;
+            if (detail?.id !== id) return;
+            window.removeEventListener('iptvnator:android-playback-result', onResult);
+            const result = detail.result ?? null;
+            if (!result || (result.failed && !result.started)) nativeFailed.add(url);
+            resolve(result);
+        };
+        window.addEventListener('iptvnator:android-playback-result', onResult);
+        shellPost('playNative', id, {
+            url,
+            hls: /\.m3u8?$/i.test(path),
+            live: options.live,
+            requiresFreshStreamUrl: false,
+            startTime: options.live ? 0 : (options.startSeconds ?? 0),
+            headers: {},
+            captions: false,
+            volume: 1,
+            audibleVolume: 1,
+        });
+    });
+}
+
+/** Para el vídeo de la página: el proveedor suele permitir una sola conexión. */
+function stopPageVideo(video: HTMLVideoElement | null | undefined): void {
+    if (!video) return;
     try {
-        video?.pause();
+        video.pause();
+        video.removeAttribute('src');
+        video.querySelectorAll('source').forEach((source) => source.remove());
+        video.load();
     } catch {
         /* nada */
     }
-    const id = crypto.randomUUID
-        ? crypto.randomUUID()
-        : '00000000-0000-4000-8000-' +
-          Date.now().toString(16).padStart(12, '0').slice(-12);
-    shellPost('playNative', id, {
-        url,
-        hls: /\.m3u8?$/i.test(path),
-        live: /\/live\//i.test(path),
-        requiresFreshStreamUrl: false,
-        startTime: video && Number.isFinite(video.currentTime) ? video.currentTime : 0,
-        headers: {},
-        captions: false,
-        volume: 1,
-        audibleVolume: 1,
+}
+
+/** Sale de la pantalla completa de la interfaz (como pulsar Atrás). */
+function leaveFullscreen(): void {
+    setTimeout(() => {
+        if (document.querySelector('.native-player.fullscreen'))
+            pressKey('BrowserBack', 461);
+    }, 60);
+}
+
+export function openNativePlayer(url: string, video?: HTMLVideoElement): void {
+    const live = /\/live\//i.test(url);
+    const start = video && !live && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    stopPageVideo(video);
+    void runNativePlayer(url, { live, startSeconds: start }).then(() => {
+        if (live) leaveFullscreen();
+    });
+}
+
+/**
+ * El reproductor de la interfaz llama aquí (parche en player.ts): películas y
+ * episodios van al reproductor nativo; los canales en directo, al ponerlos a
+ * pantalla completa (la vista previa pequeña sigue siendo de la página).
+ */
+function installNativePlayer(): void {
+    let current: { kind: string; url: string } | null = null;
+    shellWindow().__zenitPlayer = {
+        current: (kind: string, url: string) => {
+            current = { kind, url };
+        },
+        play: (url: string, startSeconds: number) =>
+            nativeFailed.has(url)
+                ? Promise.resolve(null)
+                : runNativePlayer(url, { live: false, startSeconds }),
+        leave: leaveFullscreen,
+    };
+    let handing = false;
+    const check = () => {
+        const box = document.querySelector('.native-player.fullscreen');
+        if (!box || handing || current?.kind !== 'live') return;
+        const url = current.url;
+        if (nativeFailed.has(url)) return;
+        handing = true;
+        stopPageVideo(box.querySelector('video'));
+        void runNativePlayer(url, { live: true }).then(() => {
+            handing = false;
+            // De vuelta del reproductor nativo: a la lista de canales.
+            leaveFullscreen();
+        });
+    };
+    new MutationObserver(() => setTimeout(check, 250)).observe(document.documentElement, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class'],
     });
 }
 
@@ -196,6 +297,7 @@ export function installAndroidShell(): void {
     installDeviceService();
     installKeepScreenOn();
     installNativeFallback();
+    installNativePlayer();
     installKeyboard();
     // En la pantalla principal, Atrás cierra la app (como en LG).
     w.webOS = { ...(w.webOS ?? {}), platformBack: () => shellPost('exitApp') };
