@@ -8,6 +8,8 @@ import { FAMILY_APP_NAME, familyApi } from './family-config';
 
 const TOKEN_KEY = 'family.token';
 const USER_KEY = 'family.user';
+/** Versión de la lista que dice el panel; si cambia, la app vuelve a descargarla. */
+export const SERVER_VERSION_KEY = 'family.serverVersion';
 
 export function getFamilyToken(): string | null {
     try {
@@ -43,7 +45,17 @@ async function checkSession(token: string): Promise<SessionCheck> {
             headers: { authorization: `Bearer ${token}` },
             cache: 'no-store',
         });
-        if (res.ok) return 'valid';
+        if (res.ok) {
+            const data = await res.json().catch(() => ({}));
+            if (data.listVersion) {
+                try {
+                    localStorage.setItem(SERVER_VERSION_KEY, data.listVersion);
+                } catch {
+                    /* almacenamiento no disponible */
+                }
+            }
+            return 'valid';
+        }
         if (res.status === 401 || res.status === 403) return 'invalid';
         return 'offline';
     } catch {

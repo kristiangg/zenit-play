@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Administración · Zenit Play</title>
+<link rel="icon" href="/assets/icons/favicon.ico">
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --text:#e8eaef; --muted:#8b92a1; --acc:#6d5dfc; --gold:#ffc857; --ok:#34c27a; --bad:#ef5b5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:1100px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; display:flex; align-items:center; gap:10px; }
+  h1 img { width:32px; height:32px; border-radius:8px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
+  .card h2 { font-size:16px; margin:0 0 4px; }
+  .card .desc { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  label.check { display:flex; align-items:center; gap:8px; color:var(--text); font-size:14px; margin:0; cursor:pointer; }
+  label.check input { width:auto; }
+  input, select, textarea { width:100%; padding:9px 11px; background:#0f1115; border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; font-size:14px; }
+  textarea { min-height:84px; resize:vertical; font-family:ui-monospace,Menlo,monospace; font-size:13px; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--acc); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; align-items:end; }
+  .grid .full { grid-column:1 / -1; }
+  .grid .two { grid-column:span 2; }
+  .pw { display:flex; gap:6px; }
+  .pw button { flex:none; }
+  button { padding:9px 14px; border:0; border-radius:8px; background:var(--acc); color:#fff; font-size:14px; cursor:pointer; white-space:nowrap; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  button.danger { background:transparent; border:1px solid #4a2a2a; color:var(--bad); }
+  button.small { padding:5px 9px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 7px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:middle; }
+  th { color:var(--muted); font-weight:500; font-size:13px; }
+  td.actions { text-align:right; white-space:nowrap; }
+  td.actions button { margin-left:4px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; }
+  .pill.on { background:#173d2a; color:var(--ok); }
+  .pill.off { background:#3d1a1a; color:var(--bad); }
+  .tag { display:inline-block; padding:1px 6px; border-radius:6px; font-size:11px; background:#2a2350; color:#c8c0ff; margin-left:4px; }
+  .muted { color:var(--muted); }
+  .small-text { font-size:12px; color:var(--muted); }
+  .mono { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; }
+  .msg { padding:10px 12px; border-radius:8px; margin-bottom:16px; display:none; white-space:pre-line; }
+  .msg.err { background:#3d1a1a; color:#ffb3b3; display:block; }
+  .msg.ok { background:#173d2a; color:#a8f0c6; display:block; }
+  #login { max-width:360px; margin:12vh auto 0; }
+  .top { display:flex; justify-content:space-between; align-items:start; gap:12px; }
+  .empty { text-align:center; color:var(--muted); padding:18px; }
+  .bulk { display:none; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 12px; margin-bottom:12px; background:#1f1a3d; border:1px solid #3a2f7a; border-radius:10px; }
+  .bulk.show { display:flex; }
+  .bulk select { width:auto; min-width:150px; }
+  .hidden { display:none !important; }
+  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:22px; width:min(600px,94vw); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  dialog h3 { margin:0 0 14px; }
+  .row-end { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .stack > * + * { margin-top:12px; }
+  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } .grid .two{ grid-column:auto; } td.actions button{ margin:2px 0 2px 4px; } }
+</style>
+</head>
+<body>
+
+<div id="login" class="wrap" hidden>
+  <div class="card">
+    <h1><img src="/assets/icons/icon-64.png" alt="">Zenit Play</h1>
+    <p class="sub">Administración. Entra con tu contraseña.</p>
+    <div id="loginMsg" class="msg"></div>
+    <form id="loginForm">
+      <label for="adminPw">Contraseña</label>
+      <input id="adminPw" type="password" autocomplete="current-password" required>
+      <p><button type="submit" style="width:100%">Entrar</button></p>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="wrap" hidden>
+  <div class="top">
+    <div>
+      <h1><img src="/assets/icons/icon-64.png" alt="">Zenit Play · Administración</h1>
+      <p class="sub">Las apps descargan la lista directamente del proveedor. Aquí decides qué lista le toca a cada uno.</p>
+    </div>
+    <button class="ghost" id="logoutBtn">Salir</button>
+  </div>
+
+  <div id="msg" class="msg"></div>
+
+  <!-- PROVEEDORES -->
+  <div class="card">
+    <h2>Proveedores</h2>
+    <p class="desc">Cada proveedor es un grupo de servidores. La app prueba el preferido del usuario y, si no responde, el siguiente.</p>
+    <table>
+      <thead><tr><th>Nombre</th><th>Servidores (por orden)</th><th>Formato</th><th>Usuarios</th><th></th></tr></thead>
+      <tbody id="provList"><tr><td colspan="5" class="empty">Cargando…</td></tr></tbody>
+    </table>
+    <details id="provAdd" style="margin-top:14px">
+      <summary style="cursor:pointer;color:var(--gold)">+ Añadir proveedor</summary>
+      <form id="provForm" class="grid" style="margin-top:12px">
+        <div><label for="pn">Nombre</label><input id="pn" placeholder="ej. Proveedor principal" required maxlength="40"></div>
+        <div><label for="po">Formato de los canales</label>
+          <select id="po"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
+        <div></div>
+        <div class="full"><label for="ps">Servidores, uno por línea</label>
+          <textarea id="ps" placeholder="http://servidor1.com:8080&#10;http://servidor2.net:80" required></textarea>
+          <div class="small-text">Solo la dirección y el puerto, sin usuario ni contraseña. Si pegas una URL completa, me quedo con la dirección.</div></div>
+        <div class="full"><button type="submit">Guardar proveedor</button></div>
+      </form>
+    </details>
+  </div>
+
+  <!-- NUEVO USUARIO -->
+  <div class="card">
+    <h2>Nuevo usuario</h2>
+    <p class="desc">Con la casilla «mismo usuario y contraseña que en el proveedor», la persona entra en Zenit Play con los datos de su línea.</p>
+    <form id="newForm" class="grid">
+      <div><label for="nu">Usuario</label><input id="nu" placeholder="ej. carlos123" autocomplete="off" spellcheck="false" required></div>
+      <div><label for="np">Contraseña</label>
+        <div class="pw"><input id="np" autocomplete="off" spellcheck="false" required minlength="4"><button type="button" class="ghost" data-gen="#np" title="Generar">🎲</button></div></div>
+      <div><label for="nn">Nota (opcional)</label><input id="nn" placeholder="ej. Amigo del trabajo" autocomplete="off"></div>
+      <div class="full" id="newSource"></div>
+      <div class="full"><button type="submit">Crear usuario</button></div>
+    </form>
+  </div>
+
+  <!-- USUARIOS -->
+  <div class="card">
+    <h2>Usuarios</h2>
+    <div class="bulk" id="bulk">
+      <strong id="bulkCount"></strong>
+      <select id="bulkProv"><option value="">Proveedor: no cambiar</option></select>
+      <select id="bulkServer"><option value="__keep">Servidor: no cambiar</option></select>
+      <button class="small" id="bulkApply">Aplicar</button>
+      <button class="small ghost" data-bulk-enabled="false">Bloquear</button>
+      <button class="small ghost" data-bulk-enabled="true">Activar</button>
+      <button class="small ghost" id="bulkClear">Quitar selección</button>
+    </div>
+    <table>
+      <thead><tr><th style="width:28px"><input type="checkbox" id="selAll" title="Seleccionar todos"></th><th>Usuario</th><th>Estado</th><th>Lista</th><th>Último acceso</th><th>Nota</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="7" class="empty">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Editar usuario -->
+<dialog id="editDlg">
+  <form method="dialog" id="editForm" class="stack">
+    <h3 id="editTitle">Editar</h3>
+    <div><label for="en">Nota</label><input id="en" maxlength="100"></div>
+    <div id="editSource"></div>
+    <div><label for="ep" id="epLabel">Nueva contraseña (déjala vacía para no cambiarla)</label>
+      <div class="pw"><input id="ep" autocomplete="off" spellcheck="false" minlength="4"><button type="button" class="ghost" data-gen="#ep" title="Generar">🎲</button></div></div>
+    <div id="editMsg" class="msg"></div>
+    <div class="row-end"><button type="button" class="ghost" id="editCancel">Cancelar</button><button type="submit">Guardar</button></div>
+  </form>
+</dialog>
+
+<!-- Editar proveedor -->
+<dialog id="provDlg">
+  <form method="dialog" id="provEditForm" class="stack">
+    <h3>Editar proveedor</h3>
+    <div><label for="epn">Nombre</label><input id="epn" maxlength="40" required></div>
+    <div><label for="eps">Servidores, uno por línea (el orden importa)</label><textarea id="eps" required></textarea></div>
+    <div><label for="epo">Formato de los canales</label><select id="epo"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
+    <div class="small-text">Los cambios llegan a todos sus usuarios la próxima vez que abran la app.</div>
+    <div id="provMsg" class="msg"></div>
+    <div class="row-end"><button type="button" class="ghost" id="provCancel">Cancelar</button><button type="submit">Guardar</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let token = null; try { token = sessionStorage.getItem("adminToken"); } catch {}
+let providers = [], users = [], hasGeneral = false, editing = null, editingProv = null;
+const selected = new Set();
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = (iso) => iso ? new Date(iso).toLocaleString("es-ES", { dateStyle:"short", timeStyle:"short" }) : "Nunca";
+function show(el, text, kind) { el.className = "msg " + kind; el.textContent = text; }
+function clear(el) { el.className = "msg"; el.textContent = ""; }
+function genPassword() {
+  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => chars[n % chars.length]).join("");
+}
+const hostOf = (s) => { try { return new URL(s).host; } catch { return s; } };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "/api/admin/login") { logout(); throw new Error("La sesión ha caducado"); }
+  if (!res.ok) throw new Error(data.error || "Error " + res.status);
+  return data;
+}
+
+function logout() {
+  token = null; try { sessionStorage.removeItem("adminToken"); } catch {}
+  $("#app").hidden = true; $("#login").hidden = false;
+}
+
+/* ---------- Bloque "origen de la lista" (crear y editar) ---------- */
+function sourceBlock(container, user, onLinkedChange) {
+  const mode = user ? user.mode : (providers.length ? "provider" : (hasGeneral ? "general" : "url"));
+  const provId = user?.providerId || providers[0]?.id || "";
+  const linked = user ? (user.mode === "provider" ? user.linked : true) : true;
+  container.innerHTML = `
+    <div class="grid">
+      <div><label>Lista</label>
+        <select data-f="mode">
+          ${providers.map((p) => `<option value="p:${esc(p.id)}">Proveedor: ${esc(p.name)}</option>`).join("")}
+          <option value="url">URL completa</option>
+          <option value="general">Lista general${hasGeneral ? "" : " (no configurada)"}</option>
+        </select></div>
+      <div data-show="provider" class="two"><label>Servidor preferido</label><select data-f="server"></select></div>
+      <div data-show="provider" class="full"><label class="check"><input type="checkbox" data-f="linked"> Mismo usuario y contraseña que en el proveedor</label></div>
+      <div data-show="provider-own"><label>Usuario del proveedor</label><input data-f="providerUser" autocomplete="off" spellcheck="false"></div>
+      <div data-show="provider-own"><label>Contraseña del proveedor</label><input data-f="providerPass" autocomplete="off" spellcheck="false"
+        placeholder="${user && user.mode === "provider" && !user.linked ? "(sin cambios)" : ""}"></div>
+      <div data-show="provider-own" class="small-text">Úsalo cuando la persona use una línea que no es suya (por ejemplo, la tuya): no verá estos datos.</div>
+      <div data-show="url" class="full"><label>URL completa de la lista</label>
+        <input data-f="playlistUrl" autocomplete="off" spellcheck="false"
+          placeholder="${user && user.mode === "url" ? `(sin cambios: ${esc(user.urlHint || "")})` : "http://servidor:8080/get.php?username=…&password=…&type=m3u_plus&output=m3u8"}"></div>
+      <div data-show="general" class="full small-text">Usará la lista general (la de PLAYLIST_URL).</div>
+    </div>`;
+  const modeSel = $('[data-f="mode"]', container), serverSel = $('[data-f="server"]', container), linkedBox = $('[data-f="linked"]', container);
+  modeSel.value = mode === "provider" ? "p:" + provId : mode;
+  linkedBox.checked = linked;
+  if (user?.providerUser && !user.linked) $('[data-f="providerUser"]', container).value = user.providerUser;
+  const refresh = () => {
+    const v = modeSel.value, kind = v.startsWith("p:") ? "provider" : v;
+    $$("[data-show]", container).forEach((el) => {
+      const want = el.dataset.show;
+      el.classList.toggle("hidden", !(want === kind || (want === "provider-own" && kind === "provider" && !linkedBox.checked)));
+    });
+    if (kind === "provider") {
+      const p = providers.find((x) => x.id === v.slice(2));
+      const keep = serverSel.value || user?.server || "";
+      serverSel.innerHTML = `<option value="">Automático (en orden)</option>` +
+        (p?.servers || []).map((s) => `<option value="${esc(s)}">${esc(hostOf(s))}</option>`).join("");
+      serverSel.value = (p?.servers || []).includes(keep) ? keep : "";
+    }
+    onLinkedChange?.(kind === "provider" && linkedBox.checked);
+  };
+  modeSel.addEventListener("change", refresh); linkedBox.addEventListener("change", refresh); refresh();
+  return () => {
+    const v = modeSel.value;
+    if (v.startsWith("p:")) {
+      const out = { mode: "provider", providerId: v.slice(2), server: serverSel.value, linked: linkedBox.checked };
+      if (!linkedBox.checked) {
+        out.providerUser = $('[data-f="providerUser"]', container).value.trim();
+        out.providerPass = $('[data-f="providerPass"]', container).value.trim();
+      }
+      return out;
+    }
+    if (v === "url") {
+      const url = $('[data-f="playlistUrl"]', container).value.trim();
+      if (!url && user?.mode === "url") return {}; // sin cambios
+      return { mode: "url", playlistUrl: url };
+    }
+    return { mode: "general" };
+  };
+}
+let readNewSource = () => ({});
+let readEditSource = () => ({});
+
+/* ---------- Pintar ---------- */
+function renderProviders() {
+  $("#provList").innerHTML = providers.length ? providers.map((p) => `
+    <tr data-p="${esc(p.id)}">
+      <td><strong>${esc(p.name)}</strong></td>
+      <td class="mono">${p.servers.map((s, i) => `${i + 1}. ${esc(hostOf(s))}`).join("<br>")}</td>
+      <td>${esc(p.output)}</td>
+      <td>${p.users}</td>
+      <td class="actions"><button class="small ghost" data-pact="edit">Editar</button><button class="small danger" data-pact="del">Borrar</button></td>
+    </tr>`).join("") : `<tr><td colspan="5" class="empty">Todavía no hay proveedores. Añade el primero abajo.</td></tr>`;
+  if (!providers.length) $("#provAdd").open = true;
+  $("#bulkProv").innerHTML = `<option value="">Proveedor: no cambiar</option>` + providers.map((p) => `<option value="${esc(p.id)}">→ ${esc(p.name)}</option>`).join("");
+  readNewSource = sourceBlock($("#newSource"), null);
+}
+
+function listCell(u) {
+  if (u.mode === "provider") {
+    const srv = u.server ? hostOf(u.server) : "automático";
+    return `<strong>${esc(u.providerName)}</strong> · ${esc(u.providerUser)}${u.linked ? '<span class="tag">mismos datos</span>' : ""}<div class="small-text">servidor: ${esc(srv)}</div>`;
+  }
+  if (u.mode === "url") return `URL propia<div class="small-text">${esc(u.urlHint || "")}</div>`;
+  return `<span class="muted">General</span>`;
+}
+
+function renderUsers() {
+  for (const n of [...selected]) if (!users.some((u) => u.username === n)) selected.delete(n);
+  $("#list").innerHTML = users.length ? users.map((u) => `
+    <tr data-u="${esc(u.username)}">
+      <td><input type="checkbox" data-sel ${selected.has(u.username) ? "checked" : ""}></td>
+      <td><strong>${esc(u.displayName || u.username)}</strong></td>
+      <td><span class="pill ${u.enabled ? "on" : "off"}">${u.enabled ? "Activo" : "Bloqueado"}</span></td>
+      <td>${listCell(u)}</td>
+      <td class="muted">${fmt(u.lastLogin)}</td>
+      <td class="muted">${esc(u.note)}</td>
+      <td class="actions">
+        <button class="small ghost" data-act="edit">Editar</button>
+        <button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button>
+        <button class="small danger" data-act="del">Borrar</button>
+      </td>
+    </tr>`).join("") : `<tr><td colspan="7" class="empty">Todavía no hay usuarios.</td></tr>`;
+  updateBulk();
+}
+
+function updateBulk() {
+  const n = selected.size;
+  $("#bulk").classList.toggle("show", n > 0);
+  $("#bulkCount").textContent = n === 1 ? "1 seleccionado" : `${n} seleccionados`;
+  $("#selAll").checked = n > 0 && n === users.length;
+  let provId = $("#bulkProv").value;
+  if (!provId) {
+    const ids = new Set(users.filter((u) => selected.has(u.username)).map((u) => u.providerId));
+    provId = ids.size === 1 ? [...ids][0] : "";
+  }
+  const p = providers.find((x) => x.id === provId);
+  const keep = $("#bulkServer").value;
+  $("#bulkServer").innerHTML = `<option value="__keep">Servidor: no cambiar</option><option value="">Servidor: automático</option>` +
+    (p ? p.servers.map((s) => `<option value="${esc(s)}">Servidor: ${esc(hostOf(s))}</option>`).join("") : "");
+  if ([...$("#bulkServer").options].some((o) => o.value === keep)) $("#bulkServer").value = keep;
+}
+
+async function load() {
+  $("#login").hidden = true; $("#app").hidden = false;
+  try {
+    const pr = await api("/api/admin/providers");
+    providers = pr.providers; hasGeneral = pr.hasGeneral;
+    users = (await api("/api/admin/users")).users;
+    renderProviders(); renderUsers();
+  } catch (e) { show($("#msg"), e.message, "err"); }
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-gen]"); if (g) $(g.dataset.gen).value = genPassword();
+});
+
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); clear($("#loginMsg"));
+  try {
+    token = (await api("/api/admin/login", { method:"POST", body:{ password: $("#adminPw").value } })).token;
+    try { sessionStorage.setItem("adminToken", token); } catch {}
+    $("#adminPw").value = ""; load();
+  } catch (err) { show($("#loginMsg"), err.message, "err"); }
+});
+$("#logoutBtn").addEventListener("click", logout);
+
+$("#provForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); clear($("#msg"));
+  try {
+    await api("/api/admin/providers", { method:"POST", body:{ name: $("#pn").value, servers: $("#ps").value, output: $("#po").value } });
+    e.target.reset(); $("#provAdd").open = false; show($("#msg"), "Proveedor guardado.", "ok"); load();
+  } catch (err) { show($("#msg"), err.message, "err"); }
+});
+
+$("#provList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-pact]"); if (!b) return;
+  const p = providers.find((x) => x.id === b.closest("tr").dataset.p); clear($("#msg"));
+  if (b.dataset.pact === "edit") {
+    editingProv = p; $("#epn").value = p.name; $("#eps").value = p.servers.join("\n"); $("#epo").value = p.output; clear($("#provMsg"));
+    $("#provDlg").showModal();
+  } else if (confirm(`¿Borrar el proveedor ${p.name}?`)) {
+    try { await api("/api/admin/providers/" + p.id, { method:"DELETE" }); load(); } catch (err) { show($("#msg"), err.message, "err"); }
+  }
+});
+$("#provCancel").addEventListener("click", () => $("#provDlg").close());
+$("#provEditForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/admin/providers/" + editingProv.id, { method:"PATCH", body:{ name: $("#epn").value, servers: $("#eps").value, output: $("#epo").value } });
+    $("#provDlg").close(); show($("#msg"), `Proveedor ${$("#epn").value} actualizado. Sus usuarios recibirán el cambio al abrir la app.`, "ok"); load();
+  } catch (err) { show($("#provMsg"), err.message, "err"); }
+});
+
+$("#newForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); clear($("#msg"));
+  const username = $("#nu").value.trim(), password = $("#np").value;
+  try {
+    await api("/api/admin/users", { method:"POST", body:{ username, password, note: $("#nn").value, ...readNewSource() } });
+    show($("#msg"), `Usuario creado. Datos para entrar en Zenit Play:\nUsuario: ${username}\nContraseña: ${password}`, "ok");
+    $("#nu").value = ""; $("#np").value = ""; $("#nn").value = ""; load();
+  } catch (err) { show($("#msg"), err.message, "err"); }
+});
+
+$("#list").addEventListener("change", (e) => {
+  if (!e.target.matches("[data-sel]")) return;
+  const n = e.target.closest("tr").dataset.u;
+  e.target.checked ? selected.add(n) : selected.delete(n); updateBulk();
+});
+$("#selAll").addEventListener("change", (e) => {
+  selected.clear(); if (e.target.checked) users.forEach((u) => selected.add(u.username)); renderUsers();
+});
+$("#bulkClear").addEventListener("click", () => { selected.clear(); renderUsers(); });
+$("#bulkProv").addEventListener("change", updateBulk);
+
+async function bulk(body) {
+  clear($("#msg"));
+  try {
+    const { results } = await api("/api/admin/users/bulk", { method:"POST", body:{ usernames: [...selected], ...body } });
+    const bad = results.filter((r) => r.error);
+    show($("#msg"), `Actualizados: ${results.length - bad.length}.` + (bad.length ? `\nSin cambiar: ${bad.map((r) => `${r.username} (${r.error})`).join(", ")}` : ""), bad.length ? "err" : "ok");
+    load();
+  } catch (err) { show($("#msg"), err.message, "err"); }
+}
+$("#bulkApply").addEventListener("click", () => {
+  const body = {}, prov = $("#bulkProv").value, srv = $("#bulkServer").value;
+  if (prov) body.providerId = prov;
+  if (srv !== "__keep") body.server = srv;
+  if (!Object.keys(body).length) return show($("#msg"), "Elige un proveedor o un servidor para aplicar.", "err");
+  bulk(body);
+});
+$$("[data-bulk-enabled]").forEach((b) => b.addEventListener("click", () => bulk({ enabled: b.dataset.bulkEnabled === "true" })));
+
+$("#list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const name = btn.closest("tr").dataset.u, u = users.find((x) => x.username === name);
+  const path = "/api/admin/users/" + encodeURIComponent(name); clear($("#msg"));
+  try {
+    if (btn.dataset.act === "edit") {
+      editing = u; $("#editTitle").textContent = "Editar " + (u.displayName || name); $("#en").value = u.note; $("#ep").value = ""; clear($("#editMsg"));
+      readEditSource = sourceBlock($("#editSource"), u, (linked) => {
+        $("#epLabel").textContent = linked
+          ? "Nueva contraseña (se cambia también la del proveedor; vacía = sin cambios)"
+          : "Nueva contraseña de Zenit Play (déjala vacía para no cambiarla)";
+      });
+      $("#editDlg").showModal(); return;
+    }
+    if (btn.dataset.act === "toggle") await api(path, { method:"PATCH", body:{ enabled: !u.enabled } });
+    if (btn.dataset.act === "del") { if (!confirm(`¿Borrar a ${name}? Perderá el acceso al momento.`)) return; await api(path, { method:"DELETE" }); }
+    load();
+  } catch (err) { show($("#msg"), err.message, "err"); }
+});
+$("#editCancel").addEventListener("click", () => $("#editDlg").close());
+$("#editForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("#ep").value;
+  try {
+    await api("/api/admin/users/" + encodeURIComponent(editing.username), { method:"PATCH", body:{ note: $("#en").value, password: pw, ...readEditSource() } });
+    $("#editDlg").close();
+    show($("#msg"), `Usuario ${editing.username} actualizado. Recibirá su lista nueva al abrir la app.` + (pw ? `\nNueva contraseña: ${pw}` : ""), "ok");
+    load();
+  } catch (err) { show($("#editMsg"), err.message, "err"); }
+});
+
+token ? load() : logout();
+</script>
+</body>
+</html>

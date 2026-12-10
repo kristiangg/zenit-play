@@ -1,0 +1,24 @@
+name = "panel-reproductor"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+# Base de datos de usuarios. Sustituye el id por el que te dé:
+#   npx wrangler kv namespace create USERS
+[[kv_namespaces]]
+binding = "USERS"
+id = "PON_AQUI_EL_ID_DEL_KV"
+
+[vars]
+SESSION_DAYS = "30"
+PLAYLIST_TITLE = "Mi lista"   # nombre con el que aparece la lista en el reproductor
+
+# Secretos (NO se escriben aquí, se meten con `npx wrangler secret put NOMBRE`):
+#   ADMIN_PASSWORD  -> tu contraseña del panel de administración
+#   SESSION_SECRET  -> una cadena aleatoria larga (mín. 16 caracteres)
+#   PLAYLIST_URL    -> la URL completa de tu lista M3U (la que queremos ocultar)

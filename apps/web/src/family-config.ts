@@ -9,7 +9,7 @@ export const FAMILY_SERVER_URL = 'https://panel-reproductor.kkristiangg.workers.
 /** Nombre de la app que ve la familia. */
 export const FAMILY_APP_NAME = 'Zenit Play';
 
-function isInstalledApp(): boolean {
+export function isInstalledApp(): boolean {
     if (typeof window === 'undefined') return false;
     const w = window as Window & { electron?: unknown };
     if (w.electron || location.protocol === 'file:') return true; // Mac (Electron)
