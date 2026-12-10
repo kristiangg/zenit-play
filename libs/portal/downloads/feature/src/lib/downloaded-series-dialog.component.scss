@@ -1,0 +1,126 @@
+@use '../../../../../ui/styles/focus-ring';
+@use '../../../../../ui/styles/app-controls' as controls;
+@use '../../../../../ui/styles/scales';
+
+:host {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    color: var(--app-body-color);
+}
+
+.downloaded-series-dialog__eyebrow {
+    color: var(--app-eyebrow-color);
+    font-size: var(--app-text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+}
+
+.downloaded-series-dialog__list {
+    display: grid;
+    gap: var(--app-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.downloaded-series-dialog__episode {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--app-space-3);
+    min-height: 64px;
+    padding: var(--app-space-2) var(--app-space-2-5) var(--app-space-2)
+        var(--app-space-3);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease;
+
+    &:hover,
+    &:focus-within {
+        border-color: var(--app-separator);
+        background: var(--app-card-hover-bg);
+    }
+}
+
+.downloaded-series-dialog__identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--app-space-1) var(--app-space-2-5);
+    min-width: 0;
+}
+
+.downloaded-series-dialog__number {
+    grid-row: 1 / span 2;
+    min-width: 54px;
+    padding: var(--app-space-1) var(--app-space-1-5);
+    border-radius: var(--app-radius-xs);
+    // The dashboard rail's episode chip.
+    background: color-mix(
+        in srgb,
+        var(--app-selection-color) 14%,
+        transparent
+    );
+    color: var(--app-selection-color);
+    font-size: var(--app-text-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.downloaded-series-dialog__title {
+    overflow: hidden;
+    color: var(--app-heading-color);
+    font-size: var(--app-text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.downloaded-series-dialog__size {
+    color: var(--app-body-color);
+    @include scales.mono;
+    font-size: var(--app-text-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.downloaded-series-dialog__actions {
+    display: flex;
+    align-items: center;
+
+    button {
+        @include controls.ghost-icon-button;
+    }
+}
+
+button:focus-visible {
+    @include focus-ring.focus-ring-declarations;
+}
+
+button:disabled {
+    cursor: progress;
+}
+
+@media (max-width: 620px) {
+    .downloaded-series-dialog__episode {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--app-space-1-5);
+    }
+
+    .downloaded-series-dialog__actions {
+        justify-content: flex-end;
+        border-top: 1px solid var(--app-separator);
+        padding-top: 5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .downloaded-series-dialog__episode {
+        transition: none;
+    }
+}

@@ -1,0 +1,456 @@
+@use '@angular/material' as mat;
+@use '../epg-theme' as *;
+@use '../../../../styles/app-controls' as controls;
+@use '../../../../styles/focus-ring';
+@use '../../../../styles/skeleton-shimmer' as shimmer;
+
+/* This app has no global border-box reset; the timeline relies on it. */
+.epg-timeline,
+.epg-timeline * {
+    box-sizing: border-box;
+}
+
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--app-content-bg);
+}
+
+.epg-timeline {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    /* the collapsed summary drops its progress bar when the bar is narrow;
+       the host sets the height, so the toolbar can also ask about it */
+    container-type: size;
+}
+
+/* ── toolbar (single header bar) ──
+   44px including its hairline: 32px controls, the height the host gives the
+   collapsed panel (`_portal-layout.scss`). */
+.epg-timeline__toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-1);
+    height: 44px;
+    padding: 0 var(--app-space-3) 0 var(--app-space-2);
+    border-bottom: 1px solid $line;
+    background: $surface-1;
+    flex: 0 0 auto;
+}
+
+.epg-timeline--collapsed .epg-timeline__toolbar {
+    border-bottom: none;
+}
+
+/* Lays its children out as the toolbar's own; the phone rule below turns
+   it into a row. */
+.epg-timeline__controls {
+    display: contents;
+}
+
+.epg-timeline__spacer {
+    flex: 1;
+    min-width: 8px;
+}
+
+/* collapse toggle + channel name */
+.epg-timeline__collapse {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    background: none;
+    border: none;
+    color: $text-primary;
+    cursor: pointer;
+    padding: var(--app-space-0-5) var(--app-space-1-5);
+    border-radius: controls.$radius-sm;
+    font: inherit;
+    /* Shrinks only when the toolbar overflows: the channel + programme title
+       take every pixel the fixed-width controls leave (no hard width cap). */
+    flex: 0 1 auto;
+    min-width: 0;
+
+    &:focus-visible {
+        @include focus-ring.focus-ring-declarations($offset: 1px);
+    }
+
+    &:hover {
+        background: $surface-2;
+    }
+}
+
+.epg-timeline__collapse-icon {
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    color: $text-secondary;
+    flex: 0 0 auto;
+
+    mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        transition: transform 200ms;
+    }
+}
+
+.epg-timeline--collapsed .epg-timeline__collapse-icon mat-icon {
+    transform: rotate(-90deg);
+}
+
+.epg-timeline__heading {
+    text-align: left;
+    line-height: 1.15;
+    min-width: 0;
+    overflow: hidden;
+
+    b {
+        font-size: var(--app-text-sm);
+        font-weight: 600;
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .epg-timeline__source {
+        display: block;
+        font-size: var(--app-text-2xs);
+        color: $text-tertiary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* dynamic subtitle: the now-playing / archive programme title */
+    .epg-timeline__subtitle {
+        display: flex;
+        align-items: center;
+        gap: var(--app-space-1);
+        font-size: var(--app-text-xs);
+        color: $text-secondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        mat-icon {
+            flex: 0 0 auto;
+            width: 13px;
+            height: 13px;
+            font-size: 13px;
+            line-height: 13px;
+        }
+
+        &.is-arch {
+            color: $accent-text;
+        }
+    }
+}
+
+/* ── right-side controls ── */
+.epg-timeline__livebtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 var(--app-space-3);
+    border-radius: 999px;
+    background: color-mix(in srgb, $accent-live 14%, transparent);
+    border: 1px solid color-mix(in srgb, $accent-live 32%, transparent);
+    color: $live-text;
+    font: inherit;
+    font-size: var(--app-text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    flex: 0 0 auto;
+
+    &::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: $accent-live;
+        flex: 0 0 auto;
+    }
+}
+
+.epg-timeline__livebtn-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Guide, Now and zoom: the kit's ghost icon actions (labels live in the
+   tooltip and aria-label, so the channel/programme title keeps the width).
+   Only the zoom's "detail" level, a state the user switched on, is filled. */
+.epg-timeline__iconbtn {
+    @include controls.ghost-icon-button(32px, 18px);
+    flex: 0 0 auto;
+}
+
+.epg-timeline__zoom[data-zoom-level='detail'] {
+    background: color-mix(in srgb, var(--app-on-surface) 10%, transparent);
+    @include mat.icon-button-overrides(
+        (
+            icon-color: var(--app-heading-color),
+        )
+    );
+}
+
+/* day stepper: the kit's segmented track, chevrons as its segments */
+.epg-timeline__stepper {
+    @include controls.segmented-track;
+    flex-wrap: nowrap;
+    align-items: center;
+    flex: 0 0 auto;
+}
+
+.epg-timeline__nav {
+    @include controls.segment(26px);
+    justify-content: center;
+    width: 26px;
+    padding: 0;
+
+    mat-icon {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+    }
+
+    &:hover {
+        color: var(--app-heading-color);
+    }
+
+    &:focus-visible {
+        @include focus-ring.focus-ring-declarations($offset: 1px);
+    }
+}
+
+/* one line: "Today 15 Nov" / "Mon 16 Nov" */
+.epg-timeline__day {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 5px;
+    min-width: 96px;
+    padding: 0 var(--app-space-1-5);
+    font-size: var(--app-text-sm);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--app-heading-color);
+
+    small {
+        font-size: var(--app-text-2xs);
+        font-weight: 400;
+        color: $text-tertiary;
+    }
+}
+
+/* ── collapsed inline summary ── */
+.epg-timeline__summary-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--app-text-2xs);
+    font-weight: 600;
+    white-space: nowrap;
+    /* gives way (with an ellipsis) only after the programme title */
+    flex: 0 1 auto;
+    margin-inline-end: var(--app-space-1);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    mat-icon {
+        font-size: 13px;
+        width: 13px;
+        height: 13px;
+    }
+
+    &.is-live {
+        color: $live-text;
+
+        &::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            flex: 0 0 auto;
+            background: $accent-live;
+        }
+    }
+
+    &.is-arch {
+        color: $accent-text;
+    }
+}
+
+.epg-timeline__summary-title {
+    font-size: var(--app-text-sm);
+    font-weight: 600;
+    color: $text-primary;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1 1 0;
+
+    &--muted {
+        color: $text-tertiary;
+        font-weight: 500;
+    }
+}
+
+.epg-timeline__summary-bar {
+    width: 84px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--app-separator);
+    overflow: hidden;
+    flex: 0 0 auto;
+
+    i {
+        display: block;
+        height: 100%;
+        background: $accent-cyan;
+    }
+}
+
+.epg-timeline__summary-meta {
+    font-size: var(--app-text-2xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: $text-tertiary;
+    flex: 0 0 auto;
+}
+
+/* Collapsed, the channel name is the bar's identity: it keeps its full
+   width (up to 60% of the bar) and the programme title takes the rest. In a
+   narrow bar the progress bar and time left go first, then the ON NOW text
+   (its dot stays; screen readers still read it); the day stepper drops its
+   secondary date. */
+.epg-timeline--collapsed .epg-timeline__collapse {
+    flex: 0 0 auto;
+    max-width: 60%;
+}
+
+/* ...and the spacer does not compete with the title for the free width */
+.epg-timeline--collapsed .epg-timeline__spacer {
+    flex: 0 0 8px;
+}
+
+.epg-timeline__summary-tag-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@container (max-width: 560px) {
+    .epg-timeline__summary-bar,
+    .epg-timeline__summary-meta {
+        display: none;
+    }
+}
+
+@container (max-width: 480px) {
+    .epg-timeline__summary-tag-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .epg-timeline__day {
+        min-width: 0;
+
+        small {
+            display: none;
+        }
+    }
+}
+
+/* Phone-width panel: the controls would squeeze the channel and programme
+   down to a few letters, so the title takes its own row and the controls
+   one more (78px in all). The controls never wrap to a third row: the
+   "return to live" label shortens first, and anything still too wide
+   scrolls sideways. Only with room for both rows above the ribbon's 90px;
+   on a shorter panel the toolbar keeps one row. The collapsed bar keeps its
+   fixed 44px (the host sizes it). */
+@container (max-width: 480px) and (min-height: 168px) {
+    .epg-timeline:not(.epg-timeline--collapsed) {
+        .epg-timeline__toolbar {
+            height: auto;
+            min-height: 44px;
+            flex-wrap: wrap;
+            padding-block: var(--app-space-1);
+        }
+
+        .epg-timeline__collapse {
+            flex: 1 0 100%;
+        }
+
+        .epg-timeline__controls {
+            display: flex;
+            flex: 1 1 100%;
+            align-items: center;
+            gap: var(--app-space-1);
+            min-width: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .epg-timeline__livebtn {
+            flex-shrink: 1;
+            min-width: 0;
+        }
+    }
+}
+
+/* ── ribbon ── */
+.epg-timeline__ribbon {
+    flex: 1 1 auto;
+    min-height: 90px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background: var(--app-content-bg);
+}
+
+.epg-timeline__ribbon > app-epg-timeline-track {
+    display: block;
+    height: 100%;
+}
+
+/* ── skeleton ── */
+.epg-timeline__ribbon--skeleton {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-6) var(--app-space-3) var(--app-space-2-5);
+    overflow: hidden;
+}
+
+.epg-timeline__sk {
+    align-self: stretch;
+    max-height: 128px;
+    @include shimmer.block(11px);
+
+    border: 1px solid $line;
+    flex: 0 0 auto;
+}
+
+@include shimmer.keyframes;
+
+@media (prefers-reduced-motion: reduce) {
+    .epg-timeline__block {
+        transition: none;
+    }
+}

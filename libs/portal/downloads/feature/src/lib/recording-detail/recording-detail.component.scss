@@ -1,0 +1,110 @@
+@use '@angular/material' as mat;
+@use '../../../../../../ui/styles/app-controls' as controls;
+@use '../../../../../../ui/styles/scales';
+
+:host {
+    display: block;
+    height: 100%;
+}
+
+.recording-detail__badge {
+    background: color-mix(in srgb, var(--app-status-live) 12%, transparent);
+    color: var(--app-status-live);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+
+    mat-icon {
+        width: 14px;
+        height: 14px;
+        font-size: 14px;
+    }
+}
+
+.recording-detail__path {
+    @include scales.mono;
+    color: var(--app-muted-color);
+    font-size: var(--app-text-xs);
+    word-break: break-all;
+}
+
+.recording-detail__error-actions {
+    display: flex;
+    gap: var(--app-space-2-5);
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.recording-detail__programs {
+    padding: var(--app-space-4) 0 var(--app-space-2);
+
+    h3 {
+        display: inline-flex;
+        align-items: baseline;
+        gap: var(--app-space-2);
+        margin: 0 0 var(--app-space-3);
+        color: var(--app-heading-color);
+        @include scales.section-title;
+        letter-spacing: -0.01em;
+    }
+}
+
+.recording-detail__program-list {
+    display: grid;
+    gap: var(--app-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.recording-detail__program {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: var(--app-space-3);
+    align-items: baseline;
+    padding: var(--app-space-2-5) var(--app-space-3);
+    border: 1px solid var(--app-separator);
+    border-radius: var(--app-radius-lg);
+    background: var(--app-widget-bg);
+
+    time {
+        color: var(--app-muted-color);
+        font-size: var(--app-text-sm);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.recording-detail__program-title {
+    color: var(--app-heading-color);
+    @include scales.title;
+}
+
+.recording-detail__program-desc {
+    margin-top: var(--app-space-0-5);
+    color: var(--app-body-color);
+    font-size: var(--app-text-sm);
+}
+
+button[mat-flat-button] {
+    @include controls.secondary-button;
+}
+
+button.recording-detail__primary-action {
+    @include controls.accent-button;
+}
+
+button[mat-icon-button] {
+    @include controls.ghost-icon-button;
+}
+
+button.recording-detail__stop-action {
+    @include mat.button-overrides(
+        (
+            filled-container-color: var(--app-danger-surface),
+            filled-disabled-container-color: var(--app-danger-surface),
+            filled-label-text-color: var(--app-danger-text),
+            filled-disabled-label-text-color: var(--app-danger-text),
+            filled-state-layer-color: var(--app-danger-text),
+        )
+    );
+}

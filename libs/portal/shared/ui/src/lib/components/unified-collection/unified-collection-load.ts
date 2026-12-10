@@ -1,0 +1,139 @@
+import {
+    computed,
+    effect,
+    inject,
+    Signal,
+    untracked,
+    ChangeDetectorRef,
+    DestroyRef,
+} from '@angular/core';
+import { Store } from '@ngrx/store';
+import {
+    selectAllPlaylistsMeta,
+    selectPlaylistsLoadingFlag,
+} from '@iptvnator/m3u-state';
+import {
+    CollectionLoadRequest,
+    CollectionMode,
+    UnifiedCollectionDataService,
+} from '@iptvnator/portal/shared/data-access';
+import {
+    CollectionScope,
+    UnifiedCollectionItem,
+} from '@iptvnator/portal/shared/util';
+
+/**
+ * Re-load the collection whenever what it should contain changes: its mode,
+ * the playlist or scope it is bound to, and — for favorites — the playlist
+ * rows themselves, since a heart toggled anywhere else in the app lands
+ * there rather than in this page's state.
+ *
+ * Must run in an injection context (the hosting component's field
+ * initializer or constructor).
+ */
+export function setupCollectionLoad(options: {
+    mode: Signal<CollectionMode>;
+    request: Signal<CollectionLoadRequest>;
+    load: (
+        request: CollectionLoadRequest & { mode: CollectionMode }
+    ) => Promise<UnifiedCollectionItem[] | null>;
+    loadFolders: () => Promise<unknown>;
+    onLoaded: (items: UnifiedCollectionItem[]) => void;
+}): () => Promise<void> {
+    const store = inject(Store);
+    const data = inject(UnifiedCollectionDataService);
+    const playlists = store.selectSignal(selectAllPlaylistsMeta);
+    const playlistsLoaded = store.selectSignal(selectPlaylistsLoadingFlag);
+
+    const favoritesReloadKey = computed(() => {
+        if (options.mode() !== 'favorites') {
+            return 'recent';
+        }
+
+        if (!playlistsLoaded()) {
+            return null;
+        }
+
+        return playlists()
+            .map((playlist) =>
+                [
+                    playlist._id,
+                    playlist.serverUrl
+                        ? 'xtream'
+                        : playlist.macAddress
+                          ? 'stalker'
+                          : 'm3u',
+                    JSON.stringify(playlist.favorites ?? []),
+                ].join('::')
+            )
+            .join('|');
+    });
+
+    const reload = async () => {
+        const stillCurrent = data.captureProfile();
+        const [items] = await Promise.all([
+            options.load({ mode: options.mode(), ...options.request() }),
+            options.loadFolders(),
+        ]);
+        if (items && stillCurrent() && data.allItems() === items)
+            options.onLoaded(items);
+    };
+
+    effect(() => {
+        options.mode();
+        options.request();
+        favoritesReloadKey();
+        untracked(() => void reload());
+    });
+    return reload;
+}
+
+const EMPTY_ITEMS: UnifiedCollectionItem[] = [];
+
+export function createCollectionRequests(options: {
+    scope: Signal<CollectionScope>;
+    playlistId: Signal<string | undefined>;
+    portalType: Signal<string | undefined>;
+    loaded: Signal<CollectionLoadRequest | null>;
+    items: Signal<UnifiedCollectionItem[]>;
+}) {
+    const requested = computed<CollectionLoadRequest>(() => ({
+        scope: options.scope(),
+        playlistId: options.playlistId(),
+        portalType: options.portalType(),
+    }));
+    // Clear and drag reorder still target the visible rows while a new scope loads.
+    const mutation = computed(() => options.loaded() ?? requested());
+    const scopedItems = computed(() => {
+        const loaded = options.loaded();
+        const { scope, playlistId, portalType } = requested();
+        return loaded?.scope === scope &&
+            (scope === 'all' ||
+                (loaded.playlistId === playlistId &&
+                    loaded.portalType === portalType))
+            ? options.items()
+            : EMPTY_ITEMS;
+    });
+    return { requested, mutation, scopedItems };
+}
+
+export function setupCollectionProfileSwitch(options: {
+    resetFolders: () => void;
+    resetView: () => void;
+    reload: () => Promise<void>;
+}): void {
+    const data = inject(UnifiedCollectionDataService);
+    const changeDetector = inject(ChangeDetectorRef);
+    const reset = () => {
+        data.resetForProfile();
+        options.resetFolders();
+        options.resetView();
+        // Destroy the previous profile's player before another list can mount it.
+        changeDetector.detectChanges();
+        void options.reload();
+    };
+    window.addEventListener('iptvnator-profile-switched', reset);
+    inject(DestroyRef).onDestroy(() =>
+        window.removeEventListener('iptvnator-profile-switched', reset)
+    );
+}

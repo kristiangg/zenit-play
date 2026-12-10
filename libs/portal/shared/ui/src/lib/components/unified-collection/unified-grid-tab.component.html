@@ -1,0 +1,63 @@
+@if (filteredItems().length === 0 && lists()?.filtered() && !searchTerm()) {
+    <app-state-view
+        icon="bookmark_border"
+        [heading]="'WORKSPACE.FAVORITE_LISTS.EMPTY_LIST' | translate"
+        [description]="'WORKSPACE.FAVORITE_LISTS.EMPTY_LIST_HINT' | translate"
+    />
+} @else if (filteredItems().length === 0) {
+    <app-state-view
+        [variant]="searchTerm() ? 'no-results' : 'empty'"
+        [icon]="
+            searchTerm() ? null : contentType() === 'movie' ? 'movie' : 'tv'
+        "
+        [heading]="
+            (searchTerm()
+                ? 'WORKSPACE.GLOBAL_FAVORITES.NO_RESULTS'
+                : mode() === 'favorites'
+                  ? 'PORTALS.NO_FAVORITES'
+                  : 'PORTALS.NO_RECENT_ITEMS'
+            ) | translate
+        "
+    />
+} @else {
+    <div class="grid-container" data-collection-scroll="grid">
+        @for (item of filteredItems(); track trackByUid($index, item)) {
+            <app-content-card
+                [allowPostersOnly]="!hasActiveSearch() && !isUnavailable(item)"
+                [disabled]="isUnavailable(item)"
+                [statusLabel]="
+                    isUnavailable(item)
+                        ? ((item.catalogStatus === 'missing'
+                              ? 'WORKSPACE.GLOBAL_FAVORITES.CATALOG_MISSING'
+                              : 'WORKSPACE.GLOBAL_FAVORITES.CATALOG_UNKNOWN'
+                          ) | translate)
+                        : item.catalogDisabled
+                          ? ((item.contentType === 'movie'
+                                ? 'PORTALS.MOVIES'
+                                : 'PORTALS.SERIES'
+                            ) | translate) +
+                            ' — ' +
+                            ('SETTINGS.STATUS_DISABLED' | translate)
+                          : ''
+                "
+                [posterUrl]="item.posterUrl ?? ''"
+                [title]="item.name"
+                [type]="item.contentType"
+                [showTypeBadge]="false"
+                [date]="item.addedAt ?? item.viewedAt"
+                (cardClick)="onCardClick(item)"
+            >
+                <app-collection-item-actions
+                    contentCardAction
+                    [item]="item"
+                    [mode]="mode()"
+                    [lists]="lists()"
+                    [favorite]="isFavorite(item)"
+                    [ensureFavorite]="ensureFavorite()"
+                    (remove)="onRemove(item)"
+                    (favoriteToggled)="favoriteToggled.emit(item)"
+                />
+            </app-content-card>
+        }
+    </div>
+}

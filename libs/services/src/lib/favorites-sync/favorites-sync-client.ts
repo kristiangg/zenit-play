@@ -1,0 +1,347 @@
+import {
+    FavoriteClientContexts,
+    type FavoriteClientContext,
+} from './favorites-client-context';
+import {
+    latestFavoriteBase,
+    localFavoriteRecord,
+    keepFavoriteImport,
+} from './favorites-client-state';
+import { createRandomId } from '@iptvnator/shared/interfaces';
+import { dropMissingFavoriteScope } from './favorites-scope-refusal';
+import { scopeRefusalOf } from '../profiles/scope-refusal';
+import { refreshFavorites } from './favorites-sync-refresh';
+import { deliverFavorites } from './favorites-sync-delivery';
+import {
+    FavoriteSupersededError,
+    FavoriteRequestError,
+} from './favorites-sync-errors';
+export { FavoriteSupersededError } from './favorites-sync-errors';
+import {
+    emptyFavoriteState,
+    favoriteReferenceKey,
+    parseFavoriteAddress,
+    parseFavoriteOperation,
+    type FavoriteAddress,
+    type FavoriteReference,
+    type FavoriteSnapshot,
+    type FavoriteSourceContext,
+    type FavoriteLocalStore,
+} from '@iptvnator/shared/interfaces/favorites-sync';
+import type {
+    SourceServerRequest,
+    SourceServerResponse,
+} from '@iptvnator/shared/interfaces';
+import {
+    DEFAULT_PERSONAL_SCOPE,
+    type PersonalScope,
+} from '@iptvnator/shared/interfaces/profiles';
+
+export interface FavoriteClientOptions {
+    instanceId: string;
+    deviceId: string;
+    consent(): string | null;
+    request(request: SourceServerRequest): Promise<SourceServerResponse>;
+    remember(contexts: FavoriteClientContext[]): void;
+    changed(): void;
+    contexts?: FavoriteClientContext[];
+    readContexts?(): FavoriteClientContext[];
+    serializeContexts?<T>(change: () => T): Promise<T>;
+    contextRefusal?(): number | undefined;
+    profileActive?(): boolean;
+    /** Whose favorites this client reads and writes; fixed for the client's life. */
+    scope?: PersonalScope;
+}
+/** Membership only: no playback sessions or resume ownership. */
+export class FavoritesSyncClient {
+    readonly contexts = new Map<string, FavoriteClientContext>();
+    private readonly actions = new Map<string, symbol>();
+    private readonly sourceContexts = new FavoriteClientContexts(this);
+    private flushing?: Promise<void>;
+    readonly scope: PersonalScope;
+    constructor(
+        readonly store: FavoriteLocalStore,
+        readonly options: FavoriteClientOptions
+    ) {
+        this.scope = options.scope ?? DEFAULT_PERSONAL_SCOPE;
+        for (const context of options.contexts ?? [])
+            this.contexts.set(context.sourceId, context);
+    }
+    generation(): string {
+        const generation = this.options.consent();
+        if (this.options.profileActive?.() === false || !generation)
+            throw new FavoriteSupersededError();
+        return generation;
+    }
+    current(generation: string): void {
+        if (
+            this.options.profileActive?.() === false ||
+            generation !== this.options.consent()
+        )
+            throw new FavoriteSupersededError();
+    }
+    async request(
+        request: SourceServerRequest,
+        generation: string
+    ): Promise<unknown> {
+        this.current(generation);
+        const response = await this.options.request(request);
+        const refusal = scopeRefusalOf(response.status, response.body);
+        if (refusal === 'profile_missing') {
+            await dropMissingFavoriteScope(
+                this,
+                request.favorite?.address.scope ?? request.scope ?? this.scope
+            );
+            throw new FavoriteRequestError(response.status, refusal);
+        }
+        this.current(generation);
+        if (response.status !== 200)
+            throw new FavoriteRequestError(response.status, refusal);
+        return response.body;
+    }
+    async context(sourceId: string, generation = this.generation()) {
+        return this.sourceContexts.read(sourceId, generation);
+    }
+    async prepareSource(
+        sourceId: string,
+        provider: FavoriteReference['provider'],
+        generation = this.generation()
+    ) {
+        return this.sourceContexts.writable(sourceId, provider, generation);
+    }
+    forget(sourceId: string, persist = true): void {
+        this.sourceContexts.forget(sourceId, persist);
+    }
+    address(
+        source: FavoriteSourceContext,
+        content: FavoriteReference
+    ): FavoriteAddress {
+        if (source.provider !== content.provider)
+            throw new Error('Favorite provider mismatch');
+        return parseFavoriteAddress({
+            instanceId: this.options.instanceId,
+            scope: this.scope,
+            sourceId: source.sourceId,
+            sourceIncarnation: source.sourceIncarnation,
+            content,
+        });
+    }
+    private action(sourceId: string, content: FavoriteReference): () => void {
+        const key = JSON.stringify([sourceId, favoriteReferenceKey(content)]);
+        const owner = Symbol();
+        this.actions.set(key, owner);
+        return () => {
+            if (this.actions.get(key) !== owner)
+                throw new FavoriteSupersededError();
+        };
+    }
+    async setLocal(
+        sourceId: string,
+        content: FavoriteReference,
+        member: boolean,
+        snapshot?: FavoriteSnapshot,
+        preserveSharedState = false
+    ): Promise<void> {
+        const currentAction = this.action(sourceId, content);
+        const source = this.contexts.get(sourceId);
+        if (!source) throw new Error('Favorite source unavailable');
+        const address = this.address(source, content);
+        const consent = this.options.consent();
+        await this.store.mutate(address, (current) => {
+            currentAction();
+            if (
+                this.options.profileActive?.() === false ||
+                this.options.consent() !== consent ||
+                this.contexts.get(sourceId)?.sourceIncarnation !==
+                    source.sourceIncarnation
+            )
+                throw new FavoriteSupersededError();
+            return localFavoriteRecord(
+                current,
+                member,
+                snapshot,
+                preserveSharedState
+            );
+        });
+        this.options.changed();
+    }
+    async set(
+        sourceId: string,
+        content: FavoriteReference,
+        member: boolean,
+        snapshot?: FavoriteSnapshot,
+        importing = false
+    ): Promise<void> {
+        const generation = this.generation();
+        const currentAction = this.action(sourceId, content);
+        const knownIncarnation = this.contexts.get(sourceId)?.sourceIncarnation;
+        const context = await this.prepareSource(
+            sourceId,
+            content.provider,
+            generation
+        );
+        if (knownIncarnation && knownIncarnation !== context.sourceIncarnation)
+            throw new FavoriteSupersededError();
+        const address = this.address(context, content);
+        const operationId = createRandomId();
+        await this.store.mutate(address, (current) => {
+            this.current(generation);
+            currentAction();
+            if (
+                this.contexts.get(sourceId)?.sourceIncarnation !==
+                context.sourceIncarnation
+            )
+                throw new FavoriteSupersededError();
+            const base = current?.base ?? emptyFavoriteState();
+            const pending = current?.pending ?? [];
+            // A parked queue is never silently authorized by a newer explicit action.
+            if (
+                pending.some(
+                    (intent) => intent.consentGeneration !== generation
+                )
+            )
+                throw new Error('Favorite queue requires choice');
+            if (importing && keepFavoriteImport(current, member, snapshot))
+                return current;
+            const expectedRevision = importing
+                ? 0
+                : (current?.state.revision ?? base.revision);
+            const operation = parseFavoriteOperation({
+                operationId,
+                deviceId: this.options.deviceId,
+                expectedRevision,
+                member,
+                ...(snapshot ? { snapshot } : {}),
+            });
+            return {
+                ...current,
+                base,
+                conflict: undefined,
+                local: undefined,
+                localOnly: false,
+                state: {
+                    revision: expectedRevision + 1,
+                    member,
+                    ...(snapshot ? { snapshot } : {}),
+                },
+                pending: [
+                    ...pending,
+                    { address, consentGeneration: generation, operation },
+                ],
+            };
+        });
+        this.options.changed();
+        if (context.unverified) return;
+        try {
+            await this.flush();
+        } catch {
+            this.options.changed();
+        }
+    }
+    refresh(sourceId: string, deliver = true): Promise<void> {
+        return refreshFavorites(this, sourceId, deliver);
+    }
+    async entries(sourceId: string) {
+        if (this.options.profileActive?.() === false)
+            throw new FavoriteSupersededError();
+        const incarnation = this.contexts.get(sourceId)?.sourceIncarnation;
+        const rows = await this.store.entries(sourceId);
+        if (
+            this.options.profileActive?.() === false ||
+            this.contexts.get(sourceId)?.sourceIncarnation !== incarnation
+        )
+            throw new FavoriteSupersededError();
+        return rows.filter(
+            (entry) =>
+                entry.address.scope === this.scope &&
+                entry.address.sourceIncarnation === incarnation
+        );
+    }
+    flush(): Promise<void> {
+        if (!this.options.consent()) return Promise.resolve();
+        return (this.flushing ??= deliverFavorites
+            .call(this)
+            .finally(() => (this.flushing = undefined)));
+    }
+    async resolve(address: FavoriteAddress, useLocal: boolean): Promise<void> {
+        if (
+            address.scope !== this.scope ||
+            address.instanceId !== this.options.instanceId
+        )
+            throw new FavoriteSupersededError();
+        const currentAction = this.action(address.sourceId, address.content);
+        const generation = this.generation();
+        const operationId = createRandomId();
+        await this.store.mutate(address, (current) => {
+            this.current(generation);
+            currentAction();
+            if (
+                !current ||
+                address.sourceIncarnation !==
+                    this.contexts.get(address.sourceId)?.sourceIncarnation
+            )
+                throw new FavoriteSupersededError();
+            const base = latestFavoriteBase(current);
+            return {
+                ...current,
+                base,
+                conflict: undefined,
+                local: undefined,
+                localOnly: false,
+                state: useLocal
+                    ? { ...current.state, revision: base.revision + 1 }
+                    : base,
+                pending: useLocal
+                    ? [
+                          {
+                              address,
+                              consentGeneration: generation,
+                              operation: {
+                                  deviceId: this.options.deviceId,
+                                  operationId,
+                                  expectedRevision: base.revision,
+                                  member: current.state.member,
+                                  ...(current.state.snapshot
+                                      ? { snapshot: current.state.snapshot }
+                                      : {}),
+                              },
+                          },
+                      ]
+                    : [],
+            };
+        });
+        await this.flush();
+    }
+    async parked(sourceId: string, send: boolean): Promise<void> {
+        const generation = this.generation();
+        for (const { address } of await this.entries(sourceId))
+            await this.store.mutate(address, (current) => {
+                this.current(generation);
+                if (!current) throw new FavoriteSupersededError();
+                if (
+                    !current.pending.some(
+                        (intent) => intent.consentGeneration !== generation
+                    )
+                )
+                    return current;
+                return send
+                    ? {
+                          ...current,
+                          pending: current.pending.map((intent) => ({
+                              ...intent,
+                              consentGeneration: generation,
+                          })),
+                      }
+                    : {
+                          ...current,
+                          local: current.state,
+                          localOnly: true,
+                          state: current.base,
+                          pending: [],
+                          conflict: undefined,
+                      };
+            });
+        await this.flush();
+        this.options.changed();
+    }
+}

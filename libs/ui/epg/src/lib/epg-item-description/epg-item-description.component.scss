@@ -1,0 +1,132 @@
+@use '../epg-theme' as *;
+@use '../../../../styles/breakpoints' as bp;
+
+// The dialog shell draws the frame, header, scrolling body and footer; these
+// rules style the programme content inside the body.
+
+// The channel logo, edge to edge as the body's first block, on an
+// app-owned plate so transparent artwork stays legible.
+.epg-dialog__hero {
+    display: grid;
+    place-items: center;
+    height: 112px;
+    margin: -20px -20px 18px;
+    border-bottom: 1px solid $line;
+    background: $surface-2;
+}
+
+.epg-dialog__logo {
+    max-width: 56%;
+    max-height: 76px;
+    object-fit: contain;
+    padding: var(--app-space-2) var(--app-space-3);
+    border-radius: 10px;
+    background: $surface-1;
+}
+
+.epg-dialog__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--app-space-2);
+    font-family: $font-mono;
+    font-size: var(--app-text-xs);
+    color: $text-tertiary;
+    margin-bottom: var(--app-space-2-5);
+}
+
+.epg-dialog__dot {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.55;
+}
+
+.epg-dialog__desc {
+    margin: 0 0 18px;
+    font-size: var(--app-text-md);
+    line-height: 1.55;
+    color: $text-secondary;
+}
+
+/* ── episode / rating tags ── */
+.epg-dialog__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-space-2);
+    margin: 0 0 var(--app-space-5);
+}
+
+.epg-dialog__tag {
+    display: inline-flex;
+    flex-direction: column;
+    gap: var(--app-space-0-5);
+    padding: 7px 11px;
+    border-radius: 8px;
+    background: $surface-2;
+    border: 1px solid $line;
+    font-size: var(--app-text-sm);
+    font-weight: 500;
+    color: $text-primary;
+
+    small {
+        font-family: $font-mono;
+        font-size: var(--app-text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: $text-tertiary;
+    }
+
+    &--rating {
+        color: $accent-text;
+    }
+}
+
+/* ── actions ── */
+.epg-dialog__archive {
+    margin: 0 0 18px;
+}
+
+.epg-dialog__tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-space-2-5);
+}
+
+.epg-dialog__note {
+    margin: 0 0 var(--app-space-3);
+    font-size: var(--app-text-sm);
+    color: $text-tertiary;
+}
+
+.epg-dialog__tools .mat-icon,
+.epg-dialog__primary .mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+}
+
+// Phone breakpoint: the archive tools stack one per row at full width, in
+// DOM order, as the shell's footer does under 480px. A long translated
+// label wraps inside its button instead of being clipped.
+@include bp.width-below(phone) {
+    .epg-dialog__tools {
+        flex-direction: column;
+        align-items: stretch;
+
+        .mat-mdc-button-base {
+            height: auto;
+            min-height: 40px;
+            padding-block: var(--app-space-2);
+            white-space: normal;
+        }
+    }
+}
+
+@media (max-height: 480px) {
+    .epg-dialog__hero {
+        height: 72px;
+    }
+}

@@ -1,0 +1,30 @@
+:host {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+#favorites-list {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+}
+
+.channel-list {
+    overflow-x: hidden;
+}
+
+.scroll-viewport {
+    width: 100%;
+
+    // Wheel and trackpad scrolling would move the rendered window mid-drag.
+    &.scroll-viewport--locked {
+        overflow-y: hidden;
+    }
+
+    ::ng-deep .cdk-virtual-scroll-content-wrapper {
+        width: 100%;
+        max-width: 100%;
+    }
+}

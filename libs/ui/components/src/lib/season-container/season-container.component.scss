@@ -1,0 +1,56 @@
+@use '../../../../styles/app-controls' as controls;
+@use '../../../../styles/episode-layout';
+
+.seasons-section {
+    width: 100%;
+}
+
+// Episodes header: the shared section header with the season picker after
+// the title and the view toggle at the far edge.
+.episodes-header {
+    &__tabs {
+        display: block;
+        min-width: 0;
+    }
+
+    .view-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--app-space-2);
+    }
+
+    .play-random-episode {
+        @include controls.ghost-icon-button(32px, 16px);
+        flex-shrink: 0;
+    }
+}
+
+// The selected season's own synopsis under the header, offset past the
+// 36px number column and its gap so it lines up with the episode numbers.
+// One that repeats the hero's series description is dropped by the
+// container, and without a synopsis nothing renders.
+.season-description {
+    display: block;
+    max-width: 72ch;
+    margin: 4px 0 24px;
+    padding-left: 52px;
+    font-size: var(--app-text-sm);
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+// ============================================================================
+// Episodes: list rows and grid cards (app-episode-item)
+// ============================================================================
+
+.episodes-grid {
+    @include episode-layout.grid;
+}
+
+.episodes-list {
+    @include episode-layout.list;
+
+    &--bare {
+        @include episode-layout.list-bare;
+    }
+}

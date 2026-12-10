@@ -1,0 +1,17 @@
+@use '../../../libs/ui/styles/scales';
+
+// The remote-control library reads the shared --app-text-* scale; this
+// standalone app declares the scales the way the web app does.
+html {
+    @include scales.custom-properties;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #1a1a1a;
+    overflow-x: hidden;
+}

@@ -1,0 +1,138 @@
+<section class="seasons-section">
+    <!-- "Episodes · Season 1 · 8 episodes · 3 watched": the season picker
+         sits in the shared section header; season and series actions live
+         in the hero's menu. -->
+    @let episodeCount = selectedSeasonEpisodes().length;
+    @let watchedCount = watchedCounts()[selectedSeason() ?? ''] ?? 0;
+    @let showViewToggle =
+        hasSeasons() && !showSeasonEmptyState() && metaState() !== 'bare';
+    <app-detail-section-header
+        class="episodes-header"
+        [class.compact-actions-start]="showViewToggle"
+        titleTestId="episodes-heading"
+        [title]="'PORTALS.DETAIL.EPISODES' | translate"
+        [count]="
+            !hasSeasons() || !episodeCount
+                ? null
+                : ((episodeCount === 1
+                      ? 'PORTALS.EPISODE_COUNT_ONE'
+                      : 'PORTALS.EPISODE_COUNT_OTHER'
+                  ) | translate: { count: episodeCount }) +
+                  (watchedCount
+                      ? ' · ' +
+                        ('PORTALS.EPISODES_WATCHED_COUNT'
+                            | translate: { count: watchedCount })
+                      : '')
+        "
+    >
+        @if (hasSeasons() && !seasonUnknown()) {
+            <app-season-tabs
+                section-header-lead
+                class="episodes-header__tabs"
+                [seasonKeys]="sortedSeasonKeys()"
+                [selectedSeason]="selectedSeason()"
+                [episodeCounts]="episodeCounts()"
+                [watchedCounts]="watchedCounts()"
+                [seasonLoadStates]="seasonLoadStates()"
+                [playingSeasonKey]="playingSeasonKey()"
+                (seasonSelected)="selectSeason($event)"
+                (backToPlayingRequested)="scrollToPlayingEpisode()"
+            />
+        }
+        @if (randomEpisode.canPlay() || showViewToggle) {
+            <div class="view-toggle" section-header-end>
+                @if (randomEpisode.canPlay()) {
+                    <button
+                        type="button"
+                        mat-icon-button
+                        class="play-random-episode"
+                        [attr.aria-label]="
+                            'PORTALS.PLAY_RANDOM_EPISODE' | translate
+                        "
+                        [matTooltip]="'PORTALS.PLAY_RANDOM_EPISODE' | translate"
+                        (click)="randomEpisode.play()"
+                    >
+                        <mat-icon>shuffle</mat-icon>
+                    </button>
+                }
+                @if (showViewToggle) {
+                    <app-episode-view-toggle
+                        [mode]="viewMode()"
+                        (modeChange)="setViewMode($event)"
+                    />
+                }
+            </div>
+        }
+    </app-detail-section-header>
+
+    @if (hasSeasons() && selectedSeasonDescription(); as description) {
+        <!-- The selected season's own synopsis, aligned with the number
+             column. No cover beside it, and no row at all without one. -->
+        <app-expandable-text
+            class="season-description"
+            data-testid="season-description"
+            [text]="description"
+            [clampLines]="2"
+        />
+    }
+
+    <div
+        class="content-container"
+        [id]="seasonTabs()?.panelId"
+        [attr.role]="seasonTabs()?.selectedTabId() ? 'tabpanel' : null"
+        [attr.aria-labelledby]="seasonTabs()?.selectedTabId()"
+    >
+        @if (metaState() === 'loading') {
+            <app-episode-skeleton
+                [layout]="effectiveViewMode()"
+                [count]="selectedSeasonEpisodes().length"
+            />
+        } @else if (showSeriesEmptyState()) {
+            <app-state-view
+                class="empty-state-panel"
+                size="panel"
+                icon="video_library"
+                [heading]="'PORTALS.NO_EPISODES_AVAILABLE' | translate"
+                [description]="
+                    'PORTALS.NO_EPISODES_AVAILABLE_MESSAGE' | translate
+                "
+            />
+        } @else if (showSeasonEmptyState()) {
+            <app-state-view
+                class="empty-state-panel empty-state-panel--season"
+                size="panel"
+                icon="video_library"
+                [heading]="'PORTALS.SEASON_EMPTY' | translate"
+                [description]="'PORTALS.SEASON_EMPTY_MESSAGE' | translate"
+            />
+        } @else {
+            <div
+                [class.episodes-grid]="effectiveViewMode() === 'grid'"
+                [class.episodes-list]="effectiveViewMode() === 'list'"
+                [class.episodes-list--bare]="metaState() === 'bare'"
+            >
+                @for (episode of selectedSeasonEpisodes(); track $index) {
+                    <app-episode-item
+                        [episode]="episode"
+                        [layout]="effectiveViewMode()"
+                        [bare]="metaState() === 'bare'"
+                        [position]="getEpisodePosition(episode)"
+                        [showStill]="hasUsableStill(episode)"
+                        [launching]="isEpisodeLaunching(episode)"
+                        [playing]="
+                            isEpisodeActiveExternal(episode) ||
+                            isEpisodePlayingInline(episode)
+                        "
+                        [current]="
+                            currentEpisodeId() === getEpisodeContentId(episode)
+                        "
+                        (played)="selectEpisode(episode)"
+                        (restartRequested)="restartEpisode(episode)"
+                        (watchedToggled)="toggleWatched($event, episode)"
+                        (infoRequested)="openEpisodeInfo($event, episode)"
+                    />
+                }
+            </div>
+        }
+    </div>
+</section>

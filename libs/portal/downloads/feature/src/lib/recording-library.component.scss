@@ -1,0 +1,198 @@
+@use '../../../../shared/ui/src/lib/styles/content-grid' as grid;
+@use '../../../../../ui/styles/scales';
+
+:host {
+    display: block;
+}
+
+.recording-library {
+    display: grid;
+    gap: var(--app-space-3);
+
+    &__header h2 {
+        display: inline-flex;
+        align-items: baseline;
+        gap: var(--app-space-2);
+        margin: 0;
+        padding: 0 var(--app-space-0-5);
+        color: var(--app-heading-color);
+        font-size: var(--app-text-xl);
+        font-weight: 600;
+        letter-spacing: -0.012em;
+        line-height: 1.2;
+    }
+
+    // Wider tiles than the poster grid: recording artwork is a 16:9 channel
+    // tile, so the min width is ~1.55× the cover token.
+    &__grid {
+        @include grid.content-grid(
+            $min-width: min(
+                    100%,
+                    calc(var(--cover-grid-min-width, 148px) * 1.55)
+                ),
+            $gap: var(--cover-gap, 16px)
+        );
+    }
+
+    &__card {
+        display: flex;
+        flex-direction: column;
+        gap: var(--app-space-2);
+        min-width: 0;
+
+        &:hover .recording-library__artwork,
+        &:focus-within .recording-library__artwork {
+            transform: translateY(-2px);
+        }
+
+        // Keyboard focus keeps the shared focus ring as its only outline.
+        &:hover .recording-library__artwork {
+            box-shadow:
+                var(--app-elev-2),
+                0 0 0 1px var(--app-selection-border);
+        }
+
+        &:hover .recording-library__title-button:not(:disabled) {
+            color: var(--app-selection-color);
+        }
+    }
+
+    &__artwork {
+        position: relative;
+        overflow: hidden;
+        aspect-ratio: 16 / 9;
+        border: 1px solid var(--app-widget-header-border);
+        border-radius: var(--app-radius-xl);
+        background: var(--app-widget-header-bg);
+        transition:
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    &__artwork-button {
+        display: grid;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        place-items: center;
+        cursor: pointer;
+
+        img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            padding: var(--app-space-3);
+            box-sizing: border-box;
+        }
+    }
+
+    &__placeholder {
+        display: grid;
+        place-items: center;
+        color: var(--app-muted-color);
+
+        mat-icon {
+            width: 36px;
+            height: 36px;
+            font-size: 36px;
+            opacity: 0.6;
+        }
+    }
+
+    &__type {
+        position: absolute;
+        top: var(--app-space-1-5);
+        left: var(--app-space-1-5);
+        padding: 3px var(--app-space-1-5);
+        border-radius: var(--app-radius-xs);
+        // Artwork overlays stay theme-independent, like `grid.type-badge`.
+        background: rgb(0 0 0 / 80%);
+        color: #fff;
+        font-size: var(--app-text-2xs);
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    &__duration {
+        position: absolute;
+        right: var(--app-space-1-5);
+        bottom: var(--app-space-1-5);
+        padding: var(--app-space-0-5) var(--app-space-1-5);
+        border-radius: var(--app-radius-xs);
+        background: rgb(0 0 0 / 80%);
+        color: #fff;
+        font-size: var(--app-text-2xs);
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+    }
+
+    &__more {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 32px;
+        height: 32px;
+        color: #fff;
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 2px;
+            border-radius: 50%;
+            background: rgb(0 0 0 / 55%);
+        }
+
+        mat-icon {
+            position: relative;
+        }
+    }
+
+    &__body {
+        display: grid;
+        gap: var(--app-space-0-5);
+        min-width: 0;
+        padding: 0 var(--app-space-0-5);
+    }
+
+    &__title-button {
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--app-heading-color);
+        font: inherit;
+        @include scales.title(1.3);
+        text-align: start;
+        cursor: pointer;
+        transition: color 0.15s ease;
+    }
+
+    &__facts {
+        overflow: hidden;
+        color: var(--app-muted-color);
+        font-size: var(--app-text-xs);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recording-library {
+        &__artwork {
+            transition: none;
+        }
+
+        &__card:hover .recording-library__artwork,
+        &__card:focus-within .recording-library__artwork {
+            transform: none;
+        }
+    }
+}

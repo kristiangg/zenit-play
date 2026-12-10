@@ -1,0 +1,331 @@
+@use '../../../../../ui/styles/focus-ring';
+@use '../../../../../ui/styles/app-controls' as controls;
+@use '../../../../../ui/styles/scales';
+@use '../../../../../ui/styles/skeleton-shimmer' as shimmer;
+@use 'download-status-tag' as status-tag;
+
+:host {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.downloads {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    color: var(--app-body-color);
+    background: var(--app-content-bg);
+    container-type: inline-size;
+}
+
+// Same chrome as the collection pages' header (`.collection-header`):
+// transparent, one hairline, compact title; content owns the colour.
+.downloads__header {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--app-space-2) var(--app-space-4);
+    min-height: 52px;
+    padding: var(--app-space-2-5) var(--app-space-4);
+    border-bottom: 1px solid var(--app-separator);
+}
+
+.downloads__heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--app-space-1) var(--app-space-3);
+    min-width: 0;
+}
+
+.downloads__title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-2);
+    min-width: 0;
+
+    h1 {
+        margin: 0;
+        color: var(--app-heading-color);
+        @include scales.section-title(1.3);
+        letter-spacing: -0.01em;
+    }
+}
+
+.downloads__active-count {
+    @include status-tag.tag(var(--app-status-info));
+}
+
+.downloads__tracked {
+    display: flex;
+    align-items: baseline;
+    gap: var(--app-space-1-5);
+    min-width: 0;
+    color: var(--app-muted-color);
+    font-size: var(--app-text-xs);
+
+    strong {
+        color: var(--app-body-color);
+        @include scales.mono(500);
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.downloads__header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--app-space-2);
+    min-width: 0;
+
+    button {
+        @include controls.secondary-button(sm);
+        flex: none;
+        height: auto;
+        min-height: 32px;
+    }
+}
+
+// The destination folder is information, not a field: muted mono text.
+.downloads__folder {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--app-space-1-5);
+    min-width: 0;
+    max-width: min(32vw, 360px);
+    padding-inline: var(--app-space-1);
+    color: var(--app-muted-color);
+
+    mat-icon {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        font-size: 16px;
+    }
+
+    > span {
+        @include scales.mono;
+        font-size: var(--app-text-xs);
+    }
+}
+
+.downloads__folder-path {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+.downloads__folder-prefix,
+.downloads__folder-tail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.downloads__folder-prefix {
+    min-width: 0;
+}
+
+.downloads__folder-tail {
+    max-width: 100%;
+    flex: none;
+}
+
+.downloads__folder-prefix + .downloads__folder-tail {
+    max-width: 65%;
+}
+
+.downloads__filters {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    gap: var(--app-space-2);
+    padding: var(--app-space-2) var(--app-space-4);
+    border-bottom: 1px solid var(--app-separator);
+}
+
+.downloads__filter-track {
+    @include controls.segmented-track;
+}
+
+.downloads__filter {
+    @include controls.segment(28px);
+    white-space: nowrap;
+
+    &:focus-visible {
+        @include focus-ring.focus-ring-declarations;
+    }
+
+    &.is-selected {
+        @include controls.segment-selected;
+    }
+}
+
+.downloads__filter-count {
+    display: inline-grid;
+    min-width: 18px;
+    min-height: 18px;
+    place-items: center;
+    padding: 0 var(--app-space-1);
+    border-radius: var(--app-radius-full);
+    color: inherit;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-size: var(--app-text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.downloads__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--app-space-8);
+    min-width: 0;
+    min-height: 0;
+    padding: var(--app-space-5) var(--app-space-4) var(--app-space-8);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: var(--app-overscroll-y, contain);
+}
+
+@include shimmer.keyframes;
+
+// Placeholders share the queue row and ready-card geometry, so the page
+// does not jump when the list replaces them.
+.downloads__skeleton {
+    display: grid;
+    gap: var(--app-space-8);
+}
+
+.downloads__skeleton-rows {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid var(--app-separator);
+    border-radius: var(--app-radius-xl);
+    background: var(--app-widget-bg);
+}
+
+.downloads__skeleton-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) 32px;
+    align-items: center;
+    gap: var(--app-space-3);
+    padding: var(--app-space-3);
+
+    & + & {
+        border-top: 1px solid var(--app-separator);
+    }
+}
+
+.downloads__skeleton-poster {
+    @include shimmer.block(var(--app-radius-md));
+    width: 58px;
+    height: 80px;
+}
+
+.downloads__skeleton-copy {
+    @include shimmer.block;
+    width: min(78%, 260px);
+    height: 12px;
+}
+
+.downloads__skeleton-action {
+    @include shimmer.block(var(--app-radius-md));
+    width: 32px;
+    height: 32px;
+}
+
+.downloads__skeleton-library {
+    display: grid;
+    gap: var(--app-space-3);
+}
+
+.downloads__skeleton-heading {
+    @include shimmer.block;
+    width: 142px;
+    height: 18px;
+}
+
+.downloads__skeleton-cards {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, var(--cover-grid-min-width, 148px)), 1fr)
+    );
+    gap: var(--cover-gap, 16px);
+}
+
+.downloads__skeleton-card {
+    display: grid;
+    gap: var(--app-space-2);
+    min-width: 0;
+}
+
+.downloads__skeleton-card-artwork {
+    @include shimmer.block(var(--app-radius-xl));
+    width: 100%;
+    aspect-ratio: 2 / 3;
+}
+
+.downloads__skeleton-card-copy {
+    @include shimmer.block;
+    width: 76%;
+    height: 12px;
+    margin-inline: var(--app-space-0-5);
+}
+
+.downloads__sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+@container (max-width: 760px) {
+    .downloads__header {
+        align-items: stretch;
+        flex-direction: column;
+        gap: var(--app-space-2);
+    }
+
+    .downloads__header-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .downloads__folder {
+        max-width: 100%;
+        flex: 1 1 240px;
+    }
+}
+
+@container (max-width: 480px) {
+    .downloads__header-actions button {
+        flex: 1 1 auto;
+    }
+
+    .downloads__content {
+        padding-inline: var(--app-space-3);
+    }
+
+    .downloads__filters {
+        padding-inline: var(--app-space-3);
+    }
+}

@@ -1,0 +1,77 @@
+@use '../../../../../ui/styles/app-controls' as controls;
+@use '../../../../../ui/styles/breakpoints' as bp;
+
+:host {
+    display: block;
+    flex: none;
+    min-width: 0;
+}
+
+.xtream-cached-offline-notice {
+    --notice-surface: var(--app-expiry-warn-surface);
+    --notice-color: var(--app-status-expiry);
+
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--app-space-3);
+    padding: var(--app-space-2-5) var(--app-space-5);
+    background: var(--notice-surface);
+    color: var(--notice-color);
+
+    &--error {
+        --notice-surface: var(--app-danger-surface);
+        --notice-color: var(--app-danger-text);
+    }
+
+    &--checking {
+        --notice-surface: var(--app-widget-bg);
+        --notice-color: var(--app-body-color);
+    }
+
+    > mat-icon {
+        width: 20px;
+        height: 20px;
+        font-size: 20px;
+    }
+}
+
+.xtream-cached-offline-notice__copy {
+    display: grid;
+    min-width: 0;
+    gap: var(--app-space-0-5);
+    overflow-wrap: anywhere;
+
+    strong {
+        font-size: var(--app-text-md);
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    span {
+        font-size: var(--app-text-sm);
+        line-height: 1.4;
+    }
+}
+
+.xtream-cached-offline-notice__retry {
+    @include controls.secondary-button(sm);
+    app-region: no-drag;
+}
+
+@include bp.width-below(phone) {
+    .xtream-cached-offline-notice {
+        grid-template-columns: 20px minmax(0, 1fr);
+        padding-inline: var(--app-space-3);
+        gap: var(--app-space-2) var(--app-space-3);
+    }
+
+    .xtream-cached-offline-notice__retry {
+        grid-column: 2;
+        justify-self: start;
+        max-width: 100%;
+        height: auto;
+        min-height: 40px;
+        padding-block: var(--app-space-2);
+    }
+}

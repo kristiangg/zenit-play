@@ -1,0 +1,100 @@
+// Shared look of the metadata/status tags on multi-source rows. A mixin
+// rather than a global class: the row and the copy-row are separate components
+// under emulated encapsulation, and each needs the rules inside its own scope.
+@mixin source-tag-base {
+    $font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+    .source-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        box-sizing: border-box;
+        font-family: $font-mono;
+        font-weight: 500;
+        font-size: var(--app-text-2xs);
+        line-height: 1.5;
+        border-radius: 4px;
+        padding: 2px 6px;
+        border: 1px solid transparent;
+        color: var(--app-eyebrow-color);
+        background: var(--app-card-hover-bg);
+        white-space: nowrap;
+
+        &--ok {
+            color: var(--vod-source-ok-fg);
+            background: var(--vod-source-ok-bg);
+        }
+
+        &--warn {
+            color: var(--vod-source-warn-fg);
+            background: var(--vod-source-warn-bg);
+        }
+
+        &--bad {
+            color: var(--vod-source-bad-fg);
+            background: var(--vod-source-bad-bg);
+        }
+    }
+
+    .source-tag__icon {
+        font-size: 12px;
+        width: 12px;
+        height: 12px;
+        line-height: 12px;
+    }
+
+    .source-tag__spinner {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
+        border-top-color: currentColor;
+        animation: vod-source-spin 0.7s linear infinite;
+    }
+
+    @keyframes vod-source-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .source-tag__spinner {
+            animation-duration: 2.4s;
+        }
+    }
+}
+
+// Status colours come from the app's `--app-status-*` tokens, which already
+// switch with the theme and clear 4.5:1 on a 10% tint of themselves. Only the
+// language tag keeps a local hue; its light value is darker for the same
+// reason the status hues are.
+@mixin source-tag-theme-vars {
+    :host {
+        --vod-source-ok-fg: var(--app-status-success);
+        --vod-source-ok-bg: color-mix(
+            in srgb,
+            var(--app-status-success) 10%,
+            transparent
+        );
+        --vod-source-warn-fg: var(--app-status-warning);
+        --vod-source-warn-bg: color-mix(
+            in srgb,
+            var(--app-status-warning) 10%,
+            transparent
+        );
+        --vod-source-bad-fg: var(--app-status-danger);
+        --vod-source-bad-bg: color-mix(
+            in srgb,
+            var(--app-status-danger) 10%,
+            transparent
+        );
+        --vod-source-lang-fg: #6d4fc4;
+        --vod-source-lang-bg: rgba(109, 79, 196, 0.1);
+    }
+
+    :host-context(.dark-theme) {
+        --vod-source-lang-fg: #b599ff;
+        --vod-source-lang-bg: rgba(181, 153, 255, 0.1);
+    }
+}

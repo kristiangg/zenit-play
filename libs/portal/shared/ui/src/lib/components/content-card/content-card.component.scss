@@ -1,0 +1,75 @@
+@use '../../styles/content-grid' as grid;
+
+.content-card {
+    @include grid.content-card;
+    position: relative;
+
+    // Keyboard/pointer activation surface; the Remove button is a sibling
+    // absolutely positioned over the poster's corner. The focus ring is
+    // drawn on this outer card: `overflow: hidden` here would clip an
+    // outline on the inner surface on every edge.
+    .content-card__activation {
+        border-radius: inherit;
+        outline: none;
+
+        &[aria-disabled='true'] {
+            cursor: default;
+        }
+    }
+
+    &:has(> .content-card__activation:focus-visible) {
+        @include grid.card-focus-ring-declarations;
+    }
+
+    .remove-button {
+        @include grid.remove-button;
+    }
+
+    .thumbnail-wrapper {
+        @include grid.thumbnail-wrapper;
+
+        .cover-title-overlay {
+            @include grid.cover-title-overlay;
+        }
+
+        .type-badge {
+            @include grid.type-badge;
+        }
+    }
+
+    .card-info {
+        @include grid.card-info;
+    }
+}
+
+.content-card:hover .cover-title-overlay,
+.content-card__activation:focus-visible .cover-title-overlay {
+    opacity: 1;
+}
+
+:host(.content-card--compact) {
+    .content-card__activation {
+        display: flex;
+        align-items: center;
+        gap: var(--app-space-3);
+    }
+
+    .content-card .thumbnail-wrapper {
+        flex: 0 0 48px;
+        min-width: 0;
+
+        .poster {
+            object-fit: contain;
+            background: var(--app-widget-bg);
+        }
+    }
+
+    .content-card .card-info {
+        min-width: 0;
+        padding: var(--app-space-1) var(--app-space-2) var(--app-space-1) 0;
+
+        h3 {
+            overflow-wrap: anywhere;
+        }
+    }
+}

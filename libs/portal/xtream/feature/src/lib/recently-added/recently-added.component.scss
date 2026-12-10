@@ -1,0 +1,91 @@
+@use '../../../../../../ui/styles/breakpoints' as bp;
+@use '../../../../../../ui/styles/skeleton-shimmer' as shimmer;
+:host {
+    display: block;
+    height: 100%;
+    overflow-y: auto;
+}
+
+.recently-added-page {
+    padding: var(--app-space-6) 28px var(--app-space-10);
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.recently-added-page__title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--app-heading-color, #d8dce8);
+}
+
+// Projected card sizing lives on the caller — the rail shell can't reach
+// projected children through emulated encapsulation.
+.recently-added-page__rail app-content-card {
+    flex: 0 0 var(--cover-rail-width, 160px);
+    width: var(--cover-rail-width, 160px);
+    scroll-snap-align: start;
+}
+
+// ── Skeleton rails ─────────────────────────────────────────────────────────
+// Shown while the xtream store is still fetching categories/content and
+// before any section has resolved data. Matches the rail shell's header +
+// track geometry so the layout doesn't shift when real content arrives.
+.recently-added-page__skeleton-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--app-space-3);
+    padding: var(--app-space-3) 0 0;
+}
+
+.recently-added-page__skeleton-header {
+    width: 180px;
+    height: 22px;
+}
+
+.recently-added-page__skeleton-track {
+    display: flex;
+    gap: var(--app-space-4);
+    padding: var(--app-space-1) 0 var(--app-space-4);
+    overflow: hidden;
+}
+
+.recently-added-page__skeleton-card {
+    flex: 0 0 var(--cover-rail-width, 160px);
+    width: var(--cover-rail-width, 160px);
+    aspect-ratio: 2 / 3;
+}
+
+@include shimmer.keyframes;
+
+.recently-added-page__skeleton-header,
+.recently-added-page__skeleton-card {
+    border: 1px solid var(--app-widget-header-border, rgba(255, 255, 255, 0.05));
+}
+
+.recently-added-page__skeleton-header {
+    @include shimmer.block(6px);
+}
+
+.recently-added-page__skeleton-card {
+    @include shimmer.block(12px);
+}
+
+@include bp.width-below(compact) {
+    .recently-added-page {
+        padding: var(--app-space-4) var(--app-space-4) var(--app-space-8);
+        gap: var(--app-space-5);
+    }
+
+    .recently-added-page__skeleton-card {
+        flex: 0 0 min(var(--cover-rail-width, 160px), 136px);
+        width: min(var(--cover-rail-width, 160px), 136px);
+    }
+}

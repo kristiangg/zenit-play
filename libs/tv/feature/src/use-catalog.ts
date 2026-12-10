@@ -1,0 +1,241 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import {
+    describeError,
+    exceedsSizeLimit,
+    tvLog,
+} from '@iptvnator/tv/data-access';
+import {
+    Catalog,
+    CatalogSort,
+    ProviderClient,
+    LatestRequest,
+} from '@iptvnator/tv/util';
+import { Route } from './navigation';
+const empty = (): Catalog => ({ items: [], total: 0, page: 0, categories: [] });
+const LOAD_FAILED = 'Could not load titles. Check the connection and retry.';
+/** A size limit retrying cannot pass; only a home server's is a setting. */
+export const SIZE_LIMIT_ADVICE =
+    'This list is too large to load. If you use a home server, increase IPTVNATOR_MAX_PROVIDER_RESPONSE_MB on it and restart it, then retry.';
+/** One active query survives detail navigation; a new query cancels its append lane. */
+export function useCatalog(
+    route: Route,
+    provider: { current?: ProviderClient },
+    ready: number,
+    source: string,
+    finishFocus: () => void,
+    sort: CatalogSort,
+    reportConnection: (message: string, retryable?: boolean) => void = () =>
+        undefined
+) {
+    const active = ['movies', 'series', 'search', 'live'].includes(route.view);
+    const key = JSON.stringify([
+        source,
+        route.kind,
+        route.category,
+        route.query,
+        sort,
+        ready,
+    ]);
+    const [state, setState] = useState({
+        key: '',
+        catalog: empty(),
+        busy: false,
+        error: '',
+        more: false,
+        revision: 0,
+    });
+    const lane = useRef(new LatestRequest());
+    const snapshot = useRef(state);
+    snapshot.current = state;
+    const request = useRef(false);
+    /** The first page failed because a gateway refused the list for its size. */
+    const refused = useRef(false);
+    const latest = useRef({
+        key,
+        route,
+        provider,
+        ready,
+        active,
+        finishFocus,
+        sort,
+        reportConnection,
+    });
+    latest.current = {
+        key,
+        route,
+        provider,
+        ready,
+        active,
+        finishFocus,
+        sort,
+        reportConnection,
+    };
+    /** Changes when the whole list behind the shown kind was replaced. */
+    const listRevision = (current: typeof latest.current) =>
+        current.provider.current?.revision?.(current.route.kind) ?? 0;
+    async function load(append: boolean) {
+        const current = latest.current;
+        if (
+            !current.active ||
+            !current.ready ||
+            !current.provider.current ||
+            request.current
+        )
+            return;
+        const previous = snapshot.current;
+        // Pages never mix two lists: once the shown list was replaced, for
+        // example by Update now on another screen, loading more starts again
+        // at the first page of the new one.
+        const page =
+            append &&
+            previous.key === current.key &&
+            previous.revision === listRevision(current)
+                ? previous.catalog.page + 1
+                : 0;
+        const job = lane.current.start();
+        // A page or failure that lands after the viewer moved on, before the
+        // grid's cleanup cancels it, belongs to a grid no longer shown: it
+        // must neither move focus nor start a reconnect.
+        const owned = () =>
+            lane.current.owns(job) &&
+            current.key === latest.current.key &&
+            latest.current.active;
+        request.current = true;
+        setState((s) => ({ ...s, busy: true, error: '' }));
+        try {
+            const pending = current.provider.current.catalog(
+                current.route.kind,
+                current.route.category,
+                page,
+                current.route.query,
+                job.signal,
+                current.sort
+            );
+            // Providers adopt a refreshed list as a first page starts, so this
+            // is the revision of the rows this page uses; 0 while the list is
+            // still downloading.
+            const used = listRevision(current);
+            const result = await pending;
+            if (!owned()) return;
+            const shown = listRevision(current);
+            if (used && shown !== used) {
+                // Replaced while this page loaded: show the new list from its start.
+                request.current = false;
+                void load(false);
+                return;
+            }
+            const items = page ? [...previous.catalog.items] : [];
+            const seen = new Set(items.map((x) => x.id));
+            result.items.forEach((item) => {
+                if (!seen.has(item.id)) {
+                    seen.add(item.id);
+                    items.push(item);
+                }
+            });
+            const progressed =
+                page === 0 || items.length > previous.catalog.items.length;
+            const next = {
+                key: current.key,
+                catalog: { ...result, items },
+                busy: false,
+                error: '',
+                more:
+                    progressed &&
+                    result.items.length > 0 &&
+                    (page + 1) * (result.pageSize || 60) < result.total,
+                // The list these rows came from; appends never change it.
+                revision: used || shown,
+            };
+            snapshot.current = next;
+            setState(next);
+            if (!page) refused.current = false;
+            current.reportConnection('');
+            if (!page) current.finishFocus();
+        } catch (error) {
+            if (owned()) {
+                tvLog().warn(
+                    'catalog',
+                    `${current.route.kind} page ${page + 1} did not load: ${describeError(error)}`
+                );
+                // Reconnecting cannot make a list fit under a size limit.
+                const tooLarge = exceedsSizeLimit(error);
+                const message = tooLarge ? SIZE_LIMIT_ADVICE : LOAD_FAILED;
+                if (!append) {
+                    refused.current = tooLarge;
+                    current.reportConnection(message, !tooLarge);
+                }
+                setState((s) => ({ ...s, busy: false, error: message }));
+            }
+        } finally {
+            if (lane.current.owns(job)) request.current = false;
+        }
+    }
+    useEffect(() => {
+        lane.current.cancel();
+        request.current = false;
+        if (!active || !ready) return;
+        if (
+            snapshot.current.key === key &&
+            snapshot.current.catalog.items.length &&
+            snapshot.current.revision ===
+                (provider.current?.revision?.(route.kind) ?? 0)
+        ) {
+            setState((s) => ({ ...s, busy: false }));
+            finishFocus();
+            return;
+        }
+        const initial = {
+            key,
+            catalog: empty(),
+            busy: true,
+            error: '',
+            more: false,
+            revision: 0,
+        };
+        snapshot.current = initial;
+        setState(initial);
+        const timer = setTimeout(() => void load(false), route.query ? 180 : 0);
+        return () => {
+            clearTimeout(timer);
+            lane.current.cancel();
+            request.current = false;
+        };
+    }, [key, active]);
+    return {
+        catalog: state.key === key ? state.catalog : empty(),
+        catalogBusy: active && state.busy,
+        catalogError: state.key === key ? state.error : '',
+        hasMore: state.key === key && state.more,
+        loadMore: () => {
+            const append = snapshot.current.catalog.items.length > 0;
+            // Only Retry loading asks again while an error shows: after a
+            // size refusal it lets the list be downloaded once more, in one
+            // ordinary request that leaving the grid cancels.
+            if (!append && refused.current) {
+                refused.current = false;
+                latest.current.provider.current?.forgetRefusal?.(
+                    latest.current.route.kind
+                );
+            }
+            void load(append);
+        },
+        /**
+         * Shows the first page of the newest list in place, keeping the shown
+         * titles until it arrives. A grid whose own list was not replaced,
+         * such as Series after Update now on Movies, keeps its pages.
+         */
+        reloadCatalog: () => {
+            const current = latest.current;
+            if (
+                !current.active ||
+                snapshot.current.key !== current.key ||
+                snapshot.current.revision === listRevision(current)
+            )
+                return;
+            lane.current.cancel();
+            request.current = false;
+            void load(false);
+        },
+        catalogKey: key,
+    };
+}

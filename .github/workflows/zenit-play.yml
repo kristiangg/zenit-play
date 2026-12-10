@@ -1,0 +1,188 @@
+name: Compilar Zenit Play
+
+# Genera las apps de Zenit Play:
+#   - Android / Android TV / Fire TV  -> Zenit-Play-Android.apk
+#   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
+#   - Mac con Intel                    -> Zenit-Play-x64.dmg
+# Se lanza a mano desde la pestaña "Actions" (botón "Run workflow").
+# Al terminar, los archivos aparecen en "Artifacts" y como una "Release" del repositorio.
+
+on:
+  workflow_dispatch:
+    inputs:
+      android:
+        description: "Compilar Android (apk)"
+        type: boolean
+        default: true
+      mac_apple:
+        description: "Compilar Mac Apple M1/M2/M3/M4 (gasta ~10 min de cuota por minuto)"
+        type: boolean
+        default: true
+      mac_intel:
+        description: "Compilar Mac Intel (gasta ~10 min de cuota por minuto)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  NX_NO_CLOUD: "true"
+  NX_DAEMON: "false"
+  NX_TASKS_RUNNER_DYNAMIC_OUTPUT: "false"
+
+jobs:
+  android:
+    if: ${{ inputs.android }}
+    name: Android (apk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6.1.0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Compilar la interfaz
+        run: pnpm nx build web --configuration=pwa --skip-nx-cache
+
+      - name: Meter la interfaz en la app Android
+        run: tv-shell/scripts/bundle-pwa.sh dist/apps/web
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Instalar Android SDK y NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platforms;android-36 ndk;28.2.13676358
+
+      - name: Compilar el APK
+        working-directory: tv-shell/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Número de versión creciente (minutos desde 1970): cada APK nuevo instala encima del anterior.
+          export TVSHELL_VERSION_CODE=$(( $(git log -1 --format=%ct HEAD) / 60 ))
+          ./gradlew --no-daemon :app:assembleRelease
+          mkdir -p ../../salida
+          cp app/build/outputs/apk/release/app-release.apk ../../salida/Zenit-Play-Android.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Zenit-Play-Android
+          path: salida/Zenit-Play-Android.apk
+          if-no-files-found: error
+          retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
+
+  mac:
+    name: Mac ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            enabled: ${{ inputs.mac_apple }}
+          - arch: x64
+            runner: macos-15-intel
+            enabled: ${{ inputs.mac_intel }}
+    steps:
+      - name: Saltar si no se ha pedido
+        if: ${{ !matrix.enabled }}
+        run: echo "No se compila ${{ matrix.arch }}"
+
+      - if: ${{ matrix.enabled }}
+        uses: actions/checkout@v7
+
+      - if: ${{ matrix.enabled }}
+        uses: pnpm/action-setup@v6.1.0
+
+      - if: ${{ matrix.enabled }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        if: ${{ matrix.enabled }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Solo la arquitectura ${{ matrix.arch }}
+        if: ${{ matrix.enabled }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const cfg = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
+            cfg.mac.target = [{ target: 'dmg', arch: ['${{ matrix.arch }}'] }];
+            fs.writeFileSync('electron-builder.json', JSON.stringify(cfg, null, 4) + '\n');
+          "
+
+      - name: Compilar y empaquetar el .dmg
+        if: ${{ matrix.enabled }}
+        env:
+          # Sin certificado de Apple: firma local (ad hoc), sin notarizar.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GH_TOKEN: ${{ github.token }}
+          IPTVNATOR_EMBEDDED_MPV_PLATFORM: darwin
+          IPTVNATOR_EMBEDDED_MPV_ARCH: ${{ matrix.arch }}
+          IPTVNATOR_REQUIRE_EMBEDDED_MPV: "0"
+        run: pnpm run make:app -- --publishPolicy=never
+
+      - name: Localizar el .dmg
+        if: ${{ matrix.enabled }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p salida
+          find dist/executables -name "*.dmg" -exec cp {} salida/ \;
+          ls -lh salida
+          test -n "$(ls salida/*.dmg)"
+
+      - if: ${{ matrix.enabled }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Zenit-Play-Mac-${{ matrix.arch }}
+          path: salida/*.dmg
+          if-no-files-found: error
+          retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
+
+  publicar:
+    name: Publicar en Releases
+    needs: [android, mac]
+    if: ${{ always() && !cancelled() && (needs.android.result == 'success' || needs.mac.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: salida
+          merge-multiple: true
+
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh salida
+          TAG="zenit-play-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" salida/* \
+            --target "$GITHUB_SHA" \
+            --title "Zenit Play (compilación ${GITHUB_RUN_NUMBER})" \
+            --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel."

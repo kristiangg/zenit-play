@@ -1,0 +1,32 @@
+@use '../../../../../../../ui/styles/app-controls' as controls;
+
+:host {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 220px;
+}
+
+.open-in-playlist-chip {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    cursor: pointer;
+    font: inherit;
+    @include controls.native-secondary-button(sm);
+
+    mat-icon {
+        flex: none;
+        font-size: 14px;
+        width: 1em;
+        height: 1em;
+    }
+}
+
+.open-in-playlist-chip__name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

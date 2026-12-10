@@ -1,0 +1,17 @@
+{
+    "schemaVersion": 1,
+    "repository": "zhongfly/mpv-winbuild",
+    "releaseTag": "2026-12-09-afd386480c",
+    "publishedAt": "2026-12-09T12:45:04Z",
+    "retentionDays": 30,
+    "asset": {
+        "name": "mpv-dev-lgpl-x86_64-20261209-git-afd386480c.7z",
+        "url": "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-09-afd386480c/mpv-dev-lgpl-x86_64-20261209-git-afd386480c.7z",
+        "sha256": "736d547353292404a72528514cc263218c4b55b3183ac924493095ff23065d53"
+    },
+    "upstream": {
+        "mpvCommit": "afd386480c27e8556e9fdef503a9ca82ab754d4f",
+        "buildRunUrl": "https://github.com/zhongfly/mpv-winbuild/actions/runs/48297290311",
+        "licenseClaim": "Upstream labels this libmpv build LGPLv2.1+ with statically linked LGPLv3 FFmpeg; IPTVnator verifies the checksum and archive layout, not the complete transitive license closure."
+    }
+}

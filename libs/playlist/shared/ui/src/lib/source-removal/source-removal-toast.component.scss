@@ -1,0 +1,9 @@
+// The frame is the global kit toast (`app-notification` in `styles.scss`,
+// opened through NotificationService); only the content's own styles live here.
+.source-removal-toast__undo {
+    font-weight: 600;
+}
+
+.source-removal-toast__close {
+    color: var(--app-body-color);
+}

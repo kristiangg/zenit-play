@@ -1,0 +1,273 @@
+import { epgLogger } from '../util/epg-logger';
+import { epgSourceGeneration, requestEpgSource } from './epg-source-generation';
+import { and, eq, isNotNull } from 'drizzle-orm';
+import { ElectronBridgeTrustOptions } from '@iptvnator/shared/interfaces';
+import { getDatabase } from '../database/connection';
+import * as schema from '../database/schema';
+import { epgWorkerService } from './epg-worker.service';
+
+/**
+ * EPG freshness checks and multi-URL fetch orchestration.
+ * Worker lifecycle itself lives in `epg-worker.service.ts`; this module only
+ * decides *which* URLs are worth handing to it, and in what order.
+ */
+
+const loggerLabel = '[EPG Events]';
+
+/** Age after which stored EPG data is refetched. */
+export const EPG_FRESHNESS_MAX_AGE_HOURS = 12;
+
+export interface EpgFreshnessResult {
+    staleUrls: string[];
+    freshUrls: string[];
+}
+
+export interface EpgFetchResult {
+    success: boolean;
+    message?: string;
+    skipped?: string[];
+    cancelled?: boolean;
+}
+
+/**
+ * Check which EPG URLs have fresh data vs stale/missing data
+ * @param urls - EPG source URLs to check
+ * @param maxAgeHours - Maximum age in hours before data is considered stale
+ */
+export async function checkEpgFreshness(
+    urls: string[],
+    maxAgeHours: number
+): Promise<EpgFreshnessResult> {
+    const staleUrls: string[] = [];
+    const freshUrls: string[] = [];
+    const cutoffTime = new Date(
+        Date.now() - maxAgeHours * 60 * 60 * 1000
+    ).toISOString();
+
+    try {
+        const db = await getDatabase();
+
+        for (const url of urls) {
+            const generation = epgSourceGeneration(url);
+            if (!url?.trim()) continue;
+
+            const result = await db
+                .select({ updatedAt: schema.epgChannelSources.updatedAt })
+                .from(schema.epgChannelSources)
+                .where(
+                    and(
+                        eq(schema.epgChannelSources.sourceUrl, url),
+                        isNotNull(schema.epgChannelSources.updatedAt)
+                    )
+                )
+                .limit(1);
+
+            const isFresh =
+                result.length > 0 &&
+                result[0].updatedAt &&
+                result[0].updatedAt >= cutoffTime;
+
+            if (generation !== epgSourceGeneration(url)) continue;
+            if (isFresh) {
+                freshUrls.push(url);
+                epgWorkerService.markFetchedUrl(url);
+            } else {
+                staleUrls.push(url);
+            }
+        }
+    } catch (error) {
+        epgLogger.error(loggerLabel, 'Error checking EPG freshness:', error);
+        return { staleUrls: urls, freshUrls: [] };
+    }
+
+    if (freshUrls.length > 0) {
+        epgLogger.log(
+            loggerLabel,
+            `EPG fresh (skipping): ${freshUrls.length} source(s)`
+        );
+    }
+    if (staleUrls.length > 0) {
+        epgLogger.log(
+            loggerLabel,
+            `EPG stale (will fetch): ${staleUrls.length} source(s)`
+        );
+    }
+
+    return { staleUrls, freshUrls };
+}
+
+/**
+ * Handle EPG fetch from URLs
+ * Automatically skips URLs with fresh data (less than 12 hours old)
+ * Processes URLs sequentially to avoid SQLite database locking issues
+ */
+export async function handleFetchEpg(
+    urls: string[],
+    options: ElectronBridgeTrustOptions = {},
+    force = false
+): Promise<EpgFetchResult> {
+    const validUrls = urls
+        .filter((url) => url?.trim())
+        .map((url) => url.trim());
+    const generations = new Map(
+        validUrls.map((url) => [url, requestEpgSource(url)])
+    );
+
+    if (validUrls.length === 0) {
+        return { success: false, message: 'No valid URLs provided' };
+    }
+
+    const clear = epgWorkerService.waitForGlobalClear();
+    if (clear) await clear;
+    const currentUrls = validUrls.filter(
+        (url) => generations.get(url) === epgSourceGeneration(url)
+    );
+    if (currentUrls.length === 0) {
+        return { success: false, cancelled: true, skipped: [] };
+    }
+
+    const { staleUrls, freshUrls } = force
+        ? { staleUrls: currentUrls, freshUrls: [] }
+        : await checkEpgFreshness(currentUrls, EPG_FRESHNESS_MAX_AGE_HOURS);
+
+    if (staleUrls.length === 0) {
+        if (freshUrls.length === 0) {
+            return { success: false, cancelled: true, skipped: [] };
+        }
+        return {
+            success: true,
+            message: 'All EPG data is fresh',
+            skipped: freshUrls,
+        };
+    }
+
+    // Exclude URLs already processed this session — otherwise the loop sends
+    // a 'queued' status, then fetchEpgFromUrl silently skips the URL and no
+    // completion update ever arrives, leaving the UI stuck at "queued".
+    const sessionCachedUrls: string[] = [];
+    const urlsToFetch: string[] = [];
+    for (const url of staleUrls) {
+        if (generations.get(url) !== epgSourceGeneration(url)) continue;
+        if (!force && epgWorkerService.hasFetchedUrl(url)) {
+            sessionCachedUrls.push(url);
+        } else {
+            urlsToFetch.push(url);
+        }
+    }
+
+    if (urlsToFetch.length === 0) {
+        if (freshUrls.length === 0 && sessionCachedUrls.length === 0) {
+            return { success: false, cancelled: true, skipped: [] };
+        }
+        epgLogger.log(
+            loggerLabel,
+            `All ${staleUrls.length} stale URL(s) already fetched this session; skipping`
+        );
+        return { success: true, skipped: freshUrls };
+    }
+
+    const sharedInFlight = new Map<
+        string,
+        ReturnType<typeof epgWorkerService.getSharedInFlight>
+    >();
+    const queuedImportIds = new Map<string, number>();
+    let queuePosition = 0;
+    urlsToFetch.forEach((url) => {
+        const generation = generations.get(url) ?? epgSourceGeneration(url);
+        const shared = epgWorkerService.getSharedInFlight(url, generation);
+        if (shared) {
+            // Attach a no-op rejection handler until the loop awaits this
+            // shared attempt, so a failure while an earlier URL runs cannot
+            // become an unhandled rejection.
+            void shared.catch(() => undefined);
+            sharedInFlight.set(url, shared);
+            epgWorkerService.replayInFlightProgress(url, generation);
+            return;
+        }
+        queuePosition += 1;
+        const importId = epgWorkerService.registerQueuedImport(url, generation);
+        queuedImportIds.set(url, importId);
+        epgWorkerService.sendProgressToRenderer(
+            url,
+            'queued',
+            undefined,
+            undefined,
+            queuePosition,
+            undefined,
+            undefined,
+            generation,
+            { importId }
+        );
+    });
+
+    const errors: string[] = [];
+    let cancelledCount = 0;
+    for (const url of urlsToFetch) {
+        const importId = queuedImportIds.get(url);
+        try {
+            if (generations.get(url) !== epgSourceGeneration(url)) {
+                if (importId !== undefined) {
+                    epgWorkerService.sendProgressToRenderer(
+                        url,
+                        'cancelled',
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        undefined,
+                        generations.get(url),
+                        { importId }
+                    );
+                }
+                cancelledCount += 1;
+                continue;
+            }
+            const shared = sharedInFlight.get(url);
+            if (shared) {
+                const outcome = await shared;
+                if (outcome === 'cancelled') {
+                    cancelledCount += 1;
+                }
+                continue;
+            }
+            await epgWorkerService.fetchEpgFromUrl(url, options, force);
+            if (epgWorkerService.getLastFetchOutcome(url) === 'cancelled') {
+                cancelledCount += 1;
+            }
+        } catch (error) {
+            epgLogger.error(loggerLabel, 'Error fetching EPG source:', error);
+            errors.push(error instanceof Error ? error.message : String(error));
+        } finally {
+            epgWorkerService.clearQueuedImport(url, importId);
+        }
+    }
+
+    const hasRetainedSessionCache = sessionCachedUrls.some(
+        (url) => generations.get(url) === epgSourceGeneration(url)
+    );
+    if (errors.length > 0) {
+        return {
+            success:
+                freshUrls.length > 0 ||
+                hasRetainedSessionCache ||
+                errors.length + cancelledCount < urlsToFetch.length,
+            message: errors.join('; '),
+            skipped: freshUrls,
+        };
+    }
+
+    if (
+        cancelledCount > 0 &&
+        cancelledCount === urlsToFetch.length &&
+        freshUrls.length === 0 &&
+        !hasRetainedSessionCache
+    ) {
+        return {
+            success: false,
+            cancelled: true,
+            skipped: freshUrls,
+        };
+    }
+
+    return { success: true, skipped: freshUrls };
+}

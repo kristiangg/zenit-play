@@ -1,0 +1,22 @@
+@use '../../../../../../../ui/styles/app-controls' as controls;
+
+:host {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 0;
+}
+
+// Home and Delete stay one click away under the state's Retry and source
+// settings, as quieter text actions.
+.error-view__links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--app-space-1);
+}
+
+// Delete keeps the app's destructive role (`.app-destructive-button`).
+.error-view__link:not(.app-destructive-button) {
+    @include controls.ghost-button;
+}
