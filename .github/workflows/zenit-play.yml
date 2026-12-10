@@ -89,7 +89,7 @@ jobs:
   mac:
     name: Mac ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +121,40 @@ jobs:
         if: ${{ matrix.enabled }}
         run: pnpm install --frozen-lockfile
 
+      # ---- MPV integrado: se compila una vez y se guarda en caché ----
+      - name: Clave de caché de MPV
+        if: ${{ matrix.enabled }}
+        id: mpv-key
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE=$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | shasum -a 256 | cut -c1-12 || echo none)
+          SRC=$(cat tools/embedded-mpv/*.mjs tools/embedded-mpv/patches/mpv/*.patch 2>/dev/null | shasum -a 256 | cut -c1-16)
+          echo "key=zenit-mpv-v1-darwin-${{ matrix.arch }}-${XCODE}-${SRC}" >> "$GITHUB_OUTPUT"
+
+      - name: Recuperar MPV de la caché
+        if: ${{ matrix.enabled }}
+        id: mpv-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            vendor/embedded-mpv/darwin-${{ matrix.arch }}/include
+            vendor/embedded-mpv/darwin-${{ matrix.arch }}/lib
+            vendor/embedded-mpv/darwin-${{ matrix.arch }}/runtime-manifest.json
+          key: ${{ steps.mpv-key.outputs.key }}
+
+      - name: Compilar MPV (solo la primera vez)
+        if: ${{ matrix.enabled && steps.mpv-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          env -u GH_TOKEN brew install meson ninja pkg-config nasm autoconf automake libtool xz
+          PREFIX="${RUNNER_TEMP}/embedded-mpv-runtime/${{ matrix.arch }}/prefix"
+          pnpm embedded-mpv:build-runtime -- "${{ matrix.arch }}" "${PREFIX}"
+          env -u GH_TOKEN pnpm embedded-mpv:stage-runtime -- darwin "${{ matrix.arch }}" "${PREFIX}"
+
       - name: Solo la arquitectura ${{ matrix.arch }}
         if: ${{ matrix.enabled }}
         run: |
@@ -139,7 +173,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           IPTVNATOR_EMBEDDED_MPV_PLATFORM: darwin
           IPTVNATOR_EMBEDDED_MPV_ARCH: ${{ matrix.arch }}
-          IPTVNATOR_REQUIRE_EMBEDDED_MPV: "0"
+          IPTVNATOR_REQUIRE_EMBEDDED_MPV: "1"
         run: pnpm run make:app -- --publishPolicy=never
 
       - name: Localizar el .dmg

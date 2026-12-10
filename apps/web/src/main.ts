@@ -7,9 +7,21 @@ import { prepareSourceConnection } from '@iptvnator/services/source-sync/connect
 import { preparePlayerLoading } from './player-loading-rollback';
 import { ensureFamilySession } from './family-gate';
 import { syncFamilyPlaylist } from './family-playlist-sync';
+import { showFamilyLoading } from './family-ui';
 
 // Acceso familiar: nada arranca hasta que hay una sesión válida.
-const familySession = ensureFamilySession();
+// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
+// ver la app vacía mientras se conecta con el proveedor.
+const familySession = ensureFamilySession().then((session) => {
+    let hasList = false;
+    try {
+        hasList = !!localStorage.getItem('family.playlistId');
+    } catch {
+        /* almacenamiento no disponible */
+    }
+    if (session.fresh || !hasList) showFamilyLoading(true);
+    return session;
+});
 
 const restoredHref = resolveRestoredRendererRoute(
     window.location.href,

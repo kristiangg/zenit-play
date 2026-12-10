@@ -198,14 +198,21 @@ function buildProviderUrl(server, provider, d) {
 async function sourcesFor(env, d) {
   const title = env.PLAYLIST_TITLE || "Mi lista";
   const mode = userMode(d);
-  if (mode === "url") return { title, urls: [d.playlistUrl] };
+  if (mode === "url") return { title, kind: "m3u", urls: [d.playlistUrl] };
   if (mode === "provider") {
     const p = await getProvider(env, d.providerId);
     if (!p || !p.servers?.length) return { title, urls: [], error: "El proveedor de este usuario no tiene servidores" };
     const servers = [...p.servers];
     const pref = servers.indexOf(d.server);
     if (pref > 0) servers.unshift(...servers.splice(pref, 1));
-    return { title, urls: servers.map((s) => buildProviderUrl(s, p, d)) };
+    return {
+      title,
+      kind: p.kind === "m3u" ? "m3u" : "xtream",
+      servers,
+      username: d.providerUser,
+      password: d.providerPass,
+      urls: servers.map((s) => buildProviderUrl(s, p, d)),
+    };
   }
   return { title, urls: env.PLAYLIST_URL ? [env.PLAYLIST_URL] : [], error: env.PLAYLIST_URL ? undefined : "No hay lista general configurada" };
 }
@@ -213,7 +220,7 @@ async function sourcesFor(env, d) {
 /** Cambia cuando cambia cualquier cosa de la lista del usuario: la app vuelve a descargarla. */
 async function listVersion(env, d) {
   const s = await sourcesFor(env, d);
-  return sha256Short(`${s.title}|${s.urls.join("|")}`);
+  return sha256Short(`${s.title}|${s.kind || "m3u"}|${s.urls.join("|")}`);
 }
 
 async function publicUser(env, username, d, providers) {
@@ -326,7 +333,11 @@ async function handleApi(request, env, url) {
     if (!src.urls.length) return json({ error: src.error || "Este usuario no tiene lista asignada" }, 409);
 
     // Apps instaladas: direcciones en orden; la app las descarga ella misma.
-    if (path === "/api/source") return json({ title: src.title, urls: src.urls, listVersion: await listVersion(env, data) });
+    if (path === "/api/source") {
+      const out = { title: src.title, kind: src.kind || "m3u", urls: src.urls, listVersion: await listVersion(env, data) };
+      if (out.kind === "xtream") Object.assign(out, { servers: src.servers, username: src.username, password: src.password });
+      return json(out);
+    }
 
     // Web: descarga el Worker, probando los servidores en orden.
     const { res, error } = await fetchFirstWorking(src.urls, env);
@@ -384,7 +395,8 @@ async function handleApi(request, env, url) {
     }
     if (!servers.length) return { error: "Pon al menos un servidor" };
     const output = ["m3u8", "ts"].includes(body.output) ? body.output : current?.output || "m3u8";
-    return { name, servers, output };
+    const kind = ["xtream", "m3u"].includes(body.kind) ? body.kind : current?.kind || "xtream";
+    return { name, servers, output, kind };
   };
 
   if (path === "/api/admin/providers" && method === "POST") {

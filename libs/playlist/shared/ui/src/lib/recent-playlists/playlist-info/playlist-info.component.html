@@ -226,7 +226,7 @@
                             </mat-checkbox>
                         }
                     }
-                    @if (playlist.serverUrl) {
+                    @if (playlist.serverUrl && !familyManaged) {
                         <mat-form-field class="w-full">
                             <mat-label>{{
                                 'HOME.PLAYLISTS.INFO_DIALOG.SERVER_URL'
@@ -242,12 +242,12 @@
                             }}</mat-error>
                         </mat-form-field>
                     }
-                    @if (!playlist.portalUrl) {
+                    @if (!playlist.portalUrl && !familyManaged) {
                         <ng-container
                             [ngTemplateOutlet]="providerCredentials"
                         />
                     }
-                    @if (playlist.serverUrl && !playlist.portalUrl) {
+                    @if (playlist.serverUrl && !playlist.portalUrl && !familyManaged) {
                         <p id="xtream-edit-http-test-notice">
                             {{
                                 'HOME.XTREAM_PLAYLIST.CONNECTION_TEST.HTTP_PERMISSION'

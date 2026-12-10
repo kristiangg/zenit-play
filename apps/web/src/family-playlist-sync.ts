@@ -1,31 +1,50 @@
 /**
- * Mantiene al día la lista del usuario.
+ * Mantiene al día la fuente del usuario según lo que diga el panel.
  *
- * - Apps instaladas (Mac, Android TV, Fire TV): pide al panel las direcciones de su
- *   lista (/api/source) y la descarga DIRECTAMENTE del proveedor desde el propio
- *   dispositivo, probando los servidores en orden. Cloudflare no toca la lista.
- * - Web: el navegador no puede descargar del proveedor, así que usa /api/playlist.
+ * Apps instaladas (Mac, Android TV, Fire TV) — todo va directo del dispositivo al proveedor:
+ *   - Proveedor tipo Xtream: se crea una fuente Xtream (TV, películas y series separadas)
+ *     con el primer servidor del grupo que responda.
+ *   - Lista M3U: se descarga probando las direcciones en orden.
+ * Web: el navegador no puede hablar con el proveedor, así que usa /api/playlist (M3U).
  *
- * La lista se guarda como importada (sin URL de origen) y se actualiza siempre en el
- * mismo sitio, conservando favoritos. Se vuelve a descargar si el panel cambia algo
- * (listVersion) o cada cierto tiempo.
+ * La fuente se actualiza siempre en el mismo sitio (conservando favoritos) cuando el
+ * panel cambia algo (listVersion) o cada cierto tiempo.
  */
 import type { ApplicationRef, Injector } from '@angular/core';
 import {
     PlaylistActions,
     selectPlaylistsLoadingFlag,
 } from '@iptvnator/m3u-state';
-import { DataService, PlaylistsService } from '@iptvnator/services';
-import type { Playlist } from '@iptvnator/shared/interfaces';
+import {
+    DataService,
+    PlaylistsService,
+    XtreamConnectionTestService,
+} from '@iptvnator/services';
+import {
+    createRandomId,
+    type Playlist,
+    XTREAM_CONTENT_TYPES,
+} from '@iptvnator/shared/interfaces';
 import { Store } from '@ngrx/store';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { familyApi, isInstalledApp } from './family-config';
 import { clearFamilySession, getFamilyToken } from './family-gate';
+import { hideFamilyLoading, showFamilyLoading, showFamilyNotice } from './family-ui';
 
 const PLAYLIST_ID_KEY = 'family.playlistId';
 const LAST_SYNC_KEY = 'family.lastSync';
 const SYNCED_VERSION_KEY = 'family.syncedVersion';
 const REFRESH_EVERY_MS = 6 * 60 * 60 * 1000; // además, refresco cada 6 horas
+
+interface FamilySource {
+    title: string;
+    kind: 'xtream' | 'm3u';
+    urls: string[];
+    servers?: string[];
+    username?: string;
+    password?: string;
+    listVersion?: string;
+}
 
 class SessionExpired extends Error {}
 
@@ -56,23 +75,41 @@ async function panelJson<T>(path: string, token: string): Promise<T> {
     return data as T;
 }
 
-/** Apps instaladas: descarga directa del proveedor, servidor a servidor. */
-async function downloadDirect(
+/** Xtream: el primer servidor del grupo que acepte la cuenta. */
+async function pickXtreamServer(
     injector: Injector,
-    token: string
-): Promise<{ playlist: Playlist; title: string }> {
-    const source = await panelJson<{ title: string; urls: string[] }>(
-        'api/source',
-        token
-    );
+    source: FamilySource
+): Promise<string> {
+    const tester = injector.get(XtreamConnectionTestService);
+    const servers = source.servers ?? [];
+    for (const serverUrl of servers) {
+        try {
+            const result = await tester.test({
+                serverUrl,
+                username: source.username ?? '',
+                password: source.password ?? '',
+            });
+            if (result.status === 'active') return result.serverUrl;
+        } catch {
+            /* se prueba el siguiente */
+        }
+        console.warn('[familia] Servidor sin respuesta, pruebo el siguiente');
+    }
+    throw new Error('Ningún servidor del proveedor ha respondido');
+}
+
+/** M3U en apps instaladas: descarga directa, dirección a dirección. */
+async function downloadM3uDirect(
+    injector: Injector,
+    urls: string[]
+): Promise<Playlist> {
     const data = injector.get(DataService);
     let lastError: unknown = new Error('Sin direcciones');
-    for (const url of source.urls) {
+    for (const url of urls) {
         try {
-            const playlist = await data.fetchPlaylistDefinition(url, undefined, {
+            return await data.fetchPlaylistDefinition(url, undefined, {
                 background: true,
             });
-            return { playlist, title: source.title };
         } catch (error) {
             lastError = error;
             console.warn('[familia] Servidor sin respuesta, pruebo el siguiente');
@@ -82,7 +119,7 @@ async function downloadDirect(
 }
 
 /** Web: el panel descarga la lista y la entrega como texto. */
-async function downloadViaPanel(
+async function downloadM3uViaPanel(
     injector: Injector,
     token: string
 ): Promise<{ playlist: Playlist; title: string }> {
@@ -104,15 +141,11 @@ async function downloadViaPanel(
     return { playlist, title };
 }
 
-function showNotice(text: string): void {
-    const box = document.createElement('div');
-    box.setAttribute(
-        'style',
-        'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483646;max-width:90vw;padding:12px 18px;border-radius:10px;background:#3d1a1a;color:#ffd1d1;font:14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4);'
-    );
-    box.textContent = text;
-    document.body.appendChild(box);
-    setTimeout(() => box.remove(), 9000);
+async function removePlaylist(injector: Injector, id: string): Promise<void> {
+    await firstValueFrom(injector.get(PlaylistsService).deletePlaylist(id));
+    injector
+        .get(Store)
+        .dispatch(PlaylistActions.playlistRemovalCommitted({ playlistId: id }));
 }
 
 export async function syncFamilyPlaylist(
@@ -126,7 +159,7 @@ export async function syncFamilyPlaylist(
     const store = injector.get(Store);
     const playlists = injector.get(PlaylistsService);
 
-    // Espera a que la app haya cargado sus listas guardadas.
+    // Espera a que la app haya cargado sus fuentes guardadas.
     await firstValueFrom(
         store
             .select(selectPlaylistsLoadingFlag)
@@ -134,7 +167,7 @@ export async function syncFamilyPlaylist(
     ).catch(() => undefined);
 
     const savedId = read(PLAYLIST_ID_KEY);
-    const existing = savedId
+    const existing: Playlist | undefined = savedId
         ? await firstValueFrom(playlists.getPlaylistById(savedId)).catch(
               () => undefined
           )
@@ -148,34 +181,47 @@ export async function syncFamilyPlaylist(
             Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
         if (!force && existing && !changed && !stale) return;
 
-        const { playlist, title } = isInstalledApp()
-            ? await downloadDirect(injector, token)
-            : await downloadViaPanel(injector, token);
+        // La primera vez, pantalla de carga; si ya hay fuente, aviso discreto.
+        showFamilyLoading(!existing);
 
-        // Se guarda sin URL de origen ni actualización automática propia.
-        const clean = {
-            ...playlist,
-            title,
-            url: undefined,
-            autoRefresh: false,
-        } as Playlist;
+        if (isInstalledApp()) {
+            const source = await panelJson<FamilySource>('api/source', token);
 
-        if (existing && savedId) {
-            const saved = await firstValueFrom(
-                playlists.updatePlaylist(savedId, { ...clean, _id: savedId })
-            );
-            store.dispatch(
-                PlaylistActions.updatePlaylist({
-                    playlist: saved,
-                    playlistId: savedId,
-                    refreshEpg: true,
-                    persist: false,
-                })
-            );
+            if (source.kind === 'xtream') {
+                const serverUrl = await pickXtreamServer(injector, source);
+                const connection = {
+                    title: source.title,
+                    serverUrl,
+                    username: source.username ?? '',
+                    password: source.password ?? '',
+                };
+                if (existing && savedId && existing.serverUrl) {
+                    // Misma fuente Xtream: solo se actualizan sus datos.
+                    store.dispatch(
+                        PlaylistActions.updatePlaylistMeta({
+                            playlist: { _id: savedId, ...connection } as never,
+                        })
+                    );
+                } else {
+                    if (existing && savedId) await removePlaylist(injector, savedId);
+                    const playlist = {
+                        _id: createRandomId(),
+                        ...connection,
+                        importDate: new Date().toISOString(),
+                        xtreamContentTypes: [...XTREAM_CONTENT_TYPES],
+                    } as Playlist;
+                    write(PLAYLIST_ID_KEY, playlist._id);
+                    store.dispatch(PlaylistActions.addPlaylist({ playlist }));
+                }
+            } else {
+                const playlist = await downloadM3uDirect(injector, source.urls);
+                await saveM3u(injector, existing, savedId, playlist, source.title);
+            }
         } else {
-            write(PLAYLIST_ID_KEY, clean._id);
-            store.dispatch(PlaylistActions.addPlaylist({ playlist: clean }));
+            const { playlist, title } = await downloadM3uViaPanel(injector, token);
+            await saveM3u(injector, existing, savedId, playlist, title);
         }
+
         write(LAST_SYNC_KEY, String(Date.now()));
         if (me.listVersion) write(SYNCED_VERSION_KEY, me.listVersion);
     } catch (error) {
@@ -184,12 +230,51 @@ export async function syncFamilyPlaylist(
             location.reload();
             return;
         }
-        console.warn('[familia] Lista no actualizada', error);
-        // Con lista guardada se sigue usando; sin ella, se avisa.
+        console.warn('[familia] Fuente no actualizada', error);
+        // Con fuente guardada se sigue usando; sin ella, se avisa.
         if (!existing) {
-            showNotice(
-                'No se ha podido descargar tu lista. Comprueba la conexión o avisa al administrador.'
+            showFamilyNotice(
+                'No se ha podido cargar tu lista. Comprueba la conexión o avisa al administrador.'
             );
         }
+    } finally {
+        hideFamilyLoading();
     }
+}
+
+/** Guarda una lista M3U sin URL de origen, en el mismo sitio si ya existía. */
+async function saveM3u(
+    injector: Injector,
+    existing: Playlist | undefined,
+    savedId: string | null,
+    playlist: Playlist,
+    title: string
+): Promise<void> {
+    const store = injector.get(Store);
+    const playlists = injector.get(PlaylistsService);
+    const clean = {
+        ...playlist,
+        title,
+        url: undefined,
+        autoRefresh: false,
+    } as Playlist;
+
+    if (existing && savedId && !existing.serverUrl) {
+        const saved = await firstValueFrom(
+            playlists.updatePlaylist(savedId, { ...clean, _id: savedId })
+        );
+        store.dispatch(
+            PlaylistActions.updatePlaylist({
+                playlist: saved,
+                playlistId: savedId,
+                refreshEpg: true,
+                persist: false,
+            })
+        );
+        return;
+    }
+    // Antes era Xtream (o no había nada): fuente nueva.
+    if (existing && savedId) await removePlaylist(injector, savedId);
+    write(PLAYLIST_ID_KEY, clean._id);
+    store.dispatch(PlaylistActions.addPlaylist({ playlist: clean }));
 }

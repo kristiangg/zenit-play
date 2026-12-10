@@ -93,16 +93,17 @@
     <h2>Proveedores</h2>
     <p class="desc">Cada proveedor es un grupo de servidores. La app prueba el preferido del usuario y, si no responde, el siguiente.</p>
     <table>
-      <thead><tr><th>Nombre</th><th>Servidores (por orden)</th><th>Formato</th><th>Usuarios</th><th></th></tr></thead>
+      <thead><tr><th>Nombre</th><th>Servidores (por orden)</th><th>Tipo</th><th>Usuarios</th><th></th></tr></thead>
       <tbody id="provList"><tr><td colspan="5" class="empty">Cargando…</td></tr></tbody>
     </table>
     <details id="provAdd" style="margin-top:14px">
       <summary style="cursor:pointer;color:var(--gold)">+ Añadir proveedor</summary>
       <form id="provForm" class="grid" style="margin-top:12px">
         <div><label for="pn">Nombre</label><input id="pn" placeholder="ej. Proveedor principal" required maxlength="40"></div>
+        <div><label for="pk">Tipo</label>
+          <select id="pk"><option value="xtream">Xtream: TV, películas y series separadas</option><option value="m3u">Lista M3U: todo junto</option></select></div>
         <div><label for="po">Formato de los canales</label>
           <select id="po"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
-        <div></div>
         <div class="full"><label for="ps">Servidores, uno por línea</label>
           <textarea id="ps" placeholder="http://servidor1.com:8080&#10;http://servidor2.net:80" required></textarea>
           <div class="small-text">Solo la dirección y el puerto, sin usuario ni contraseña. Si pegas una URL completa, me quedo con la dirección.</div></div>
@@ -163,6 +164,7 @@
     <h3>Editar proveedor</h3>
     <div><label for="epn">Nombre</label><input id="epn" maxlength="40" required></div>
     <div><label for="eps">Servidores, uno por línea (el orden importa)</label><textarea id="eps" required></textarea></div>
+    <div><label for="epk">Tipo</label><select id="epk"><option value="xtream">Xtream: TV, películas y series separadas</option><option value="m3u">Lista M3U: todo junto</option></select></div>
     <div><label for="epo">Formato de los canales</label><select id="epo"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
     <div class="small-text">Los cambios llegan a todos sus usuarios la próxima vez que abran la app.</div>
     <div id="provMsg" class="msg"></div>
@@ -275,7 +277,7 @@ function renderProviders() {
     <tr data-p="${esc(p.id)}">
       <td><strong>${esc(p.name)}</strong></td>
       <td class="mono">${p.servers.map((s, i) => `${i + 1}. ${esc(hostOf(s))}`).join("<br>")}</td>
-      <td>${esc(p.output)}</td>
+      <td>${p.kind === "m3u" ? "Lista M3U" : "Xtream"}<div class="small-text">${esc(p.output)}</div></td>
       <td>${p.users}</td>
       <td class="actions"><button class="small ghost" data-pact="edit">Editar</button><button class="small danger" data-pact="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="5" class="empty">Todavía no hay proveedores. Añade el primero abajo.</td></tr>`;
@@ -357,7 +359,7 @@ $("#logoutBtn").addEventListener("click", logout);
 $("#provForm").addEventListener("submit", async (e) => {
   e.preventDefault(); clear($("#msg"));
   try {
-    await api("/api/admin/providers", { method:"POST", body:{ name: $("#pn").value, servers: $("#ps").value, output: $("#po").value } });
+    await api("/api/admin/providers", { method:"POST", body:{ name: $("#pn").value, servers: $("#ps").value, output: $("#po").value, kind: $("#pk").value } });
     e.target.reset(); $("#provAdd").open = false; show($("#msg"), "Proveedor guardado.", "ok"); load();
   } catch (err) { show($("#msg"), err.message, "err"); }
 });
@@ -366,7 +368,7 @@ $("#provList").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-pact]"); if (!b) return;
   const p = providers.find((x) => x.id === b.closest("tr").dataset.p); clear($("#msg"));
   if (b.dataset.pact === "edit") {
-    editingProv = p; $("#epn").value = p.name; $("#eps").value = p.servers.join("\n"); $("#epo").value = p.output; clear($("#provMsg"));
+    editingProv = p; $("#epn").value = p.name; $("#eps").value = p.servers.join("\n"); $("#epo").value = p.output; $("#epk").value = p.kind || "xtream"; clear($("#provMsg"));
     $("#provDlg").showModal();
   } else if (confirm(`¿Borrar el proveedor ${p.name}?`)) {
     try { await api("/api/admin/providers/" + p.id, { method:"DELETE" }); load(); } catch (err) { show($("#msg"), err.message, "err"); }
@@ -376,7 +378,7 @@ $("#provCancel").addEventListener("click", () => $("#provDlg").close());
 $("#provEditForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("/api/admin/providers/" + editingProv.id, { method:"PATCH", body:{ name: $("#epn").value, servers: $("#eps").value, output: $("#epo").value } });
+    await api("/api/admin/providers/" + editingProv.id, { method:"PATCH", body:{ name: $("#epn").value, servers: $("#eps").value, output: $("#epo").value, kind: $("#epk").value } });
     $("#provDlg").close(); show($("#msg"), `Proveedor ${$("#epn").value} actualizado. Sus usuarios recibirán el cambio al abrir la app.`, "ok"); load();
   } catch (err) { show($("#provMsg"), err.message, "err"); }
 });

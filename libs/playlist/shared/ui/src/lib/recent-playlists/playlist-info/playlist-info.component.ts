@@ -87,6 +87,18 @@ import { XtreamSelectionProgressComponent } from '../../xtream-selection-progres
     ],
 })
 export class PlaylistInfoComponent {
+    /** Fuente gestionada por el panel de Zenit Play: sus datos de conexión no se muestran. */
+    get familyManaged(): boolean {
+        try {
+            return (
+                !!this.playlist?._id &&
+                localStorage.getItem('family.playlistId') === this.playlist._id
+            );
+        } catch {
+            return false;
+        }
+    }
+
     private datePipe = inject(DatePipe);
     private formBuilder = inject(UntypedFormBuilder);
     private playlistsService = inject(PlaylistsService);
