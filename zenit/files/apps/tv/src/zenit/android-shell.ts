@@ -233,6 +233,33 @@ export function openNativePlayer(url: string, video?: HTMLVideoElement): void {
 }
 
 /**
+ * En directo, el reproductor de Android solo ve una pista de audio si el canal
+ * llega como HLS (.m3u8): ExoPlayer no admite varias pistas de audio dentro de
+ * un mismo HLS. Pidiendo el canal en .ts aparecen todas (qha, qhb, qla…).
+ * Si el proveedor no da .ts, se vuelve a la dirección original.
+ */
+function liveAsTs(url: string): string | null {
+    try {
+        const parsed = new URL(url);
+        if (!/\/live\//i.test(parsed.pathname) || !/\.m3u8$/i.test(parsed.pathname))
+            return null;
+        parsed.pathname = parsed.pathname.replace(/\.m3u8$/i, '.ts');
+        return parsed.toString();
+    } catch {
+        return null;
+    }
+}
+
+async function playLive(url: string): Promise<NativeResult | null> {
+    const ts = liveAsTs(url);
+    if (ts && !nativeFailed.has(ts)) {
+        const result = await runNativePlayer(ts, { live: true });
+        if (result && (result.started || !result.failed)) return result;
+    }
+    return runNativePlayer(url, { live: true });
+}
+
+/**
  * El reproductor de la interfaz llama aquí (parche en player.ts): películas y
  * episodios van al reproductor nativo; los canales en directo, al ponerlos a
  * pantalla completa (la vista previa pequeña sigue siendo de la página).
@@ -257,7 +284,7 @@ function installNativePlayer(): void {
         if (nativeFailed.has(url)) return;
         handing = true;
         stopPageVideo(box.querySelector('video'));
-        void runNativePlayer(url, { live: true }).then(() => {
+        void playLive(url).then(() => {
             handing = false;
             // De vuelta del reproductor nativo: a la lista de canales.
             leaveFullscreen();
