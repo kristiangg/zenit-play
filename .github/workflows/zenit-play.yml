@@ -1,6 +1,9 @@
 name: Compilar Zenit Play
 
-# Genera las apps de Zenit Play:
+# Genera las apps de Zenit Play sobre una copia LIMPIA de IPTVnator:
+# descarga IPTVnator (versión fijada en zenit/IPTVNATOR_VERSION o la que se pida)
+# y le aplica nuestra capa con zenit/apply.mjs.
+#
 #   - Android / Android TV / Fire TV  -> Zenit-Play-Android.apk
 #   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
 #   - Mac con Intel                    -> Zenit-Play-x64.dmg
@@ -10,6 +13,33 @@ name: Compilar Zenit Play
 on:
   workflow_dispatch:
     inputs:
+      iptvnator:
+        description: "Versión de IPTVnator (vacío = la fijada en zenit/IPTVNATOR_VERSION)"
+        type: string
+        default: ""
+      android:
+        description: "Compilar Android (apk)"
+        type: boolean
+        default: true
+      mac_apple:
+        description: "Compilar Mac Apple M1/M2/M3/M4 (gasta ~10 min de cuota por minuto)"
+        type: boolean
+        default: true
+      mac_intel:
+        description: "Compilar Mac Intel (gasta ~10 min de cuota por minuto)"
+        type: boolean
+        default: true
+      windows:
+        description: "Compilar Windows (gasta ~2 min de cuota por minuto)"
+        type: boolean
+        default: false
+
+  workflow_call:
+    inputs:
+      iptvnator:
+        description: "Versión de IPTVnator (vacío = la fijada en zenit/IPTVNATOR_VERSION)"
+        type: string
+        default: ""
       android:
         description: "Compilar Android (apk)"
         type: boolean
@@ -36,13 +66,48 @@ env:
   NX_TASKS_RUNNER_DYNAMIC_OUTPUT: "false"
 
 jobs:
+  preparar:
+    name: Versión de IPTVnator
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.v.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: zenit
+      - id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          REF="${{ inputs.iptvnator }}"
+          [ -n "$REF" ] || REF=$(tr -d '[:space:]' < zenit/IPTVNATOR_VERSION)
+          echo "IPTVnator $REF"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
   android:
     if: ${{ inputs.android }}
     name: Android (apk)
+    needs: preparar
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
+        uses: actions/checkout@v7
+        with:
+          repository: 4gray/iptvnator
+          ref: ${{ needs.preparar.outputs.ref }}
+
+      - name: Descargar la capa de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenit
+          sparse-checkout: zenit
+
+      - name: Aplicar Zenit Play
+        shell: bash
+        run: |
+          node _zenit/zenit/apply.mjs .
+          rm -rf _zenit
 
       - uses: pnpm/action-setup@v6.1.0
 
@@ -104,6 +169,7 @@ jobs:
 
   mac:
     name: Mac ${{ matrix.arch }}
+    needs: preparar
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -121,8 +187,26 @@ jobs:
         if: ${{ !matrix.enabled }}
         run: echo "No se compila ${{ matrix.arch }}"
 
-      - if: ${{ matrix.enabled }}
+      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
+        if: ${{ matrix.enabled }}
         uses: actions/checkout@v7
+        with:
+          repository: 4gray/iptvnator
+          ref: ${{ needs.preparar.outputs.ref }}
+
+      - name: Descargar la capa de Zenit Play
+        if: ${{ matrix.enabled }}
+        uses: actions/checkout@v7
+        with:
+          path: _zenit
+          sparse-checkout: zenit
+
+      - name: Aplicar Zenit Play
+        if: ${{ matrix.enabled }}
+        shell: bash
+        run: |
+          node _zenit/zenit/apply.mjs .
+          rm -rf _zenit
 
       - if: ${{ matrix.enabled }}
         uses: pnpm/action-setup@v6.1.0
@@ -226,10 +310,27 @@ jobs:
   windows:
     if: ${{ inputs.windows }}
     name: Windows x64
+    needs: preparar
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
+        uses: actions/checkout@v7
+        with:
+          repository: 4gray/iptvnator
+          ref: ${{ needs.preparar.outputs.ref }}
+
+      - name: Descargar la capa de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenit
+          sparse-checkout: zenit
+
+      - name: Aplicar Zenit Play
+        shell: bash
+        run: |
+          node _zenit/zenit/apply.mjs .
+          rm -rf _zenit
 
       - uses: pnpm/action-setup@v6.1.0
 
@@ -308,7 +409,7 @@ jobs:
 
   publicar:
     name: Publicar en Releases
-    needs: [android, mac, windows]
+    needs: [preparar, android, mac, windows]
     if: ${{ always() && !cancelled() && (needs.android.result == 'success' || needs.mac.result == 'success' || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
@@ -327,8 +428,9 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh salida
-          TAG="zenit-play-${GITHUB_RUN_NUMBER}"
+          VER="${{ needs.preparar.outputs.ref }}"
+          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" salida/* \
             --target "$GITHUB_SHA" \
-            --title "Zenit Play (compilación ${GITHUB_RUN_NUMBER})" \
+            --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
             --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe."

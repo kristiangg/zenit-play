@@ -1,0 +1,102 @@
+name: Buscar versión nueva de IPTVnator
+
+# Cada día mira si IPTVnator ha publicado una versión ESTABLE nueva (etiquetas vX.Y.Z).
+# Si la hay:
+#   1. Prueba que la capa de Zenit Play encaja (sin compilar, apenas gasta minutos).
+#   2. Compila las apps con esa versión y las publica en Releases.
+#   3. Deja fijada esa versión en zenit/IPTVNATOR_VERSION.
+# Si la capa no encaja, la tarea falla y GitHub te avisa por correo: hay que adaptarla.
+#
+# Qué se compila automáticamente: ver "compilar" (Android, Mac Apple y Windows).
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # todos los días hacia las 06:23 (hora de Madrid en invierno)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zenit-actualizar
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    name: ¿Hay versión nueva?
+    runs-on: ubuntu-latest
+    outputs:
+      nueva: ${{ steps.c.outputs.nueva }}
+      version: ${{ steps.c.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: zenit
+
+      - id: c
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL=$(tr -d '[:space:]' < zenit/IPTVNATOR_VERSION)
+          ULTIMA=$(git ls-remote --tags --refs https://github.com/4gray/iptvnator 'v*' \
+            | awk '{print $2}' | sed 's#refs/tags/##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "Versión fijada: $ACTUAL · última estable de IPTVnator: $ULTIMA"
+          NUEVA=false
+          if [ -n "$ULTIMA" ] && [ "$ULTIMA" != "$ACTUAL" ] \
+             && [ "$(printf '%s\n%s\n' "$ACTUAL" "$ULTIMA" | sort -V | tail -1)" = "$ULTIMA" ]; then
+            NUEVA=true
+          fi
+          echo "nueva=$NUEVA" >> "$GITHUB_OUTPUT"
+          echo "version=$ULTIMA" >> "$GITHUB_OUTPUT"
+          echo "### IPTVnator: fijada $ACTUAL, última $ULTIMA → nueva: $NUEVA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Descargar IPTVnator ${{ steps.c.outputs.version }}
+        if: ${{ steps.c.outputs.nueva == 'true' }}
+        uses: actions/checkout@v7
+        with:
+          repository: 4gray/iptvnator
+          ref: ${{ steps.c.outputs.version }}
+          path: _iptvnator
+
+      - name: Probar que Zenit Play encaja
+        if: ${{ steps.c.outputs.nueva == 'true' }}
+        shell: bash
+        run: node zenit/apply.mjs _iptvnator
+
+  compilar:
+    name: Compilar con la versión nueva
+    needs: comprobar
+    if: ${{ needs.comprobar.outputs.nueva == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/zenit-play.yml
+    with:
+      iptvnator: ${{ needs.comprobar.outputs.version }}
+      android: true
+      mac_apple: true
+      mac_intel: false
+      windows: true
+    secrets: inherit
+
+  fijar:
+    name: Fijar la versión nueva
+    needs: [comprobar, compilar]
+    if: ${{ needs.compilar.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - shell: bash
+        env:
+          VERSION: ${{ needs.comprobar.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "$VERSION" > zenit/IPTVNATOR_VERSION
+          git config user.name "Zenit Play"
+          git config user.email "zenit-play@users.noreply.github.com"
+          git add zenit/IPTVNATOR_VERSION
+          git commit -m "IPTVnator $VERSION"
+          git push

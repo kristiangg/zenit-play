@@ -1,0 +1,222 @@
+diff --git a/apps/electron-backend/src/main.ts b/apps/electron-backend/src/main.ts
+index 2693d43..063d1f0 100644
+--- a/apps/electron-backend/src/main.ts
++++ b/apps/electron-backend/src/main.ts
+@@ -200,7 +200,8 @@ export default class Main {
+             .catch(() => undefined);
+         await loadingMainWindow;
+         const { module, result } = await deferred.trigger();
+-        void result.appUpdateService.checkForUpdatesOnStartup();
++        // Zenit Play: sin actualizaciones automáticas desde IPTVnator oficial.
++        void result;
+ 
+         await module.finishStartupAfterFirstLoad();
+ 
+diff --git a/apps/web/src/app/app-language-preference.ts b/apps/web/src/app/app-language-preference.ts
+index f66d043..c73b633 100644
+--- a/apps/web/src/app/app-language-preference.ts
++++ b/apps/web/src/app/app-language-preference.ts
+@@ -5,11 +5,11 @@ export const PREFERRED_LANGUAGE_STORAGE_KEY = 'iptvnator:preferred-language';
+ /** Read the saved hint before IndexedDB settings are available. */
+ export function getInitialLanguage(): Language {
+     try {
+-        return normalizeAppLanguage(
+-            localStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY)
+-        );
++        const saved = localStorage.getItem(PREFERRED_LANGUAGE_STORAGE_KEY);
++        // Sin preferencia guardada, la app arranca en español.
++        return saved ? normalizeAppLanguage(saved) : Language.SPANISH;
+     } catch {
+-        return Language.ENGLISH;
++        return Language.SPANISH;
+     }
+ }
+ 
+diff --git a/apps/web/src/app/app.component.ts b/apps/web/src/app/app.component.ts
+index 5dfef7b..1861800 100644
+--- a/apps/web/src/app/app.component.ts
++++ b/apps/web/src/app/app.component.ts
+@@ -1,3 +1,4 @@
++import { getInitialLanguage } from './app-language-preference';
+ import { startAppMenuActions } from './services/app-menu-actions';
+ import {
+     Component,
+@@ -157,6 +158,8 @@ export class AppComponent implements OnInit {
+         this.triggerAutoUpdatePlaylists();
+         this.store.dispatch(PlaylistActions.loadPlaylists());
+         this.translate.setDefaultLang(this.DEFAULT_LANG);
++        // Idioma inicial (español si no hay preferencia); los ajustes guardados lo sustituyen.
++        void this.dateLocales.use(getInitialLanguage());
+ 
+         this.initSettings();
+     }
+diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
+index 4802425..b5db364 100644
+--- a/apps/web/src/main.ts
++++ b/apps/web/src/main.ts
+@@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
+ import { appConfig, getInitialLanguage } from './app/app.config';
+ import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
+ import { preparePlayerLoading } from './player-loading-rollback';
++import { ensureFamilySession } from './family-gate';
++import { syncFamilyPlaylist } from './family-playlist-sync';
++import { showFamilyLoading } from './family-ui';
++
++// Acceso familiar: nada arranca hasta que hay una sesión válida.
++// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
++// ver la app vacía mientras se conecta con el proveedor.
++const familySession = ensureFamilySession().then((session) => {
++    let hasList = false;
++    try {
++        hasList = !!localStorage.getItem('family.playlistId');
++    } catch {
++        /* almacenamiento no disponible */
++    }
++    if (session.fresh || !hasList) showFamilyLoading(true);
++    return session;
++});
+ 
+ const restoredHref = resolveRestoredRendererRoute(
+     window.location.href,
+@@ -27,9 +44,13 @@ Promise.all([
+     rendererRecovery,
+     registerAppDateLocale(getInitialLanguage()),
+     prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
++    familySession,
+ ])
+     .then(() => bootstrapApplication(AppComponent, appConfig))
+-    .then(() => {
++    .then((appRef) => {
++        familySession
++            .then(({ fresh }) => syncFamilyPlaylist(appRef, fresh))
++            .catch((error) => console.error('[familia]', error));
+         // Splash is rendered eagerly by index.html so the user sees something
+         // immediately instead of a blank Material-grey background. Once Angular
+         // is bootstrapped, AppComponent has rendered and we can drop the
+diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
+index fd04c52..d3a78dc 100644
+--- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
++++ b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
+@@ -226,7 +226,7 @@
+                             </mat-checkbox>
+                         }
+                     }
+-                    @if (playlist.serverUrl) {
++                    @if (playlist.serverUrl && !familyManaged) {
+                         <mat-form-field class="w-full">
+                             <mat-label>{{
+                                 'HOME.PLAYLISTS.INFO_DIALOG.SERVER_URL'
+@@ -242,12 +242,12 @@
+                             }}</mat-error>
+                         </mat-form-field>
+                     }
+-                    @if (!playlist.portalUrl) {
++                    @if (!playlist.portalUrl && !familyManaged) {
+                         <ng-container
+                             [ngTemplateOutlet]="providerCredentials"
+                         />
+                     }
+-                    @if (playlist.serverUrl && !playlist.portalUrl) {
++                    @if (playlist.serverUrl && !playlist.portalUrl && !familyManaged) {
+                         <p id="xtream-edit-http-test-notice">
+                             {{
+                                 'HOME.XTREAM_PLAYLIST.CONNECTION_TEST.HTTP_PERMISSION'
+diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
+index bdcb99e..ade26eb 100644
+--- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
++++ b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
+@@ -87,6 +87,18 @@ import { XtreamSelectionProgressComponent } from '../../xtream-selection-progres
+     ],
+ })
+ export class PlaylistInfoComponent {
++    /** Fuente gestionada por el panel de Zenit Play: sus datos de conexión no se muestran. */
++    get familyManaged(): boolean {
++        try {
++            return (
++                !!this.playlist?._id &&
++                localStorage.getItem('family.playlistId') === this.playlist._id
++            );
++        } catch {
++            return false;
++        }
++    }
++
+     private datePipe = inject(DatePipe);
+     private formBuilder = inject(UntypedFormBuilder);
+     private playlistsService = inject(PlaylistsService);
+diff --git a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html b/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html
+index 1b8bd95..8b97931 100644
+--- a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html
++++ b/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html
+@@ -189,6 +189,7 @@
+                     </div>
+                 </section>
+ 
++                @if (!familyManaged()) {
+                 <section class="account-panel">
+                     <div class="account-panel__header">
+                         <h3>
+@@ -225,6 +226,7 @@
+                         </div>
+                     </div>
+                 </section>
++                }
+             </div>
+         }
+     </div>
+diff --git a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.ts b/libs/portal/xtream/feature/src/lib/account-info/account-info.component.ts
+index 89121af..9722fc9 100644
+--- a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.ts
++++ b/libs/portal/xtream/feature/src/lib/account-info/account-info.component.ts
+@@ -75,6 +75,19 @@ export class AccountInfoComponent {
+     readonly currentPlaylist = computed(
+         () => this.data.playlist ?? this.xtreamStore.currentPlaylist()
+     );
++    /** Fuente gestionada por el panel de Zenit Play: no se muestran servidor ni usuario. */
++    readonly familyManaged = computed(() => {
++        const playlist = this.currentPlaylist() as
++            | { id?: string; _id?: string }
++            | null
++            | undefined;
++        const id = playlist?._id ?? playlist?.id;
++        try {
++            return !!id && localStorage.getItem('family.playlistId') === id;
++        } catch {
++            return false;
++        }
++    });
+     readonly loadState = signal<AccountLoadState>('loading');
+     readonly requestsPaused = signal(false);
+     readonly accountInfo = signal<XtreamAccountInfo | null>(null);
+@@ -94,8 +107,8 @@ export class AccountInfoComponent {
+         return (
+             playlist?.title ||
+             playlist?.name ||
+-            info?.server_info?.url ||
+-            info?.user_info?.username ||
++            (this.familyManaged() ? null : info?.server_info?.url) ||
++            (this.familyManaged() ? null : info?.user_info?.username) ||
+             '-'
+         );
+     });
+@@ -180,11 +193,15 @@ export class AccountInfoComponent {
+             value: this.accountInfo()?.user_info?.status || '-',
+             tone: this.isActive() ? 'positive' : undefined,
+         },
+-        {
+-            labelKey: 'XTREAM.ACCOUNT_INFO.USERNAME',
+-            value: this.accountInfo()?.user_info?.username || '-',
+-            mono: true,
+-        },
++        ...(this.familyManaged()
++            ? []
++            : [
++                  {
++                      labelKey: 'XTREAM.ACCOUNT_INFO.USERNAME',
++                      value: this.accountInfo()?.user_info?.username || '-',
++                      mono: true,
++                  },
++              ]),
+         {
+             labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
+             value: this.activeConnectionsLabel(),
