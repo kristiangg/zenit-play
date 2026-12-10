@@ -220,3 +220,194 @@ index 89121af..9722fc9 100644
          {
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
+diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
+index 7359512..2c82c09 100644
+--- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
++++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
+@@ -34,6 +34,7 @@ import {
+     readStoredVolume,
+     subtitleTrackLabel,
+ } from './embedded-mpv-format.utils';
++import { zenitIsSilentTrack } from './zenit-audio-switch';
+ import { resolveRecordingFeedback } from './embedded-mpv-controls-recording-feedback';
+ import { EmbeddedMpvControlsRecording } from './embedded-mpv-controls-recording';
+ import { mapEmbeddedMpvControlsStatus } from './embedded-mpv-controls-status';
+@@ -197,6 +198,7 @@ export class EmbeddedMpvControlsAdapter implements PlayerController {
+                     defaultLabel: this.translate.instant(
+                         'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
+                     ),
++                    silent: zenitIsSilentTrack(session, track.id),
+                 }),
+                 selected: track.selected,
+             })),
+diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-format.utils.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-format.utils.ts
+index 2fb657c..2c24642 100644
+--- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-format.utils.ts
++++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-format.utils.ts
+@@ -2,6 +2,7 @@ import {
+     EmbeddedMpvAudioTrack,
+     EmbeddedMpvBounds,
+ } from '@iptvnator/shared/interfaces';
++import { zenitAudioName } from './zenit-audio-switch';
+ 
+ export const HIDDEN_BOUNDS: EmbeddedMpvBounds = Object.freeze({
+     x: -100000,
+@@ -47,6 +48,8 @@ export interface TrackLabelTexts {
+     fallback?: string;
+     /** Suffix marker for the stream's default track. */
+     defaultLabel?: string;
++    /** Zenit Play: la pista se detectó sin sonido en esta emisión. */
++    silent?: boolean;
+ }
+ 
+ export function audioTrackLabel(
+@@ -55,12 +58,14 @@ export function audioTrackLabel(
+     texts: TrackLabelTexts = {}
+ ): string {
+     const label =
++        zenitAudioName(track, index) ||
+         track.title ||
+         track.language ||
+         (texts.fallback ?? `Audio ${index + 1}`);
++    const marked = texts.silent ? `${label} · sin sonido` : label;
+     return track.defaultTrack
+-        ? `${label} · ${texts.defaultLabel ?? 'Default'}`
+-        : label;
++        ? `${marked} · ${texts.defaultLabel ?? 'Default'}`
++        : marked;
+ }
+ 
+ export function subtitleTrackLabel(
+diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
+index 81510be..71dbec6 100644
+--- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
++++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
+@@ -98,6 +98,26 @@
+             </div>
+         }
+ 
++        @if (zenitAudio.notice(); as audioNotice) {
++            <div
++                class="embedded-mpv-player__zenit-audio"
++                [attr.data-kind]="audioNotice.kind"
++                role="status"
++                aria-live="polite"
++            >
++                @if (audioNotice.kind === 'silent') {
++                    <mat-icon>volume_off</mat-icon>
++                } @else {
++                    <mat-progress-spinner
++                        mode="indeterminate"
++                        diameter="22"
++                        strokeWidth="3"
++                    />
++                }
++                <span>{{ audioNotice.text }}</span>
++            </div>
++        }
++
+         @if (!isFrameCopyEngine() && feedback.current(); as feedback) {
+             <div
+                 class="embedded-mpv-player__feedback"
+diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
+index 3cd9a4f..c64c3f0 100644
+--- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
++++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
+@@ -605,3 +605,43 @@
+         width: 96px;
+     }
+ }
++
++// Zenit Play: aviso persistente mientras cambia la pista de audio.
++.embedded-mpv-player__zenit-audio {
++    position: absolute;
++    left: 50%;
++    bottom: 22%;
++    transform: translateX(-50%);
++    display: inline-flex;
++    align-items: center;
++    gap: var(--app-space-2-5);
++    max-width: min(90%, 560px);
++    padding: var(--app-space-2-5) 18px;
++    color: #ffffff;
++    background: color-mix(in srgb, #000 72%, transparent);
++    border: 1px solid color-mix(in srgb, #fff 14%, transparent);
++    border-radius: 999px;
++    font-size: var(--app-text-md);
++    line-height: 1.35;
++    pointer-events: none;
++    z-index: 3;
++
++    mat-icon {
++        flex: none;
++        font-size: 22px;
++        width: 22px;
++        height: 22px;
++        color: #ffd166;
++    }
++
++    mat-progress-spinner {
++        flex: none;
++        --mdc-circular-progress-active-indicator-color: #ffffff;
++        --mat-progress-spinner-active-indicator-color: #ffffff;
++    }
++
++    &[data-kind='restoring'] mat-progress-spinner {
++        --mdc-circular-progress-active-indicator-color: #ffd166;
++        --mat-progress-spinner-active-indicator-color: #ffd166;
++    }
++}
+diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
+index 9e51ba8..f228725 100644
+--- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
++++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
+@@ -64,6 +64,10 @@ import {
+     subtitleTrackLabel,
+     volumeIcon,
+ } from './embedded-mpv-format.utils';
++import {
++    ZenitAudioSwitchWatcher,
++    zenitIsSilentTrack,
++} from './zenit-audio-switch';
+ import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
+ 
+ const RECORDING_MESSAGE_DISMISS_DELAY_MS = 5000;
+@@ -131,6 +135,11 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+      */
+     private readonly translationsTick = injectTranslationTick();
+     readonly controller = inject(EmbeddedMpvSessionController);
++    /** Zenit Play: aviso al cambiar de audio y vuelta atrás si no suena. */
++    readonly zenitAudio = new ZenitAudioSwitchWatcher(
++        (trackId) => this.controller.setAudioTrack(trackId),
++        (track, index) => this.trackLabel(track, index)
++    );
+     private readonly videoFitSessionId = computed(() =>
+         this.controller.sessionId()
+     );
+@@ -431,6 +440,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+     }
+ 
+     constructor() {
++        effect(() => {
++            const session = this.controller.session();
++            untracked(() => this.zenitAudio.observe(session));
++        });
+         this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
+             isAvailable: () => !this.isFrameCopyEngine(),
+             playerRoot: () => this.playerRoot()?.nativeElement ?? null,
+@@ -705,6 +718,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+     }
+ 
+     ngOnDestroy(): void {
++        this.zenitAudio.dispose();
+         this.shortcuts.detach();
+         this.feedback.dispose();
+         if (typeof document !== 'undefined') {
+@@ -992,6 +1006,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+             defaultLabel: this.translate.instant(
+                 'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
+             ),
++            silent: zenitIsSilentTrack(this.controller.session(), track.id),
+         });
+     };
+     subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
