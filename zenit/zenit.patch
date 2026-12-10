@@ -382,6 +382,36 @@ index efdee1c..189a9cc 100644
                  ) : r.view === 'settings' ? (
                      <Settings
                          tv={tv}
+diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
+index 28e91b4..c447218 100644
+--- a/libs/tv/feature/src/live.tsx
++++ b/libs/tv/feature/src/live.tsx
+@@ -84,6 +84,25 @@ export function Live({
+                                     : '♡ Save channel'}
+                             </button>
+                         ) : null}
++                        {/* Zenit Play: lo ya emitido (catch-up) en Android TV. */}
++                        {selected &&
++                        (window as unknown as { __zenitCatchup?: unknown })
++                            .__zenitCatchup ? (
++                            <button
++                                data-focus="live-catchup"
++                                onClick={() =>
++                                    (
++                                        window as unknown as {
++                                            __zenitCatchup: {
++                                                open(item: unknown): void;
++                                            };
++                                        }
++                                    ).__zenitCatchup.open(selected)
++                                }
++                            >
++                                ⏪ Lo emitido
++                            </button>
++                        ) : null}
+                     </div>
+                 </div>
+                 <div
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
 index 984ca05..a032823 100644
 --- a/libs/tv/feature/src/settings-navigation.ts

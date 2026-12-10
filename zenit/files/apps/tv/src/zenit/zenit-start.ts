@@ -26,6 +26,7 @@ import {
     signalShellReady,
 } from './android-shell';
 import { installSpanish } from './es';
+import { installCatchup } from './zenit-catchup';
 
 export const ZENIT_SOURCE_ID = 'zenit';
 const SYNCED_VERSION_KEY = 'zenit.tv.syncedVersion';
@@ -316,6 +317,7 @@ export async function zenitStart(): Promise<void> {
     document.title = 'Zenit Play';
     installSpanish();
     installAndroidShell();
+    if (isAndroidShell()) installCatchup();
     installLoginKeys();
     signalShellReady();
     for (;;) {
