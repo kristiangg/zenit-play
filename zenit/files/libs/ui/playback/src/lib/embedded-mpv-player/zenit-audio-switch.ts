@@ -24,7 +24,7 @@ export interface ZenitAudioNotice {
     text: string;
 }
 
-const SILENT_AFTER_MS = 6500;
+const SILENT_AFTER_MS = 4500;
 const RESTORE_GIVE_UP_MS = 9000;
 const NO_STATS_NOTICE_MS = 2500;
 const STALE_STATS_GRACE_MS = 1500;
