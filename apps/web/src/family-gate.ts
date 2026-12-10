@@ -5,6 +5,7 @@
  */
 
 import { FAMILY_APP_NAME, familyApi } from './family-config';
+import { familyLoginHash, familyUserId, hasFamilyKey } from './family-crypto';
 
 const TOKEN_KEY = 'family.token';
 const USER_KEY = 'family.user';
@@ -68,6 +69,10 @@ async function checkSession(token: string): Promise<SessionCheck> {
  * entrar (hay que descargar la lista sí o sí).
  */
 export async function ensureFamilySession(): Promise<{ fresh: boolean }> {
+    if (!hasFamilyKey()) {
+        // Compilación sin clave (p. ej. versión web): no puede entrar.
+        await showUnavailableScreen();
+    }
     const token = getFamilyToken();
     if (token) {
         const state = await checkSession(token);
@@ -162,12 +167,13 @@ function showLoginScreen(): Promise<void> {
             button.textContent = 'Entrando…';
             error.style.display = 'none';
             try {
+                // El panel solo recibe un id y una contraseña transformada.
                 const res = await fetch(familyApi('api/login'), {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({
-                        username: user.value,
-                        password: pass.value,
+                        id: await familyUserId(user.value),
+                        pass: await familyLoginHash(user.value, pass.value),
                     }),
                 });
                 const data = await res.json().catch(() => ({}));
@@ -175,7 +181,7 @@ function showLoginScreen(): Promise<void> {
                     showError(data.error || 'No se ha podido entrar.');
                     return;
                 }
-                saveSession(data.token, data.username);
+                saveSession(data.token, user.value.trim());
                 overlay.remove();
                 resolve();
             } catch {
@@ -186,4 +192,24 @@ function showLoginScreen(): Promise<void> {
             }
         });
     });
+}
+
+/** Pantalla fija para compilaciones sin clave: no deja continuar. */
+function showUnavailableScreen(): Promise<never> {
+    const overlay = el(
+        'div',
+        'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;text-align:center;'
+    );
+    const box = el('div', 'max-width:420px;');
+    box.append(
+        el('h1', 'margin:0 0 8px;font-size:24px;', FAMILY_APP_NAME),
+        el(
+            'p',
+            'margin:0;color:#a1a1aa;font-size:15px;',
+            'Usa la app Zenit Play en tu Mac, Android TV o Fire TV y entra con el usuario y la contraseña que te han dado.'
+        )
+    );
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    return new Promise<never>(() => undefined);
 }

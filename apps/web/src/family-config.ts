@@ -4,7 +4,7 @@
  * Android TV, Fire TV) no viven en esa dirección y lo llaman por la URL completa.
  * Si cambias el subdominio del Worker, cambia esta línea y vuelve a compilar.
  */
-export const FAMILY_SERVER_URL = 'https://panel-reproductor.kkristiangg.workers.dev';
+export const FAMILY_SERVER_URL = 'https://zenit-play-app.pages.dev';
 
 /** Nombre de la app que ve la familia. */
 export const FAMILY_APP_NAME = 'Zenit Play';

@@ -1,24 +1,18 @@
-name = "panel-reproductor"
-main = "src/index.js"
+# Panel de Zenit Play en Cloudflare Pages: https://zenit-play-app.pages.dev
+name = "zenit-play-app"
+pages_build_output_dir = "./public"
 compatibility_date = "2026-12-01"
 
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = ["/api/*"]
-not_found_handling = "single-page-application"
-
-# Base de datos de usuarios. Sustituye el id por el que te dé:
-#   npx wrangler kv namespace create USERS
+# Misma base de datos que el panel anterior.
 [[kv_namespaces]]
 binding = "USERS"
-id = "PON_AQUI_EL_ID_DEL_KV"
+id = "c02a41516c8143809f1f238f04f76e02"
 
 [vars]
 SESSION_DAYS = "30"
-PLAYLIST_TITLE = "Mi lista"   # nombre con el que aparece la lista en el reproductor
+PLAYLIST_TITLE = "Mi lista"
 
-# Secretos (NO se escriben aquí, se meten con `npx wrangler secret put NOMBRE`):
-#   ADMIN_PASSWORD  -> tu contraseña del panel de administración
-#   SESSION_SECRET  -> una cadena aleatoria larga (mín. 16 caracteres)
-#   PLAYLIST_URL    -> la URL completa de tu lista M3U (la que queremos ocultar)
+# Secretos (npx wrangler pages secret put NOMBRE --project-name zenit-play-app):
+#   ADMIN_PASSWORD  -> tu contraseña del panel
+#   SESSION_SECRET  -> cadena aleatoria larga
+# La clave de cifrado NO se guarda en Cloudflare: la tienen tu navegador y las apps.

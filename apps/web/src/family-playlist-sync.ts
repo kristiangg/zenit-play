@@ -28,6 +28,7 @@ import {
 import { Store } from '@ngrx/store';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 import { familyApi, isInstalledApp } from './family-config';
+import { familyOpen } from './family-crypto';
 import { clearFamilySession, getFamilyToken } from './family-gate';
 import { hideFamilyLoading, showFamilyLoading, showFamilyNotice } from './family-ui';
 
@@ -43,7 +44,54 @@ interface FamilySource {
     servers?: string[];
     username?: string;
     password?: string;
-    listVersion?: string;
+}
+
+/** Lo que entrega el panel: lo sensible va cifrado y solo se descifra aquí. */
+interface PanelSource {
+    title: string;
+    kind: 'xtream' | 'm3u';
+    output?: string;
+    servers?: string;
+    cred?: string;
+    url?: string;
+    serverIndex?: number | null;
+}
+
+async function resolveSource(raw: PanelSource): Promise<FamilySource> {
+    const title = raw.title || 'Mi lista';
+    if (raw.url) {
+        const data = await familyOpen<{ url: string }>(raw.url);
+        if (!data?.url) throw new Error('No se han podido leer los datos de la lista');
+        return { title, kind: 'm3u', urls: [data.url] };
+    }
+    const servers =
+        (await familyOpen<{ servers: string[] }>(raw.servers))?.servers ?? [];
+    const cred = await familyOpen<{ u: string; p: string }>(raw.cred);
+    if (!servers.length || !cred) {
+        throw new Error('No se han podido leer los datos del proveedor');
+    }
+    // El servidor preferido va primero; el resto, en su orden.
+    const idx = raw.serverIndex;
+    if (typeof idx === 'number' && idx > 0 && idx < servers.length) {
+        servers.unshift(...servers.splice(idx, 1));
+    }
+    const urls = servers.map((server) => {
+        const q = new URLSearchParams({
+            username: cred.u,
+            password: cred.p,
+            type: 'm3u_plus',
+            output: raw.output || 'm3u8',
+        });
+        return `${server}/get.php?${q.toString()}`;
+    });
+    return {
+        title,
+        kind: raw.kind === 'm3u' ? 'm3u' : 'xtream',
+        urls,
+        servers,
+        username: cred.u,
+        password: cred.p,
+    };
 }
 
 class SessionExpired extends Error {}
@@ -185,7 +233,9 @@ export async function syncFamilyPlaylist(
         showFamilyLoading(!existing);
 
         if (isInstalledApp()) {
-            const source = await panelJson<FamilySource>('api/source', token);
+            const source = await resolveSource(
+                await panelJson<PanelSource>('api/source', token)
+            );
 
             if (source.kind === 'xtream') {
                 const serverUrl = await pickXtreamServer(injector, source);

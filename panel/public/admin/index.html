@@ -44,27 +44,32 @@
   .muted { color:var(--muted); }
   .small-text { font-size:12px; color:var(--muted); }
   .mono { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; }
+  .keybox { font-family:ui-monospace,Menlo,monospace; font-size:15px; padding:12px; background:#0f1115; border:1px dashed var(--gold); border-radius:8px; word-break:break-all; color:var(--gold); }
   .msg { padding:10px 12px; border-radius:8px; margin-bottom:16px; display:none; white-space:pre-line; }
   .msg.err { background:#3d1a1a; color:#ffb3b3; display:block; }
   .msg.ok { background:#173d2a; color:#a8f0c6; display:block; }
-  #login { max-width:360px; margin:12vh auto 0; }
+  .msg.warn { background:#3a2f12; color:#ffe2a3; display:block; }
+  .narrow { max-width:520px; margin:8vh auto 0; }
   .top { display:flex; justify-content:space-between; align-items:start; gap:12px; }
   .empty { text-align:center; color:var(--muted); padding:18px; }
   .bulk { display:none; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 12px; margin-bottom:12px; background:#1f1a3d; border:1px solid #3a2f7a; border-radius:10px; }
   .bulk.show { display:flex; }
   .bulk select { width:auto; min-width:150px; }
   .hidden { display:none !important; }
-  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:22px; width:min(600px,94vw); }
+  dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:22px; width:min(620px,94vw); }
   dialog::backdrop { background:rgba(0,0,0,.6); }
   dialog h3 { margin:0 0 14px; }
-  .row-end { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .row-end { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
   .stack > * + * { margin-top:12px; }
+  ol.steps { padding-left:20px; color:var(--muted); font-size:14px; } ol.steps li { margin:6px 0; }
+  ol.steps b { color:var(--text); }
   @media (max-width:760px){ .grid{ grid-template-columns:1fr; } .grid .two{ grid-column:auto; } td.actions button{ margin:2px 0 2px 4px; } }
 </style>
 </head>
 <body>
 
-<div id="login" class="wrap" hidden>
+<!-- 1. Contraseña del panel -->
+<div id="login" class="wrap narrow" hidden>
   <div class="card">
     <h1><img src="/assets/icons/icon-64.png" alt="">Zenit Play</h1>
     <p class="sub">Administración. Entra con tu contraseña.</p>
@@ -77,21 +82,49 @@
   </div>
 </div>
 
+<!-- 2. Clave de cifrado -->
+<div id="keyScreen" class="wrap narrow" hidden>
+  <div class="card stack">
+    <h1><img src="/assets/icons/icon-64.png" alt="">Clave de cifrado</h1>
+    <div id="keyMsg" class="msg"></div>
+
+    <div id="keyNew" class="stack hidden">
+      <p class="muted" style="margin:0">Todavía no hay clave. Con ella se cifran los servidores, usuarios y contraseñas de los proveedores <b>en este navegador</b>, antes de enviarlos a Cloudflare. Cloudflare no la conoce.</p>
+      <button id="genKeyBtn">Generar mi clave</button>
+      <div id="genKeyOut" class="stack hidden">
+        <div class="keybox" id="genKeyText"></div>
+        <ol class="steps">
+          <li><b>Guárdala ahora</b> en tu gestor de contraseñas o en una nota segura. Si la pierdes, habrá que dar de alta todo de nuevo.</li>
+          <li>Añádela a GitHub para que las apps la lleven dentro: <b>github.com/kristiangg/zenit-play</b> → <b>Settings</b> → <b>Secrets and variables</b> → <b>Actions</b> → <b>New repository secret</b>. Nombre: <b class="mono">ZENIT_KEY</b>, valor: la clave.</li>
+        </ol>
+        <div class="row-end"><button class="ghost" id="copyKeyBtn">Copiar clave</button><button id="saveKeyBtn">Ya la he guardado, continuar</button></div>
+      </div>
+    </div>
+
+    <div id="keyPaste" class="stack hidden">
+      <p class="muted" style="margin:0">Este navegador no tiene la clave. Pégala (la tienes en tu gestor de contraseñas y en el secreto <span class="mono">ZENIT_KEY</span> de GitHub).</p>
+      <input id="keyInput" class="mono" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave">
+      <div class="row-end"><button class="danger small" id="lostKeyBtn">He perdido la clave</button><button id="useKeyBtn">Usar esta clave</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Panel -->
 <div id="app" class="wrap" hidden>
   <div class="top">
     <div>
       <h1><img src="/assets/icons/icon-64.png" alt="">Zenit Play · Administración</h1>
-      <p class="sub">Las apps descargan la lista directamente del proveedor. Aquí decides qué lista le toca a cada uno.</p>
+      <p class="sub">Los datos de los proveedores se cifran en este navegador. Cloudflare solo guarda texto ilegible.</p>
     </div>
     <button class="ghost" id="logoutBtn">Salir</button>
   </div>
 
+  <div id="legacy" class="msg warn hidden"></div>
   <div id="msg" class="msg"></div>
 
-  <!-- PROVEEDORES -->
   <div class="card">
     <h2>Proveedores</h2>
-    <p class="desc">Cada proveedor es un grupo de servidores. La app prueba el preferido del usuario y, si no responde, el siguiente.</p>
+    <p class="desc">Cada proveedor es un grupo de servidores. La app prueba el preferido del usuario y, si no responde, el siguiente. El <b>nombre</b> no se cifra: usa uno genérico (p. ej. «Proveedor 1»).</p>
     <table>
       <thead><tr><th>Nombre</th><th>Servidores (por orden)</th><th>Tipo</th><th>Usuarios</th><th></th></tr></thead>
       <tbody id="provList"><tr><td colspan="5" class="empty">Cargando…</td></tr></tbody>
@@ -99,25 +132,24 @@
     <details id="provAdd" style="margin-top:14px">
       <summary style="cursor:pointer;color:var(--gold)">+ Añadir proveedor</summary>
       <form id="provForm" class="grid" style="margin-top:12px">
-        <div><label for="pn">Nombre</label><input id="pn" placeholder="ej. Proveedor principal" required maxlength="40"></div>
+        <div><label for="pn">Nombre (sin cifrar)</label><input id="pn" placeholder="ej. Proveedor 1" required maxlength="40"></div>
         <div><label for="pk">Tipo</label>
           <select id="pk"><option value="xtream">Xtream: TV, películas y series separadas</option><option value="m3u">Lista M3U: todo junto</option></select></div>
         <div><label for="po">Formato de los canales</label>
           <select id="po"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
         <div class="full"><label for="ps">Servidores, uno por línea</label>
           <textarea id="ps" placeholder="http://servidor1.com:8080&#10;http://servidor2.net:80" required></textarea>
-          <div class="small-text">Solo la dirección y el puerto, sin usuario ni contraseña. Si pegas una URL completa, me quedo con la dirección.</div></div>
+          <div class="small-text">Solo la dirección y el puerto. Si pegas una URL completa, me quedo con la dirección.</div></div>
         <div class="full"><button type="submit">Guardar proveedor</button></div>
       </form>
     </details>
   </div>
 
-  <!-- NUEVO USUARIO -->
   <div class="card">
     <h2>Nuevo usuario</h2>
-    <p class="desc">Con la casilla «mismo usuario y contraseña que en el proveedor», la persona entra en Zenit Play con los datos de su línea.</p>
+    <p class="desc">Con «mismo usuario y contraseña que en el proveedor», la persona entra en Zenit Play con los datos de su línea.</p>
     <form id="newForm" class="grid">
-      <div><label for="nu">Usuario</label><input id="nu" placeholder="ej. carlos123" autocomplete="off" spellcheck="false" required></div>
+      <div><label for="nu">Usuario</label><input id="nu" placeholder="ej. carlos123" autocomplete="off" spellcheck="false" required maxlength="64"></div>
       <div><label for="np">Contraseña</label>
         <div class="pw"><input id="np" autocomplete="off" spellcheck="false" required minlength="4"><button type="button" class="ghost" data-gen="#np" title="Generar">🎲</button></div></div>
       <div><label for="nn">Nota (opcional)</label><input id="nn" placeholder="ej. Amigo del trabajo" autocomplete="off"></div>
@@ -126,7 +158,6 @@
     </form>
   </div>
 
-  <!-- USUARIOS -->
   <div class="card">
     <h2>Usuarios</h2>
     <div class="bulk" id="bulk">
@@ -143,9 +174,9 @@
       <tbody id="list"><tr><td colspan="7" class="empty">Cargando…</td></tr></tbody>
     </table>
   </div>
+  <p class="small-text">La clave de cifrado está guardada en este navegador. <a href="#" id="forgetKey" style="color:var(--muted)">Quitarla de este navegador</a></p>
 </div>
 
-<!-- Editar usuario -->
 <dialog id="editDlg">
   <form method="dialog" id="editForm" class="stack">
     <h3 id="editTitle">Editar</h3>
@@ -158,36 +189,96 @@
   </form>
 </dialog>
 
-<!-- Editar proveedor -->
 <dialog id="provDlg">
   <form method="dialog" id="provEditForm" class="stack">
     <h3>Editar proveedor</h3>
-    <div><label for="epn">Nombre</label><input id="epn" maxlength="40" required></div>
+    <div><label for="epn">Nombre (sin cifrar)</label><input id="epn" maxlength="40" required></div>
     <div><label for="eps">Servidores, uno por línea (el orden importa)</label><textarea id="eps" required></textarea></div>
     <div><label for="epk">Tipo</label><select id="epk"><option value="xtream">Xtream: TV, películas y series separadas</option><option value="m3u">Lista M3U: todo junto</option></select></div>
     <div><label for="epo">Formato de los canales</label><select id="epo"><option value="m3u8">m3u8 (recomendado)</option><option value="ts">ts</option></select></div>
-    <div class="small-text">Los cambios llegan a todos sus usuarios la próxima vez que abran la app.</div>
+    <div class="small-text">Los cambios llegan a todos sus usuarios la próxima vez que abran la app. Si cambias el orden, revisa el «servidor preferido» de sus usuarios.</div>
     <div id="provMsg" class="msg"></div>
     <div class="row-end"><button type="button" class="ghost" id="provCancel">Cancelar</button><button type="submit">Guardar</button></div>
   </form>
 </dialog>
 
 <script>
+/* ===================== Cifrado (todo en este navegador) ===================== */
+const te = new TextEncoder(), td = new TextDecoder();
+const b64u = {
+  enc(buf) { let s = ""; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  dec(s) { const pad = "===".slice((s.length + 3) % 4); return Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad), (c) => c.charCodeAt(0)); },
+};
+let K = null; // { raw, aes, id }
+
+async function loadKey(raw) {
+  const bytes = b64u.dec(raw.trim());
+  if (bytes.length !== 32) throw new Error("La clave no tiene el formato correcto");
+  const master = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const encBits = await crypto.subtle.sign("HMAC", master, te.encode("zenit-enc-v1"));
+  const idBits = await crypto.subtle.sign("HMAC", master, te.encode("zenit-id-v1"));
+  return {
+    raw: raw.trim(),
+    aes: await crypto.subtle.importKey("raw", encBits, "AES-GCM", false, ["encrypt", "decrypt"]),
+    id: await crypto.subtle.importKey("raw", idBits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+  };
+}
+async function seal(obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, K.aes, te.encode(JSON.stringify(obj)));
+  return `v1.${b64u.enc(iv)}.${b64u.enc(ct)}`;
+}
+async function open_(blob) {
+  if (!blob) return null;
+  const [, iv, ct] = blob.split(".");
+  try { return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64u.dec(iv) }, K.aes, b64u.dec(ct)))); }
+  catch { return null; }
+}
+async function userId(name) {
+  return b64u.enc(await crypto.subtle.sign("HMAC", K.id, te.encode("user:" + name.trim().toLowerCase()))).slice(0, 32);
+}
+async function loginHash(name, pass) { // la app hace exactamente lo mismo
+  const salt = te.encode("zenit-login:" + (await userId(name)));
+  const key = await crypto.subtle.importKey("raw", te.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  return b64u.enc(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256));
+}
+function cleanServer(value) {
+  let v = String(value || "").trim(); if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) v = "http://" + v;
+  try { const u = new URL(v); const path = u.pathname.replace(/\/+$/, "").replace(/\/get\.php$/i, "").replace(/\/player_api\.php$/i, ""); return `${u.protocol}//${u.host}${path}`; }
+  catch { return null; }
+}
+function parseServers(text) {
+  const out = [];
+  for (const s of text.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean)) {
+    const c = cleanServer(s); if (c === null) throw new Error("Servidor no válido: " + s);
+    if (c && !out.includes(c)) out.push(c);
+  }
+  if (!out.length) throw new Error("Pon al menos un servidor");
+  return out;
+}
+
+/* ===================== Utilidades ===================== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
 let token = null; try { token = sessionStorage.getItem("adminToken"); } catch {}
-let providers = [], users = [], hasGeneral = false, editing = null, editingProv = null;
+let providers = [], users = [], editing = null, editingProv = null;
 const selected = new Set();
-
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const fmt = (iso) => iso ? new Date(iso).toLocaleString("es-ES", { dateStyle:"short", timeStyle:"short" }) : "Nunca";
+const hostOf = (s) => { try { return new URL(s).host; } catch { return s; } };
 function show(el, text, kind) { el.className = "msg " + kind; el.textContent = text; }
 function clear(el) { el.className = "msg"; el.textContent = ""; }
 function genPassword() {
   const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
   return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => chars[n % chars.length]).join("");
 }
-const hostOf = (s) => { try { return new URL(s).host; } catch { return s; } };
+function screen(name) { for (const id of ["login", "keyScreen", "app"]) $("#" + id).hidden = id !== name; }
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -200,40 +291,108 @@ async function api(path, opts = {}) {
   if (!res.ok) throw new Error(data.error || "Error " + res.status);
   return data;
 }
+function logout() { token = null; try { sessionStorage.removeItem("adminToken"); } catch {} screen("login"); }
 
-function logout() {
-  token = null; try { sessionStorage.removeItem("adminToken"); } catch {}
-  $("#app").hidden = true; $("#login").hidden = false;
+/* ===================== Clave ===================== */
+async function ensureKey() {
+  const { keyCheck } = await api("/api/admin/keycheck");
+  const saved = store.get("zenitKey");
+  clear($("#keyMsg"));
+  if (!keyCheck) { // primera vez
+    $("#keyNew").classList.remove("hidden"); $("#keyPaste").classList.add("hidden"); screen("keyScreen"); return;
+  }
+  if (saved) {
+    try { K = await loadKey(saved); if ((await open_(keyCheck))?.ok === "zenit") return load(); } catch {}
+    store.del("zenitKey"); show($("#keyMsg"), "La clave guardada en este navegador no es la correcta.", "err");
+  }
+  $("#keyNew").classList.add("hidden"); $("#keyPaste").classList.remove("hidden"); screen("keyScreen");
+}
+let pendingKey = null;
+$("#genKeyBtn").addEventListener("click", () => {
+  pendingKey = b64u.enc(crypto.getRandomValues(new Uint8Array(32)));
+  $("#genKeyText").textContent = pendingKey; $("#genKeyOut").classList.remove("hidden"); $("#genKeyBtn").classList.add("hidden");
+});
+$("#copyKeyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(pendingKey); show($("#keyMsg"), "Clave copiada.", "ok"); } catch { show($("#keyMsg"), "Cópiala a mano.", "warn"); }
+});
+$("#saveKeyBtn").addEventListener("click", async () => {
+  try {
+    K = await loadKey(pendingKey);
+    await api("/api/admin/keycheck", { method:"PUT", body:{ keyCheck: await seal({ ok: "zenit" }) } });
+    store.set("zenitKey", pendingKey); load();
+  } catch (e) { show($("#keyMsg"), e.message, "err"); }
+});
+$("#useKeyBtn").addEventListener("click", async () => {
+  try {
+    const { keyCheck } = await api("/api/admin/keycheck");
+    K = await loadKey($("#keyInput").value);
+    if ((await open_(keyCheck))?.ok !== "zenit") throw new Error("Esa no es la clave correcta.");
+    store.set("zenitKey", K.raw); $("#keyInput").value = ""; load();
+  } catch (e) { show($("#keyMsg"), e.message, "err"); }
+});
+$("#lostKeyBtn").addEventListener("click", async () => {
+  if (!confirm("Sin la clave no se pueden leer los datos. Se borrarán TODOS los usuarios y proveedores y crearás una clave nueva (también habrá que cambiarla en GitHub y volver a compilar las apps). ¿Seguir?")) return;
+  pendingKey = b64u.enc(crypto.getRandomValues(new Uint8Array(32)));
+  try {
+    K = await loadKey(pendingKey);
+    await api("/api/admin/keycheck", { method:"PUT", body:{ keyCheck: await seal({ ok: "zenit" }), replace: true } });
+    $("#keyPaste").classList.add("hidden"); $("#keyNew").classList.remove("hidden"); $("#genKeyBtn").classList.add("hidden");
+    $("#genKeyText").textContent = pendingKey; $("#genKeyOut").classList.remove("hidden");
+    show($("#keyMsg"), "Datos borrados. Esta es tu clave nueva:", "warn");
+  } catch (e) { show($("#keyMsg"), e.message, "err"); }
+});
+$("#forgetKey").addEventListener("click", (e) => { e.preventDefault(); store.del("zenitKey"); K = null; ensureKey(); });
+
+/* ===================== Datos ===================== */
+async function load() {
+  screen("app");
+  try {
+    const [pr, us, legacy] = await Promise.all([api("/api/admin/providers"), api("/api/admin/users"), api("/api/admin/legacy")]);
+    providers = await Promise.all(pr.providers.map(async (p) => ({ ...p, servers: (await open_(p.serversEnc))?.servers || [] })));
+    users = await Promise.all(us.users.map(async (u) => ({
+      ...u,
+      name: (await open_(u.nameEnc))?.n || "(no se puede leer)",
+      note: (await open_(u.noteEnc))?.t || "",
+      cred: await open_(u.credEnc),
+      url: (await open_(u.urlEnc))?.url || null,
+    })));
+    users.sort((a, b) => a.name.localeCompare(b.name));
+    const lg = $("#legacy");
+    if (legacy.count) {
+      lg.classList.remove("hidden");
+      lg.innerHTML = `Hay ${legacy.count} dato(s) del panel anterior, sin cifrar. Vuelve a crear esos usuarios y proveedores aquí y después <button class="small danger" id="delLegacy">Borrar datos antiguos</button>`;
+      $("#delLegacy").addEventListener("click", async () => {
+        if (!confirm("¿Borrar los usuarios y proveedores del panel anterior?")) return;
+        await api("/api/admin/legacy", { method:"DELETE" }); load();
+      });
+    } else lg.classList.add("hidden");
+    renderProviders(); renderUsers();
+  } catch (e) { show($("#msg"), e.message, "err"); }
 }
 
-/* ---------- Bloque "origen de la lista" (crear y editar) ---------- */
-function sourceBlock(container, user, onLinkedChange) {
-  const mode = user ? user.mode : (providers.length ? "provider" : (hasGeneral ? "general" : "url"));
+/* --- bloque "lista" para crear y editar --- */
+function sourceBlock(container, user, onLinked) {
+  const mode = user ? user.mode : "provider";
   const provId = user?.providerId || providers[0]?.id || "";
   const linked = user ? (user.mode === "provider" ? user.linked : true) : true;
   container.innerHTML = `
     <div class="grid">
-      <div><label>Lista</label>
-        <select data-f="mode">
-          ${providers.map((p) => `<option value="p:${esc(p.id)}">Proveedor: ${esc(p.name)}</option>`).join("")}
-          <option value="url">URL completa</option>
-          <option value="general">Lista general${hasGeneral ? "" : " (no configurada)"}</option>
-        </select></div>
+      <div><label>Lista</label><select data-f="mode">
+        ${providers.map((p) => `<option value="p:${esc(p.id)}">Proveedor: ${esc(p.name)}</option>`).join("")}
+        <option value="url">URL completa</option></select></div>
       <div data-show="provider" class="two"><label>Servidor preferido</label><select data-f="server"></select></div>
       <div data-show="provider" class="full"><label class="check"><input type="checkbox" data-f="linked"> Mismo usuario y contraseña que en el proveedor</label></div>
-      <div data-show="provider-own"><label>Usuario del proveedor</label><input data-f="providerUser" autocomplete="off" spellcheck="false"></div>
-      <div data-show="provider-own"><label>Contraseña del proveedor</label><input data-f="providerPass" autocomplete="off" spellcheck="false"
-        placeholder="${user && user.mode === "provider" && !user.linked ? "(sin cambios)" : ""}"></div>
-      <div data-show="provider-own" class="small-text">Úsalo cuando la persona use una línea que no es suya (por ejemplo, la tuya): no verá estos datos.</div>
+      <div data-show="provider-own"><label>Usuario del proveedor</label><input data-f="pu" autocomplete="off" spellcheck="false"></div>
+      <div data-show="provider-own"><label>Contraseña del proveedor</label><input data-f="pp" autocomplete="off" spellcheck="false" placeholder="${user && user.mode === "provider" ? "(sin cambios)" : ""}"></div>
+      <div data-show="provider-own" class="small-text">Para quien usa una línea que no es suya (por ejemplo, la tuya): no verá estos datos.</div>
       <div data-show="url" class="full"><label>URL completa de la lista</label>
-        <input data-f="playlistUrl" autocomplete="off" spellcheck="false"
-          placeholder="${user && user.mode === "url" ? `(sin cambios: ${esc(user.urlHint || "")})` : "http://servidor:8080/get.php?username=…&password=…&type=m3u_plus&output=m3u8"}"></div>
-      <div data-show="general" class="full small-text">Usará la lista general (la de PLAYLIST_URL).</div>
+        <input data-f="url" autocomplete="off" spellcheck="false" placeholder="${user && user.mode === "url" ? "(sin cambios: " + esc(hostOf(user.url || "")) + ")" : "http://servidor:8080/get.php?username=…&password=…&type=m3u_plus&output=m3u8"}"></div>
     </div>`;
   const modeSel = $('[data-f="mode"]', container), serverSel = $('[data-f="server"]', container), linkedBox = $('[data-f="linked"]', container);
-  modeSel.value = mode === "provider" ? "p:" + provId : mode;
+  if (!providers.length && !user) modeSel.value = "url";
+  else modeSel.value = mode === "provider" ? "p:" + provId : mode;
   linkedBox.checked = linked;
-  if (user?.providerUser && !user.linked) $('[data-f="providerUser"]', container).value = user.providerUser;
+  if (user?.cred?.u && !user.linked) $('[data-f="pu"]', container).value = user.cred.u;
   const refresh = () => {
     const v = modeSel.value, kind = v.startsWith("p:") ? "provider" : v;
     $$("[data-show]", container).forEach((el) => {
@@ -242,116 +401,104 @@ function sourceBlock(container, user, onLinkedChange) {
     });
     if (kind === "provider") {
       const p = providers.find((x) => x.id === v.slice(2));
-      const keep = serverSel.value || user?.server || "";
-      serverSel.innerHTML = `<option value="">Automático (en orden)</option>` +
-        (p?.servers || []).map((s) => `<option value="${esc(s)}">${esc(hostOf(s))}</option>`).join("");
-      serverSel.value = (p?.servers || []).includes(keep) ? keep : "";
+      const keep = serverSel.value !== "" ? serverSel.value : (user?.serverIndex ?? "");
+      serverSel.innerHTML = `<option value="">Automático (en orden)</option>` + (p?.servers || []).map((s, i) => `<option value="${i}">${esc(hostOf(s))}</option>`).join("");
+      serverSel.value = p && String(keep) !== "" && Number(keep) < p.servers.length ? String(keep) : "";
     }
-    onLinkedChange?.(kind === "provider" && linkedBox.checked);
+    onLinked?.(kind === "provider" && linkedBox.checked);
   };
   modeSel.addEventListener("change", refresh); linkedBox.addEventListener("change", refresh); refresh();
-  return () => {
-    const v = modeSel.value;
-    if (v.startsWith("p:")) {
-      const out = { mode: "provider", providerId: v.slice(2), server: serverSel.value, linked: linkedBox.checked };
-      if (!linkedBox.checked) {
-        out.providerUser = $('[data-f="providerUser"]', container).value.trim();
-        out.providerPass = $('[data-f="providerPass"]', container).value.trim();
-      }
-      return out;
-    }
-    if (v === "url") {
-      const url = $('[data-f="playlistUrl"]', container).value.trim();
-      if (!url && user?.mode === "url") return {}; // sin cambios
-      return { mode: "url", playlistUrl: url };
-    }
-    return { mode: "general" };
+  return {
+    mode: () => (modeSel.value.startsWith("p:") ? "provider" : "url"),
+    linked: () => modeSel.value.startsWith("p:") && linkedBox.checked,
+    providerId: () => modeSel.value.slice(2),
+    serverIndex: () => (serverSel.value === "" ? null : Number(serverSel.value)),
+    pu: () => $('[data-f="pu"]', container).value.trim(),
+    pp: () => $('[data-f="pp"]', container).value.trim(),
+    url: () => $('[data-f="url"]', container).value.trim(),
   };
 }
-let readNewSource = () => ({});
-let readEditSource = () => ({});
+let newSrc = null, editSrc = null;
 
-/* ---------- Pintar ---------- */
+/* --- construir el cuerpo cifrado de la lista --- */
+async function sourceBody(src, name, newPass, user) {
+  if (src.mode() === "url") {
+    const url = src.url();
+    if (!url) { if (user?.mode === "url") return {}; throw new Error("Pon la URL de la lista"); }
+    if (!/^https?:\/\//i.test(url)) throw new Error("La URL debe empezar por http:// o https://");
+    return { mode: "url", urlEnc: await seal({ url }) };
+  }
+  let cred;
+  if (src.linked()) {
+    const p = newPass || (user?.linked ? user.cred?.p : "");
+    if (!p) throw new Error("Para usar los mismos datos que el proveedor, escribe la contraseña (la de su línea).");
+    cred = { u: name, p };
+  } else {
+    const u = src.pu() || (user?.linked ? "" : user?.cred?.u || "");
+    const p = src.pp() || (user?.linked ? "" : user?.cred?.p || "");
+    if (!u || !p) throw new Error("Pon el usuario y la contraseña del proveedor");
+    cred = { u, p };
+  }
+  return { mode: "provider", providerId: src.providerId(), serverIndex: src.serverIndex(), linked: src.linked(), credEnc: await seal(cred) };
+}
+
+/* ===================== Pintar ===================== */
 function renderProviders() {
   $("#provList").innerHTML = providers.length ? providers.map((p) => `
     <tr data-p="${esc(p.id)}">
       <td><strong>${esc(p.name)}</strong></td>
-      <td class="mono">${p.servers.map((s, i) => `${i + 1}. ${esc(hostOf(s))}`).join("<br>")}</td>
+      <td class="mono">${p.servers.length ? p.servers.map((s, i) => `${i + 1}. ${esc(hostOf(s))}`).join("<br>") : "(no se puede leer)"}</td>
       <td>${p.kind === "m3u" ? "Lista M3U" : "Xtream"}<div class="small-text">${esc(p.output)}</div></td>
       <td>${p.users}</td>
       <td class="actions"><button class="small ghost" data-pact="edit">Editar</button><button class="small danger" data-pact="del">Borrar</button></td>
-    </tr>`).join("") : `<tr><td colspan="5" class="empty">Todavía no hay proveedores. Añade el primero abajo.</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="5" class="empty">Todavía no hay proveedores. Añade el primero.</td></tr>`;
   if (!providers.length) $("#provAdd").open = true;
   $("#bulkProv").innerHTML = `<option value="">Proveedor: no cambiar</option>` + providers.map((p) => `<option value="${esc(p.id)}">→ ${esc(p.name)}</option>`).join("");
-  readNewSource = sourceBlock($("#newSource"), null);
+  newSrc = sourceBlock($("#newSource"), null);
 }
-
 function listCell(u) {
   if (u.mode === "provider") {
-    const srv = u.server ? hostOf(u.server) : "automático";
-    return `<strong>${esc(u.providerName)}</strong> · ${esc(u.providerUser)}${u.linked ? '<span class="tag">mismos datos</span>' : ""}<div class="small-text">servidor: ${esc(srv)}</div>`;
+    const p = providers.find((x) => x.id === u.providerId);
+    const srv = p && Number.isInteger(u.serverIndex) && p.servers[u.serverIndex] ? hostOf(p.servers[u.serverIndex]) : "automático";
+    return `<strong>${esc(p?.name || "(proveedor borrado)")}</strong> · ${esc(u.cred?.u || "?")}${u.linked ? '<span class="tag">mismos datos</span>' : ""}<div class="small-text">servidor: ${esc(srv)}</div>`;
   }
-  if (u.mode === "url") return `URL propia<div class="small-text">${esc(u.urlHint || "")}</div>`;
-  return `<span class="muted">General</span>`;
+  return `URL propia<div class="small-text">${esc(hostOf(u.url || ""))}</div>`;
 }
-
 function renderUsers() {
-  for (const n of [...selected]) if (!users.some((u) => u.username === n)) selected.delete(n);
+  for (const n of [...selected]) if (!users.some((u) => u.id === n)) selected.delete(n);
   $("#list").innerHTML = users.length ? users.map((u) => `
-    <tr data-u="${esc(u.username)}">
-      <td><input type="checkbox" data-sel ${selected.has(u.username) ? "checked" : ""}></td>
-      <td><strong>${esc(u.displayName || u.username)}</strong></td>
+    <tr data-u="${esc(u.id)}">
+      <td><input type="checkbox" data-sel ${selected.has(u.id) ? "checked" : ""}></td>
+      <td><strong>${esc(u.name)}</strong></td>
       <td><span class="pill ${u.enabled ? "on" : "off"}">${u.enabled ? "Activo" : "Bloqueado"}</span></td>
       <td>${listCell(u)}</td>
       <td class="muted">${fmt(u.lastLogin)}</td>
       <td class="muted">${esc(u.note)}</td>
-      <td class="actions">
-        <button class="small ghost" data-act="edit">Editar</button>
-        <button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button>
-        <button class="small danger" data-act="del">Borrar</button>
-      </td>
+      <td class="actions"><button class="small ghost" data-act="edit">Editar</button><button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button><button class="small danger" data-act="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="7" class="empty">Todavía no hay usuarios.</td></tr>`;
   updateBulk();
 }
-
 function updateBulk() {
   const n = selected.size;
   $("#bulk").classList.toggle("show", n > 0);
   $("#bulkCount").textContent = n === 1 ? "1 seleccionado" : `${n} seleccionados`;
   $("#selAll").checked = n > 0 && n === users.length;
   let provId = $("#bulkProv").value;
-  if (!provId) {
-    const ids = new Set(users.filter((u) => selected.has(u.username)).map((u) => u.providerId));
-    provId = ids.size === 1 ? [...ids][0] : "";
-  }
-  const p = providers.find((x) => x.id === provId);
-  const keep = $("#bulkServer").value;
-  $("#bulkServer").innerHTML = `<option value="__keep">Servidor: no cambiar</option><option value="">Servidor: automático</option>` +
-    (p ? p.servers.map((s) => `<option value="${esc(s)}">Servidor: ${esc(hostOf(s))}</option>`).join("") : "");
+  if (!provId) { const ids = new Set(users.filter((u) => selected.has(u.id)).map((u) => u.providerId)); provId = ids.size === 1 ? [...ids][0] : ""; }
+  const p = providers.find((x) => x.id === provId), keep = $("#bulkServer").value;
+  $("#bulkServer").innerHTML = `<option value="__keep">Servidor: no cambiar</option><option value="">Servidor: automático</option>` + (p ? p.servers.map((s, i) => `<option value="${i}">Servidor: ${esc(hostOf(s))}</option>`).join("") : "");
   if ([...$("#bulkServer").options].some((o) => o.value === keep)) $("#bulkServer").value = keep;
 }
 
-async function load() {
-  $("#login").hidden = true; $("#app").hidden = false;
-  try {
-    const pr = await api("/api/admin/providers");
-    providers = pr.providers; hasGeneral = pr.hasGeneral;
-    users = (await api("/api/admin/users")).users;
-    renderProviders(); renderUsers();
-  } catch (e) { show($("#msg"), e.message, "err"); }
-}
-
-/* ---------- Eventos ---------- */
-document.addEventListener("click", (e) => {
-  const g = e.target.closest("[data-gen]"); if (g) $(g.dataset.gen).value = genPassword();
-});
+/* ===================== Eventos ===================== */
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-gen]"); if (g) $(g.dataset.gen).value = genPassword(); });
 
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); clear($("#loginMsg"));
   try {
     token = (await api("/api/admin/login", { method:"POST", body:{ password: $("#adminPw").value } })).token;
     try { sessionStorage.setItem("adminToken", token); } catch {}
-    $("#adminPw").value = ""; load();
+    $("#adminPw").value = ""; ensureKey();
   } catch (err) { show($("#loginMsg"), err.message, "err"); }
 });
 $("#logoutBtn").addEventListener("click", logout);
@@ -359,16 +506,16 @@ $("#logoutBtn").addEventListener("click", logout);
 $("#provForm").addEventListener("submit", async (e) => {
   e.preventDefault(); clear($("#msg"));
   try {
-    await api("/api/admin/providers", { method:"POST", body:{ name: $("#pn").value, servers: $("#ps").value, output: $("#po").value, kind: $("#pk").value } });
+    const servers = parseServers($("#ps").value);
+    await api("/api/admin/providers", { method:"POST", body:{ name: $("#pn").value, kind: $("#pk").value, output: $("#po").value, serversEnc: await seal({ servers }), serverCount: servers.length } });
     e.target.reset(); $("#provAdd").open = false; show($("#msg"), "Proveedor guardado.", "ok"); load();
   } catch (err) { show($("#msg"), err.message, "err"); }
 });
-
 $("#provList").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-pact]"); if (!b) return;
   const p = providers.find((x) => x.id === b.closest("tr").dataset.p); clear($("#msg"));
   if (b.dataset.pact === "edit") {
-    editingProv = p; $("#epn").value = p.name; $("#eps").value = p.servers.join("\n"); $("#epo").value = p.output; $("#epk").value = p.kind || "xtream"; clear($("#provMsg"));
+    editingProv = p; $("#epn").value = p.name; $("#eps").value = p.servers.join("\n"); $("#epk").value = p.kind || "xtream"; $("#epo").value = p.output; clear($("#provMsg"));
     $("#provDlg").showModal();
   } else if (confirm(`¿Borrar el proveedor ${p.name}?`)) {
     try { await api("/api/admin/providers/" + p.id, { method:"DELETE" }); load(); } catch (err) { show($("#msg"), err.message, "err"); }
@@ -378,45 +525,49 @@ $("#provCancel").addEventListener("click", () => $("#provDlg").close());
 $("#provEditForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("/api/admin/providers/" + editingProv.id, { method:"PATCH", body:{ name: $("#epn").value, servers: $("#eps").value, output: $("#epo").value, kind: $("#epk").value } });
+    const servers = parseServers($("#eps").value);
+    await api("/api/admin/providers/" + editingProv.id, { method:"PATCH", body:{ name: $("#epn").value, kind: $("#epk").value, output: $("#epo").value, serversEnc: await seal({ servers }), serverCount: servers.length } });
     $("#provDlg").close(); show($("#msg"), `Proveedor ${$("#epn").value} actualizado. Sus usuarios recibirán el cambio al abrir la app.`, "ok"); load();
   } catch (err) { show($("#provMsg"), err.message, "err"); }
 });
 
 $("#newForm").addEventListener("submit", async (e) => {
   e.preventDefault(); clear($("#msg"));
-  const username = $("#nu").value.trim(), password = $("#np").value;
+  const name = $("#nu").value.trim(), password = $("#np").value, note = $("#nn").value.trim();
   try {
-    await api("/api/admin/users", { method:"POST", body:{ username, password, note: $("#nn").value, ...readNewSource() } });
-    show($("#msg"), `Usuario creado. Datos para entrar en Zenit Play:\nUsuario: ${username}\nContraseña: ${password}`, "ok");
+    if (password.length < 4) throw new Error("La contraseña debe tener al menos 4 caracteres");
+    if (users.some((u) => u.name.toLowerCase() === name.toLowerCase())) throw new Error("Ese usuario ya existe");
+    const body = {
+      id: await userId(name), pass: await loginHash(name, password), nameEnc: await seal({ n: name }),
+      ...(note ? { noteEnc: await seal({ t: note }) } : {}),
+      ...(await sourceBody(newSrc, name, password, null)),
+    };
+    await api("/api/admin/users", { method:"POST", body });
+    show($("#msg"), `Usuario creado. Datos para entrar en Zenit Play:\nUsuario: ${name}\nContraseña: ${password}`, "ok");
     $("#nu").value = ""; $("#np").value = ""; $("#nn").value = ""; load();
   } catch (err) { show($("#msg"), err.message, "err"); }
 });
 
 $("#list").addEventListener("change", (e) => {
   if (!e.target.matches("[data-sel]")) return;
-  const n = e.target.closest("tr").dataset.u;
-  e.target.checked ? selected.add(n) : selected.delete(n); updateBulk();
+  const id = e.target.closest("tr").dataset.u; e.target.checked ? selected.add(id) : selected.delete(id); updateBulk();
 });
-$("#selAll").addEventListener("change", (e) => {
-  selected.clear(); if (e.target.checked) users.forEach((u) => selected.add(u.username)); renderUsers();
-});
+$("#selAll").addEventListener("change", (e) => { selected.clear(); if (e.target.checked) users.forEach((u) => selected.add(u.id)); renderUsers(); });
 $("#bulkClear").addEventListener("click", () => { selected.clear(); renderUsers(); });
 $("#bulkProv").addEventListener("change", updateBulk);
-
 async function bulk(body) {
   clear($("#msg"));
   try {
-    const { results } = await api("/api/admin/users/bulk", { method:"POST", body:{ usernames: [...selected], ...body } });
-    const bad = results.filter((r) => r.error);
-    show($("#msg"), `Actualizados: ${results.length - bad.length}.` + (bad.length ? `\nSin cambiar: ${bad.map((r) => `${r.username} (${r.error})`).join(", ")}` : ""), bad.length ? "err" : "ok");
+    const { results } = await api("/api/admin/users/bulk", { method:"POST", body:{ ids: [...selected], ...body } });
+    const bad = results.filter((r) => r.error), nameOf = (id) => users.find((u) => u.id === id)?.name || id;
+    show($("#msg"), `Actualizados: ${results.length - bad.length}.` + (bad.length ? `\nSin cambiar: ${bad.map((r) => `${nameOf(r.id)} (${r.error})`).join(", ")}` : ""), bad.length ? "err" : "ok");
     load();
   } catch (err) { show($("#msg"), err.message, "err"); }
 }
 $("#bulkApply").addEventListener("click", () => {
   const body = {}, prov = $("#bulkProv").value, srv = $("#bulkServer").value;
   if (prov) body.providerId = prov;
-  if (srv !== "__keep") body.server = srv;
+  if (srv !== "__keep") body.serverIndex = srv === "" ? null : Number(srv);
   if (!Object.keys(body).length) return show($("#msg"), "Elige un proveedor o un servidor para aplicar.", "err");
   bulk(body);
 });
@@ -424,36 +575,36 @@ $$("[data-bulk-enabled]").forEach((b) => b.addEventListener("click", () => bulk(
 
 $("#list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-act]"); if (!btn) return;
-  const name = btn.closest("tr").dataset.u, u = users.find((x) => x.username === name);
-  const path = "/api/admin/users/" + encodeURIComponent(name); clear($("#msg"));
+  const u = users.find((x) => x.id === btn.closest("tr").dataset.u), path = "/api/admin/users/" + u.id; clear($("#msg"));
   try {
     if (btn.dataset.act === "edit") {
-      editing = u; $("#editTitle").textContent = "Editar " + (u.displayName || name); $("#en").value = u.note; $("#ep").value = ""; clear($("#editMsg"));
-      readEditSource = sourceBlock($("#editSource"), u, (linked) => {
-        $("#epLabel").textContent = linked
-          ? "Nueva contraseña (se cambia también la del proveedor; vacía = sin cambios)"
-          : "Nueva contraseña de Zenit Play (déjala vacía para no cambiarla)";
+      editing = u; $("#editTitle").textContent = "Editar " + u.name; $("#en").value = u.note; $("#ep").value = ""; clear($("#editMsg"));
+      editSrc = sourceBlock($("#editSource"), u, (linked) => {
+        $("#epLabel").textContent = linked ? "Nueva contraseña (se cambia también la del proveedor; vacía = sin cambios)" : "Nueva contraseña de Zenit Play (vacía = sin cambios)";
       });
       $("#editDlg").showModal(); return;
     }
     if (btn.dataset.act === "toggle") await api(path, { method:"PATCH", body:{ enabled: !u.enabled } });
-    if (btn.dataset.act === "del") { if (!confirm(`¿Borrar a ${name}? Perderá el acceso al momento.`)) return; await api(path, { method:"DELETE" }); }
+    if (btn.dataset.act === "del") { if (!confirm(`¿Borrar a ${u.name}? Perderá el acceso al momento.`)) return; await api(path, { method:"DELETE" }); }
     load();
   } catch (err) { show($("#msg"), err.message, "err"); }
 });
 $("#editCancel").addEventListener("click", () => $("#editDlg").close());
 $("#editForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const pw = $("#ep").value;
+  const pw = $("#ep").value, note = $("#en").value.trim();
   try {
-    await api("/api/admin/users/" + encodeURIComponent(editing.username), { method:"PATCH", body:{ note: $("#en").value, password: pw, ...readEditSource() } });
+    if (pw && pw.length < 4) throw new Error("La contraseña debe tener al menos 4 caracteres");
+    const body = { noteEnc: note ? await seal({ t: note }) : "", ...(await sourceBody(editSrc, editing.name, pw, editing)) };
+    if (pw) body.pass = await loginHash(editing.name, pw);
+    await api("/api/admin/users/" + editing.id, { method:"PATCH", body });
     $("#editDlg").close();
-    show($("#msg"), `Usuario ${editing.username} actualizado. Recibirá su lista nueva al abrir la app.` + (pw ? `\nNueva contraseña: ${pw}` : ""), "ok");
+    show($("#msg"), `Usuario ${editing.name} actualizado. Recibirá su lista nueva al abrir la app.` + (pw ? `\nNueva contraseña: ${pw}` : ""), "ok");
     load();
   } catch (err) { show($("#editMsg"), err.message, "err"); }
 });
 
-token ? load() : logout();
+token ? ensureKey().catch(() => logout()) : logout();
 </script>
 </body>
 </html>

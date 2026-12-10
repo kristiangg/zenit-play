@@ -20,3 +20,9 @@ los archivos aparecen en **Releases**:
 - `Zenit-Play-x64.dmg`: Mac con Intel.
 
 Si cambias la dirección del panel (`FAMILY_SERVER_URL` en `apps/web/src/family-config.ts`), vuelve a compilar.
+
+## Clave de cifrado
+
+Las apps necesitan el secreto **ZENIT_KEY** (Settings → Secrets and variables → Actions), que es la clave
+que genera el panel (`/admin`). Sin él, la compilación se para. La clave no está en el código.
+El panel está en `panel/` (Cloudflare Pages, https://zenit-play-app.pages.dev).
