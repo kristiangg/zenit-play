@@ -100,6 +100,23 @@ const INPUT_STYLE =
 const LABEL_STYLE =
     'display:block;margin-top:14px;font-size:13px;color:#a1a1aa;';
 
+
+/**
+ * La app de Android TV / Fire TV espera a que la interfaz "arranque" (quita la pantalla
+ * de carga y pinta algo dentro de <app-root>) y, si no, a los pocos segundos muestra un
+ * error. Como el login va antes de arrancar Angular, lo damos por arrancado al enseñarlo.
+ * Angular sustituye este contenido provisional cuando arranca de verdad.
+ */
+function markShellReady(): void {
+    document.getElementById('initial-splash')?.remove();
+    const root = document.querySelector('app-root');
+    if (root && root.childElementCount === 0) {
+        const placeholder = document.createElement('span');
+        placeholder.setAttribute('aria-hidden', 'true');
+        root.appendChild(placeholder);
+    }
+}
+
 function showLoginScreen(): Promise<void> {
     return new Promise((resolve) => {
         const overlay = el(
@@ -150,6 +167,7 @@ function showLoginScreen(): Promise<void> {
         card.append(title, sub, error, userLabel, passLabel, button);
         overlay.appendChild(card);
         document.body.appendChild(overlay);
+        markShellReady();
         setTimeout(() => user.focus(), 50);
 
         const showError = (msg: string) => {
@@ -211,5 +229,6 @@ function showUnavailableScreen(): Promise<never> {
     );
     overlay.appendChild(box);
     document.body.appendChild(overlay);
+    markShellReady();
     return new Promise<never>(() => undefined);
 }
