@@ -137,6 +137,15 @@ jobs:
       - name: Meter la interfaz en la app Android
         run: tv-shell/scripts/bundle-pwa.sh dist/apps/web
 
+      - name: Compilar la interfaz de TV (para el mando) y meterla en la app
+        run: |
+          set -euo pipefail
+          pnpm exec vite build --config apps/tv/vite.config.ts
+          test -f dist/apps/tv/index.html
+          mkdir -p tv-shell/android/app/src/main/assets/www/tv
+          cp -R dist/apps/tv/. tv-shell/android/app/src/main/assets/www/tv/
+          echo "Interfaz de TV: $(du -sh tv-shell/android/app/src/main/assets/www/tv | cut -f1)"
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

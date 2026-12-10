@@ -1,0 +1,340 @@
+/**
+ * Zenit Play en la interfaz de TV: antes de enseñar la app, el usuario entra
+ * con su usuario y contraseña del panel, se descifra su fuente y se guarda como
+ * la única fuente de la TV. La interfaz de TV nunca enseña ni pide servidores.
+ *
+ * Todo el tráfico con el proveedor sale del propio aparato (backend local de
+ * la app en /api); Cloudflare solo ve datos cifrados.
+ */
+import type { Source, UserData } from '@iptvnator/tv/util';
+import { UserDataStorage } from '@iptvnator/tv/data-access';
+import { familyApi } from '../../../web/src/family-config';
+import { familyOpen } from '../../../web/src/family-crypto';
+import {
+    clearFamilySession,
+    ensureFamilySession,
+    getFamilyToken,
+} from '../../../web/src/family-gate';
+import {
+    hideFamilyLoading,
+    showFamilyLoading,
+    showFamilyNotice,
+} from '../../../web/src/family-ui';
+import {
+    installAndroidShell,
+    isAndroidShell,
+    signalShellReady,
+} from './android-shell';
+import { installSpanish } from './es';
+
+export const ZENIT_SOURCE_ID = 'zenit';
+const SYNCED_VERSION_KEY = 'zenit.tv.syncedVersion';
+const LAST_SYNC_KEY = 'zenit.tv.lastSync';
+const REFRESH_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/** Lo que entrega el panel: lo sensible va cifrado. */
+interface PanelSource {
+    title: string;
+    kind: 'xtream' | 'm3u';
+    output?: string;
+    servers?: string;
+    cred?: string;
+    url?: string;
+    serverIndex?: number | null;
+}
+
+class SessionExpired extends Error {}
+
+function read(key: string): string | null {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function write(key: string, value: string): void {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        /* almacenamiento no disponible */
+    }
+}
+
+async function panelJson<T>(path: string, token: string): Promise<T> {
+    const res = await fetch(familyApi(path), {
+        headers: { authorization: `Bearer ${token}` },
+        cache: 'no-store',
+    });
+    if (res.status === 401 || res.status === 403) throw new SessionExpired();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+    return data as T;
+}
+
+/** Comprueba una cuenta Xtream en un servidor, desde el propio aparato. */
+async function xtreamAccepts(
+    server: string,
+    username: string,
+    password: string
+): Promise<boolean> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    try {
+        let payload: unknown;
+        if (isAndroidShell()) {
+            const target = await fetch('/api/provider-targets', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ url: server }),
+                signal: controller.signal,
+            }).then((r) => r.json());
+            if (!target?.targetId) return false;
+            const q = new URLSearchParams({
+                targetId: target.targetId,
+                username,
+                password,
+            });
+            const reply = await fetch(`/api/xtream?${q}`, {
+                signal: controller.signal,
+            }).then((r) => r.json());
+            payload = reply?.payload;
+        } else {
+            // Solo para pruebas en un navegador normal.
+            const q = new URLSearchParams({ username, password });
+            payload = await fetch(
+                `${server.replace(/\/+$/, '')}/player_api.php?${q}`,
+                { signal: controller.signal }
+            ).then((r) => r.json());
+        }
+        const info = (payload as { user_info?: { auth?: unknown } } | null)
+            ?.user_info;
+        return Number(info?.auth) === 1;
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Convierte lo que da el panel en la fuente de la TV (con servidor elegido). */
+async function buildSource(raw: PanelSource): Promise<Source> {
+    const name = raw.title || 'Mi lista';
+    if (raw.url) {
+        const data = await familyOpen<{ url: string }>(raw.url);
+        if (!data?.url)
+            throw new Error('No se han podido leer los datos de la lista');
+        return { id: ZENIT_SOURCE_ID, name, provider: 'm3u', url: data.url };
+    }
+    const servers =
+        (await familyOpen<{ servers: string[] }>(raw.servers))?.servers ?? [];
+    const cred = await familyOpen<{ u: string; p: string }>(raw.cred);
+    if (!servers.length || !cred)
+        throw new Error('No se han podido leer los datos del proveedor');
+    const idx = raw.serverIndex;
+    if (typeof idx === 'number' && idx > 0 && idx < servers.length)
+        servers.unshift(...servers.splice(idx, 1));
+
+    let server: string | undefined;
+    for (const candidate of servers) {
+        if (await xtreamAccepts(candidate, cred.u, cred.p)) {
+            server = candidate;
+            break;
+        }
+        console.warn('[zenit] Servidor sin respuesta, pruebo el siguiente');
+    }
+    if (!server) throw new Error('Ningún servidor del proveedor ha respondido');
+
+    if (raw.kind === 'm3u') {
+        const q = new URLSearchParams({
+            username: cred.u,
+            password: cred.p,
+            type: 'm3u_plus',
+            output: raw.output || 'm3u8',
+        });
+        return {
+            id: ZENIT_SOURCE_ID,
+            name,
+            provider: 'm3u',
+            url: `${server.replace(/\/+$/, '')}/get.php?${q}`,
+        };
+    }
+    return {
+        id: ZENIT_SOURCE_ID,
+        name,
+        provider: 'xtream',
+        url: server,
+        username: cred.u,
+        password: cred.p,
+    };
+}
+
+function sameSource(a: Source | undefined, b: Source): boolean {
+    return (
+        !!a &&
+        a.provider === b.provider &&
+        a.url === b.url &&
+        a.username === b.username &&
+        a.password === b.password &&
+        a.name === b.name
+    );
+}
+
+/** Deja la fuente de Zenit como la única de la TV, sin servidor casero. */
+async function saveSource(source: Source | null): Promise<UserData> {
+    const storage = new UserDataStorage();
+    try {
+        const data = await storage.read();
+        const current = data.sources.find((s) => s.id === ZENIT_SOURCE_ID);
+        const next: UserData = {
+            ...data,
+            sources: source
+                ? [sameSource(current, source) ? current! : source]
+                : current
+                  ? [current]
+                  : [],
+            activeId: source || current ? ZENIT_SOURCE_ID : '',
+            backend: '',
+            backendToken: '',
+            library: undefined,
+            favoritesMode: 'local',
+        };
+        if (JSON.stringify(next) !== JSON.stringify(data))
+            await storage.write(next);
+        return next;
+    } finally {
+        storage.close();
+    }
+}
+
+async function storedSource(): Promise<Source | undefined> {
+    const storage = new UserDataStorage();
+    try {
+        return (await storage.read()).sources.find(
+            (s) => s.id === ZENIT_SOURCE_ID
+        );
+    } catch {
+        return undefined;
+    } finally {
+        storage.close();
+    }
+}
+
+async function syncSource(fresh: boolean): Promise<void> {
+    const token = getFamilyToken();
+    if (!token) throw new SessionExpired();
+    const existing = await storedSource();
+
+    let listVersion = '';
+    try {
+        listVersion =
+            (await panelJson<{ listVersion?: string }>('api/me', token))
+                .listVersion ?? '';
+    } catch (error) {
+        if (error instanceof SessionExpired) throw error;
+        // Sin conexión con el panel: se sigue con la fuente guardada.
+        if (existing) {
+            await saveSource(null);
+            return;
+        }
+        throw error;
+    }
+
+    const due =
+        fresh ||
+        !existing ||
+        (listVersion && listVersion !== read(SYNCED_VERSION_KEY)) ||
+        Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
+    if (!due) {
+        await saveSource(null);
+        return;
+    }
+
+    showFamilyLoading(!existing);
+    try {
+        const raw = await panelJson<PanelSource>('api/source', token);
+        const source = await buildSource(raw);
+        await saveSource(source);
+        write(SYNCED_VERSION_KEY, listVersion);
+        write(LAST_SYNC_KEY, String(Date.now()));
+    } catch (error) {
+        if (error instanceof SessionExpired) throw error;
+        if (!existing) throw error;
+        console.warn('[zenit] No se ha podido actualizar la fuente', error);
+        await saveSource(null);
+    } finally {
+        hideFamilyLoading();
+    }
+}
+
+/**
+ * Mando en la pantalla de acceso: arriba/abajo cambian de campo y OK abre el
+ * teclado si el campo está vacío (o pasa al siguiente si ya tiene texto).
+ */
+function installLoginKeys(): void {
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            const form = document.querySelector<HTMLFormElement>(
+                '#family-login form'
+            );
+            if (!form) return;
+            const items = Array.from(
+                form.querySelectorAll<HTMLElement>('input, button')
+            );
+            const index = items.indexOf(document.activeElement as HTMLElement);
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                event.stopPropagation();
+                const step = event.key === 'ArrowDown' ? 1 : -1;
+                const next =
+                    items[Math.min(items.length - 1, Math.max(0, index + step))] ??
+                    items[0];
+                next?.focus();
+                return;
+            }
+            if (event.key !== 'Enter') return;
+            const field = document.activeElement;
+            if (!(field instanceof HTMLInputElement)) return;
+            if (!field.value) {
+                // Vacío: solo abrir el teclado (android-shell lo pide).
+                event.preventDefault();
+                return;
+            }
+            const next = items[index + 1];
+            if (next instanceof HTMLInputElement && !next.value) {
+                event.preventDefault();
+                next.focus();
+            }
+        },
+        true
+    );
+}
+
+/** Se ejecuta antes de pintar la interfaz de TV. */
+export async function zenitStart(): Promise<void> {
+    document.title = 'Zenit Play';
+    installSpanish();
+    installAndroidShell();
+    installLoginKeys();
+    signalShellReady();
+    for (;;) {
+        const { fresh } = await ensureFamilySession();
+        try {
+            await syncSource(fresh);
+            return;
+        } catch (error) {
+            if (error instanceof SessionExpired) {
+                clearFamilySession();
+                continue;
+            }
+            showFamilyNotice(
+                error instanceof Error && error.message
+                    ? `No se ha podido cargar tu lista: ${error.message}`
+                    : 'No se ha podido cargar tu lista.'
+            );
+            // Se deja entrar igualmente: la interfaz permite reintentar.
+            return;
+        }
+    }
+}

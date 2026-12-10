@@ -1,0 +1,120 @@
+/* Zenit Play: ajustes de la interfaz de TV. */
+
+/* Pantallas de acceso y carga de Zenit, a tamaño de TV (1920 px). */
+#family-login form {
+    max-width: 640px !important;
+    padding: 48px !important;
+    font-size: 26px;
+}
+#family-login h1 {
+    font-size: 44px !important;
+}
+#family-login p,
+#family-login label {
+    font-size: 24px !important;
+}
+#family-login input,
+#family-login button {
+    font-size: 28px !important;
+    padding: 18px 20px !important;
+}
+#family-login input:focus,
+#family-login button:focus {
+    outline: 4px solid #ffc857 !important;
+    outline-offset: 3px;
+}
+
+/* Colores de Zenit Play (violeta y dorado) sobre la base de la interfaz. */
+:root {
+    --tv-bg: #0d0a18;
+    --tv-surface: #171228;
+    --tv-control: #241d3d;
+    --tv-control-hover: #30275a;
+    --tv-text: #f3f0fb;
+    --tv-muted: #c4bcdb;
+    --tv-accent: #ffc857;
+    --tv-on-accent: #241500;
+    --tv-line: #2e2650;
+    --tv-scroll-thumb: #5d4f99;
+    --app-focus-ring-color: var(--tv-accent);
+}
+
+/* Marca: "Zenit Play" en lugar de "iptvnator TV EDITION". */
+.wordmark {
+    font-size: 0 !important;
+    letter-spacing: 0;
+}
+.wordmark > span,
+.wordmark > small {
+    display: none !important;
+}
+.wordmark::before {
+    content: 'Zenit';
+    display: inline;
+    font-size: 40px;
+    letter-spacing: -1px;
+    color: var(--tv-accent);
+}
+.wordmark::after {
+    content: 'Play';
+    display: inline;
+    margin-left: 10px;
+    font-size: 40px;
+    letter-spacing: -1px;
+    color: var(--tv-text);
+}
+.hero-number {
+    font-size: 0 !important;
+}
+.hero-number > span,
+.hero-number > small {
+    display: none !important;
+}
+.hero-number::before {
+    content: 'ZENIT';
+    font-size: var(--tv-type-heading);
+    color: var(--tv-muted);
+    letter-spacing: 2px;
+}
+.hero-number::after {
+    content: 'PLAY';
+    font-size: var(--tv-type-heading);
+    color: var(--tv-text);
+    letter-spacing: 2px;
+}
+.side-caption,
+.home-scope {
+    display: none !important;
+}
+
+/* Pantalla "Mi cuenta". */
+.zenit-account {
+    max-width: 1100px;
+}
+.zenit-account-info {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 16px 32px;
+    margin: 32px 0;
+    font-size: var(--tv-type-body);
+}
+.zenit-account-info dt {
+    color: var(--tv-muted);
+}
+.zenit-account-info dd {
+    margin: 0;
+}
+.zenit-account-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin-bottom: 32px;
+}
+
+aside {
+    background: #120e20 !important;
+}
+/* Sin "configurar desde el móvil" (necesita un servidor casero). */
+.phone-setup {
+    display: none !important;
+}
