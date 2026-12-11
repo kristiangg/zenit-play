@@ -339,3 +339,57 @@ html.zenit-video-fs #zenit-osd {
 .zenit-download-dialog .muted {
     margin: 0 0 12px;
 }
+
+/* ---- TV en directo en tres columnas: categorías | canales | vista previa ---- */
+.live-layout.zenit-3col {
+    grid-template-columns: 320px minmax(0, 0.95fr) minmax(0, 1.15fr);
+    grid-template-areas: 'cats chans info';
+    grid-gap: 26px;
+}
+.live-layout.zenit-3col > .zenit-cat-col {
+    grid-area: cats;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--tv-line);
+    padding-right: 10px;
+}
+.live-layout.zenit-3col > .channel-pane {
+    grid-area: chans;
+}
+.live-layout.zenit-3col > .live-information {
+    grid-area: info;
+}
+.zenit-cat-col .channel-pane-header h2 {
+    min-height: 56px;
+}
+.zenit-cat-col .live-category {
+    min-height: 0;
+    height: 96px;
+    padding: 0 14px;
+}
+.zenit-cat-col .live-category strong {
+    font-size: 23px;
+}
+.zenit-cat-col .live-category[aria-pressed='true'] {
+    background: var(--tv-surface);
+    box-shadow: inset 4px 0 0 var(--zenit-gold, #f5c451);
+}
+.zenit-cat-col .live-category[aria-pressed='true'] strong {
+    color: var(--zenit-gold, #f5c451);
+    font-weight: 600;
+}
+.live-layout.zenit-3col .channel-pane-header > span {
+    display: none;
+}
+.live-layout.zenit-3col .channel strong {
+    font-size: 24px;
+}
+.live-layout.zenit-3col .live-information .section-title {
+    margin: 10px 0;
+}
+.live-layout.zenit-3col .live-information .section-title .actions {
+    flex-wrap: wrap;
+    gap: 10px;
+}

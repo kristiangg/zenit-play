@@ -475,10 +475,67 @@ index f3df4c4..0d2df24 100644
                              class="tv-toggle"
                              data-focus="favorite"
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
-index e412b98..618c32d 100644
+index e412b98..c55a005 100644
 --- a/libs/tv/feature/src/live-channels.tsx
 +++ b/libs/tv/feature/src/live-channels.tsx
-@@ -101,7 +101,21 @@ export function LiveChannels({
+@@ -5,11 +5,15 @@ export function LiveChannels({
+     tv,
+     browse,
+     overlay = false,
++    onHeader,
+ }: {
+     tv: TvModel;
+     overlay?: boolean;
+     browse: ReturnType<typeof useLiveBrowse>;
++    /** Zenit Play: con la columna fija de categorías, la cabecera va a ella. */
++    onHeader?: () => void;
+ }) {
++    const categoriesOpen = browse.categoriesOpen && !onHeader;
+     const pinned =
+         tv.playing &&
+         tv.route.category === tv.playingCategory &&
+@@ -21,16 +25,16 @@ export function LiveChannels({
+         <section
+             class="channel-pane"
+             aria-label={
+-                browse.categoriesOpen ? 'Channel categories' : 'Channels'
++                categoriesOpen ? 'Channel categories' : 'Channels'
+             }
+         >
+             <div class="channel-pane-header">
+-                {browse.categoriesOpen ? (
++                {categoriesOpen ? (
+                     <h2>Categories</h2>
+                 ) : (
+                     <button
+                         data-focus="live-categories"
+-                        onClick={browse.back}
++                        onClick={onHeader ?? browse.back}
+                         aria-label="Back to categories"
+                     >
+                         <span aria-hidden="true">← </span>
+@@ -38,7 +42,7 @@ export function LiveChannels({
+                     </button>
+                 )}
+                 <span class="muted">
+-                    {browse.categoriesOpen
++                    {categoriesOpen
+                         ? 'Choose a category'
+                         : overlay
+                           ? 'OK: switch channel · Back: close'
+@@ -47,9 +51,9 @@ export function LiveChannels({
+             </div>
+             <div
+                 class="channels"
+-                key={browse.categoriesOpen ? 'categories' : tv.catalogKey}
++                key={categoriesOpen ? 'categories' : tv.catalogKey}
+             >
+-                {browse.categoriesOpen ? (
++                {categoriesOpen ? (
+                     <VirtualCollection
+                         layout="channels"
+                         items={browse.categories}
+@@ -101,7 +105,21 @@ export function LiveChannels({
                                  </span>
                                  <ChannelLogo src={item.poster} />
                                  <span>
@@ -501,11 +558,100 @@ index e412b98..618c32d 100644
                                      <small>
                                          {tv.playing?.id === item.id
                                              ? tv.player.current
+@@ -119,13 +137,13 @@ export function LiveChannels({
+                         )}
+                     />
+                 )}
+-                {!browse.categoriesOpen &&
++                {!categoriesOpen &&
+                 !tv.busy &&
+                 !tv.catalogError &&
+                 !items.length ? (
+                     <Empty>No channels in this category.</Empty>
+                 ) : null}
+-                {browse.categoriesOpen && tv.catalogError ? (
++                {categoriesOpen && tv.catalogError ? (
+                     <div role="alert" class="load-more-status">
+                         {tv.catalogError}{' '}
+                         <button onClick={tv.loadMore}>Retry loading</button>
 diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
-index 28e91b4..fbc959b 100644
+index 28e91b4..28a602a 100644
 --- a/libs/tv/feature/src/live.tsx
 +++ b/libs/tv/feature/src/live.tsx
-@@ -84,6 +84,31 @@ export function Live({
+@@ -1,5 +1,9 @@
+ import { isBackKey } from '@iptvnator/tv/util';
+ import { LiveChannels } from './live-channels';
++import {
++    LiveCategoryColumn,
++    focusCategoryColumn,
++} from './zenit-live-categories';
+ import { useLiveBrowse } from './use-live-browse';
+ import { useEffect, useRef } from 'preact/hooks';
+ import { TvModel } from './use-tv';
+@@ -21,22 +25,54 @@ export function Live({
+         if (guide.current) guide.current.scrollTop = 0;
+     }, [tv.selected?.id]);
+     const selected = tv.selected;
++    // Zenit Play: tres columnas; la de categorías está siempre a la vista,
++    // así que la lista central enseña siempre canales.
++    useEffect(() => {
++        if (!overlayOpen && browse.categoriesOpen) browse.choose(tv.route.category);
++    }, [overlayOpen, browse.categoriesOpen]);
+     return (
+         <div
+-            class="live-layout"
++            class="live-layout zenit-3col"
+             onKeyDown={(event) => {
+-                if (
+-                    !tv.fullscreen &&
+-                    !browse.categoriesOpen &&
+-                    isBackKey(event)
+-                ) {
++                if (tv.fullscreen) return;
++                const inChannels = !!(event.target as HTMLElement).closest?.(
++                    '.channel-pane'
++                );
++                const left =
++                    event.key === 'ArrowLeft' || event.keyCode === 37;
++                if (inChannels && (isBackKey(event) || left)) {
+                     event.preventDefault();
+                     event.stopPropagation();
+-                    browse.back();
++                    focusCategoryColumn();
++                }
++                const right =
++                    event.key === 'ArrowRight' || event.keyCode === 39;
++                if (inChannels && right) {
++                    // A la vista previa / acciones del canal, no a la cabecera.
++                    const next =
++                        document.querySelector<HTMLElement>(
++                            '[data-focus="live-fullscreen"]'
++                        ) ??
++                        document.querySelector<HTMLElement>(
++                            '.live-information .actions button'
++                        );
++                    if (next) {
++                        event.preventDefault();
++                        event.stopPropagation();
++                        next.focus();
++                    }
+                 }
+             }}
+         >
+-            {!overlayOpen ? <LiveChannels tv={tv} browse={browse} /> : <div />}
++            {!overlayOpen ? (
++                <LiveChannels
++                    tv={tv}
++                    browse={browse}
++                    onHeader={focusCategoryColumn}
++                />
++            ) : (
++                <div class="channel-pane" />
++            )}
+             <section class="live-information">
+                 <div class="preview-placeholder">
+                     {tv.playing ? (
+@@ -84,6 +120,31 @@ export function Live({
                                      : '♡ Save channel'}
                              </button>
                          ) : null}
@@ -537,6 +683,18 @@ index 28e91b4..fbc959b 100644
                      </div>
                  </div>
                  <div
+@@ -146,6 +207,11 @@ export function Live({
+                     ) : null}
+                 </div>
+             </section>
++            {!overlayOpen ? (
++                <LiveCategoryColumn tv={tv} browse={browse} />
++            ) : (
++                <div class="zenit-cat-col" />
++            )}
+         </div>
+     );
+ }
 diff --git a/libs/tv/feature/src/native-player-view.tsx b/libs/tv/feature/src/native-player-view.tsx
 index 272bdb4..5c83a86 100644
 --- a/libs/tv/feature/src/native-player-view.tsx
