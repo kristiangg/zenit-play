@@ -479,3 +479,22 @@ html.zenit-video-fs #zenit-osd {
     padding: 2px 10px;
     border-radius: 4px;
 }
+
+/* ---- Sin saltos al cambiar de categoría ---- */
+/* El aviso "Conectando con tu lista…" flota y no empuja la pantalla. */
+.live-page > .loading[role='status'] {
+    position: absolute;
+    top: 34px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(20, 14, 40, 0.85);
+    pointer-events: none;
+}
+.channel-pane.zenit-stale .channels {
+    opacity: 0.45;
+    transition: opacity 0.15s;
+}
+main.live-page { position: relative; }

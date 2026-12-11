@@ -560,10 +560,41 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..44a3c79 100644
+index b75e1bd..aee5b04 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
-@@ -267,14 +267,32 @@ export class XtreamProvider implements ProviderClient {
+@@ -29,6 +29,9 @@ import { slimXtreamRows } from './xtream-rows';
+ const listOf = (kind: Kind) =>
+     kind === 'movie' ? 'vod' : kind === 'episode' ? undefined : kind;
+ 
++/** Zenit Play: id de la categoría «Con lo emitido» (canales con catch-up). */
++export const ZENIT_ARCHIVE = 'zenit:archive';
++
+ export class XtreamProvider implements ProviderClient {
+     readonly capabilities = {
+         live: true,
+@@ -160,12 +163,18 @@ export class XtreamProvider implements ProviderClient {
+             id: text(r.category_id),
+             name: text(r.category_name),
+         }));
+-        const sorted = this.order.rows(
++        // Zenit Play: categoría especial con los canales que guardan lo emitido.
++        const archive = kind === 'live' && category === ZENIT_ARCHIVE;
++        if (kind === 'live')
++            categories.unshift({ id: ZENIT_ARCHIVE, name: '⏪ Con lo emitido' });
++        let sorted = this.order.rows(
+             type,
+             data,
+-            { kind, category, query, sort },
++            { kind, category: archive ? '' : category, query, sort },
+             () => !signal.aborted && this.lists.peek(type) === data
+         );
++        if (archive)
++            sorted = sorted.filter((r) => Number((r as Record<string, unknown>).tv_archive) === 1);
+         const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
+         return {
+             items: sorted
+@@ -267,14 +276,32 @@ export class XtreamProvider implements ProviderClient {
                          : this.client.formats[0]
                  ),
              };
@@ -687,10 +718,15 @@ index f3df4c4..0d2df24 100644
                              class="tv-toggle"
                              data-focus="favorite"
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
-index e412b98..c55a005 100644
+index e412b98..86fd087 100644
 --- a/libs/tv/feature/src/live-channels.tsx
 +++ b/libs/tv/feature/src/live-channels.tsx
-@@ -5,11 +5,15 @@ export function LiveChannels({
+@@ -1,3 +1,4 @@
++import { useRef } from 'preact/hooks';
+ import { ChannelLogo, Empty, VirtualCollection } from '@iptvnator/tv/ui';
+ import type { TvModel } from './use-tv';
+ import { categoryKey, useLiveBrowse } from './use-live-browse';
+@@ -5,32 +6,42 @@ export function LiveChannels({
      tv,
      browse,
      overlay = false,
@@ -706,9 +742,21 @@ index e412b98..c55a005 100644
      const pinned =
          tv.playing &&
          tv.route.category === tv.playingCategory &&
-@@ -21,16 +25,16 @@ export function LiveChannels({
+         !tv.catalog.items.some((item) => item.id === tv.playing?.id)
+             ? tv.playing
+             : undefined;
+-    const items = pinned ? [pinned, ...tv.catalog.items] : tv.catalog.items;
++    const fresh = pinned ? [pinned, ...tv.catalog.items] : tv.catalog.items;
++    // Zenit Play: al cambiar de categoría, la lista anterior se queda (atenuada)
++    // hasta que llegan los canales nuevos, en vez de vaciarse y dar un salto.
++    const lastItems = useRef(fresh);
++    const loadingNew = !!onHeader && !fresh.length && (tv.busy || tv.catalogBusy);
++    if (fresh.length) lastItems.current = fresh;
++    const items = loadingNew ? lastItems.current : fresh;
+     return (
          <section
-             class="channel-pane"
+-            class="channel-pane"
++            class={`channel-pane${loadingNew ? ' zenit-stale' : ''}`}
              aria-label={
 -                browse.categoriesOpen ? 'Channel categories' : 'Channels'
 +                categoriesOpen ? 'Channel categories' : 'Channels'
@@ -726,7 +774,7 @@ index e412b98..c55a005 100644
                          aria-label="Back to categories"
                      >
                          <span aria-hidden="true">← </span>
-@@ -38,7 +42,7 @@ export function LiveChannels({
+@@ -38,7 +49,7 @@ export function LiveChannels({
                      </button>
                  )}
                  <span class="muted">
@@ -735,7 +783,7 @@ index e412b98..c55a005 100644
                          ? 'Choose a category'
                          : overlay
                            ? 'OK: switch channel · Back: close'
-@@ -47,9 +51,9 @@ export function LiveChannels({
+@@ -47,9 +58,9 @@ export function LiveChannels({
              </div>
              <div
                  class="channels"
@@ -747,7 +795,16 @@ index e412b98..c55a005 100644
                      <VirtualCollection
                          layout="channels"
                          items={browse.categories}
-@@ -101,7 +105,21 @@ export function LiveChannels({
+@@ -76,7 +87,7 @@ export function LiveChannels({
+                         layout="channels"
+                         items={items}
+                         more={tv.hasMore}
+-                        busy={tv.catalogBusy}
++                        busy={tv.catalogBusy && !loadingNew}
+                         error={tv.catalogError}
+                         loadMore={tv.loadMore}
+                         restoreKey={browse.channelKey}
+@@ -101,7 +112,21 @@ export function LiveChannels({
                                  </span>
                                  <ChannelLogo src={item.poster} />
                                  <span>
@@ -770,7 +827,7 @@ index e412b98..c55a005 100644
                                      <small>
                                          {tv.playing?.id === item.id
                                              ? tv.player.current
-@@ -119,13 +137,13 @@ export function LiveChannels({
+@@ -119,13 +144,13 @@ export function LiveChannels({
                          )}
                      />
                  )}
@@ -1024,6 +1081,34 @@ index 272bdb4..69ac37e 100644
                          </div>
                          {current?.kind !== 'live' ? (
                              <label class="seek">
+diff --git a/libs/tv/feature/src/page-header.tsx b/libs/tv/feature/src/page-header.tsx
+index ed1807d..9a6f9c2 100644
+--- a/libs/tv/feature/src/page-header.tsx
++++ b/libs/tv/feature/src/page-header.tsx
+@@ -1,3 +1,4 @@
++import { useRef } from 'preact/hooks';
+ import { TvSelect } from '@iptvnator/tv/ui';
+ import { TvModel } from './use-tv';
+ import { FavoriteSources, favoritesFor } from './favorites';
+@@ -29,12 +30,17 @@ export function PageHeader({
+         detail: '',
+         person: '',
+     }[view];
+-    const count =
++    const rawCount =
+         view === 'favorites'
+             ? favoritesFor(tv, tv.route.kind).length
+             : ['movies', 'series', 'search', 'live'].includes(view)
+               ? tv.catalog.total
+               : undefined;
++    // Zenit Play: mientras carga otra categoría, se mantiene el número anterior.
++    const lastCount = useRef(rawCount);
++    const loadingCount = view === 'live' && !rawCount && (tv.busy || tv.catalogBusy);
++    if (!loadingCount) lastCount.current = rawCount;
++    const count = loadingCount ? lastCount.current : rawCount;
+     return (
+         <header class={`page-header${sync ? ' has-sync' : ''}`}>
+             {view === 'detail' || view === 'person' ? (
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
 index 984ca05..4de0d2d 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
@@ -1449,7 +1534,7 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..744680a 100644
+index daa7735..6eabf3b 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 @@ -116,6 +116,8 @@ public class MainActivity extends ComponentActivity {
@@ -1512,15 +1597,39 @@ index daa7735..744680a 100644
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1388,6 +1420,7 @@ public class MainActivity extends ComponentActivity {
-     @Override
-     protected void onPause() {
+@@ -1390,13 +1422,21 @@ public class MainActivity extends ComponentActivity {
          resumed = false;
-+        if (zenitVideo != null) zenitVideo.onPause();
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
++        if (webView != null) lastRoute = pageReady ? webView.getUrl() : null;
++        // Zenit Play: un menú de la tele por encima (volumen, ajustes rápidos)
++        // también "pausa" la app, pero se sigue viendo: el vídeo no se para.
++        // Solo se para al salir de verdad (onStop).
++        super.onPause();
++    }
++
++    /** Zenit Play: la app ya no se ve (inicio, otra app, tele apagada): se para el vídeo. */
++    private void pauseForBackground() {
++        if (zenitVideo != null) zenitVideo.onPause();
          if (webView != null) {
-@@ -1474,6 +1507,12 @@ public class MainActivity extends ComponentActivity {
+-            lastRoute = pageReady ? webView.getUrl() : null;
+             // Keep media events runnable: pauseTimers would also freeze the late-play guard.
+             js("(function(){if(window.__tvShell && typeof window.__tvShell.setForeground === 'function'){window.__tvShell.setForeground(false);}else{document.querySelectorAll('video,audio').forEach(function(media){media.pause();});}})()");
+             webView.onPause();
+         }
+-        super.onPause();
+     }
+ 
+     @Override
+@@ -1459,6 +1499,7 @@ public class MainActivity extends ComponentActivity {
+ 
+     @Override
+     protected void onStop() {
++        pauseForBackground();
+         cancelConnection();
+         libraryQrScanner.cancel();
+         pairing.cancel();
+@@ -1474,6 +1515,12 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);
