@@ -12,6 +12,7 @@
  * La lista del proveedor (libs/tv/data-access/src/xtream.ts) pregunta aquí
  * qué enseñar mediante window.__zenitOrg.
  */
+import { hashParentalLockPin, verifyParentalLockPin } from '@iptvnator/shared/interfaces';
 import { button, dialog, line } from './zenit-downloads';
 
 export interface MineItem {
@@ -165,11 +166,13 @@ function items(kind: string, category: string, rows: Row[], all: () => Row[]): R
 
 // ---------------------------------------------------------------- PIN
 
-async function hash(pin: string): Promise<string> {
-    const data = new TextEncoder().encode(`zenit-pin:${user()}:${pin}`);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+/**
+ * Mismo formato de PIN que la app de escritorio (PBKDF2 con sal,
+ * "v1$iteraciones$sal$huella"): así vale el mismo PIN en la tele y en el Mac.
+ */
+const hash = (pin: string) => hashParentalLockPin(pin);
+const pinMatches = (pin: string) =>
+    org.pin ? verifyParentalLockPin(pin, org.pin).catch(() => false) : Promise.resolve(false);
 
 /** Teclado numérico en pantalla (los mandos de Fire TV no tienen números). */
 function pinPad(title: string, hint: string): Promise<string | null> {
@@ -243,7 +246,7 @@ export async function askPin(reason = 'Introduce el PIN'): Promise<boolean> {
     for (let tries = 0; tries < 3; tries++) {
         const pin = await pinPad('🔒 Contenido bloqueado', tries ? 'PIN incorrecto. Prueba otra vez.' : reason);
         if (pin === null) return false;
-        if ((await hash(pin)) === org.pin) {
+        if (await pinMatches(pin)) {
             unlocked = true;
             notify();
             return true;

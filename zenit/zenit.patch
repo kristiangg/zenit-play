@@ -198,8 +198,40 @@ index b83427d..073cca0 100644
          MatButtonModule,
          MatFormFieldModule,
          MatIconModule,
+diff --git a/apps/web/src/app/settings/settings.component.html b/apps/web/src/app/settings/settings.component.html
+index 6ec54c3..318e005 100644
+--- a/apps/web/src/app/settings/settings.component.html
++++ b/apps/web/src/app/settings/settings.component.html
+@@ -151,6 +151,7 @@
+                             (lockNow)="parentalLock.lockNow()"
+                             (unlock)="parentalLock.unlock()"
+                         />
++                        <app-zenit-organize-settings />
+                     }
+                     @case ('profiles') {
+                         <app-settings-profiles-section />
+diff --git a/apps/web/src/app/settings/settings.component.ts b/apps/web/src/app/settings/settings.component.ts
+index 3069848..30e27f0 100644
+--- a/apps/web/src/app/settings/settings.component.ts
++++ b/apps/web/src/app/settings/settings.component.ts
+@@ -104,6 +104,7 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
+  * changes the param — the component instance (and with it the form and its
+  * dirty state) survives until the user leaves settings entirely.
+  */
++import { ZenitOrganizeSettingsComponent } from './zenit-organize-settings.component';
+ @Component({
+     templateUrl: './settings.component.html',
+     styleUrls: ['./settings.component.scss'],
+@@ -130,6 +131,7 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
+         SettingsProfilesSectionComponent,
+         SettingsServerSectionComponent,
+         SettingsTmdbSectionComponent,
++        ZenitOrganizeSettingsComponent,
+     ],
+     changeDetection: ChangeDetectionStrategy.OnPush,
+     providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..71afe0f 100644
+index 4802425..578b7ec 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
@@ -226,7 +258,7 @@ index 4802425..71afe0f 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +44,28 @@ Promise.all([
+@@ -27,9 +44,36 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -247,6 +279,14 @@ index 4802425..71afe0f 100644
 +        void import('./app/settings/zenit-language-settings.component').then((m) =>
 +            m.pushZenitLanguage()
 +        );
++        // Control parental (PIN y categorías bloqueadas) compartido con las teles.
++        void import('@iptvnator/services').then((m) => {
++            (window as unknown as Record<string, unknown>)['__zenitParental'] = {
++                service: appRef.injector.get(m.ParentalLockService),
++                storage: appRef.injector.get(m.ParentalLockStorageService),
++            };
++            window.dispatchEvent(new Event('zenit-desktop-org-changed'));
++        });
 +        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
 +        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
@@ -321,6 +361,103 @@ index bdcb99e..ade26eb 100644
      private datePipe = inject(DatePipe);
      private formBuilder = inject(UntypedFormBuilder);
      private playlistsService = inject(PlaylistsService);
+diff --git a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
+index 2141fa3..32ca832 100644
+--- a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
++++ b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
+@@ -26,6 +26,13 @@ import {
+     matchesCurrentSelection,
+ } from './with-selection.models';
+ import { findSelectedCategory } from './with-selection-category.util';
++import {
++    isZenitMineCategory,
++    zenitFilterLive,
++    zenitMineCategories,
++    zenitMineCounts,
++    zenitMineItems,
++} from './zenit-desktop-lists';
+ import {
+     sortByMode,
+     filterBySearchTerm,
+@@ -85,7 +92,7 @@ export function withSelection() {
+                 // API-backed data sources do not support category visibility;
+                 // preserve streams with missing or unknown category IDs there.
+                 if (!runtime.supportsXtreamSqliteDataSource) {
+-                    return content;
++                    return contentType === 'live' ? zenitFilterLive(content) : content;
+                 }
+ 
+                 const categories =
+@@ -102,9 +109,11 @@ export function withSelection() {
+                         )
+                 );
+ 
+-                return content.filter((item) =>
++                const visible = content.filter((item) =>
+                     visibleCategoryIds.has(Number(item.category_id))
+                 );
++                // Zenit: canales ocultos (y bloqueados con el PIN puesto).
++                return contentType === 'live' ? zenitFilterLive(visible) : visible;
+             };
+ 
+             // Memoized sorted content - only recalculates when visible content/type changes
+@@ -188,6 +197,14 @@ export function withSelection() {
+                     return filterBySearchTerm(sortedContent(), searchTerm);
+                 }
+ 
++                // Zenit: una de "Mis categorías" (en el orden elegido).
++                if (categoryType === 'live' && isZenitMineCategory(categoryId)) {
++                    const live = zenitFilterLive(
++                        (store as ParentSelectionStoreLike).liveStreams?.() || []
++                    );
++                    return filterBySearchTerm(zenitMineItems(categoryId, live), searchTerm);
++                }
++
+                 const filtered = getVisibleContentForType(categoryType).filter(
+                     (item) => Number(item.category_id) === categoryId
+                 );
+@@ -218,6 +235,11 @@ export function withSelection() {
+                  */
+                 getSelectedCategory: computed(() => {
+                     const categoryId = store.selectedCategoryId();
++                    if (isZenitMineCategory(categoryId)) {
++                        return zenitMineCategories().find(
++                            (c) => c.id === categoryId
++                        );
++                    }
+                     // Every item: the view supplies the translated title.
+                     if (!categoryId) {
+                         return {
+@@ -321,9 +343,15 @@ export function withSelection() {
+                  */
+                 getCategoryItemCounts: computed(() => {
+                     const type = store.selectedContentType();
+-                    return type === 'live'
+-                        ? liveItemCounts()
+-                        : type === 'vod'
++                    if (type === 'live') {
++                        const counts = new Map(liveItemCounts());
++                        const live = zenitFilterLive(
++                            (store as ParentSelectionStoreLike).liveStreams?.() || []
++                        );
++                        for (const [id, n] of zenitMineCounts(live)) counts.set(id, n);
++                        return counts;
++                    }
++                    return type === 'vod'
+                           ? vodItemCounts()
+                           : seriesItemCounts();
+                 }),
+@@ -336,8 +364,9 @@ export function withSelection() {
+ 
+                     // Access parent store categories (from withContent)
+                     const storeAny = store as ParentSelectionStoreLike;
++                    // Zenit: "Mis categorías" arriba del todo, como en la tele.
+                     return type === 'live'
+-                        ? storeAny.liveCategories?.() || []
++                        ? [...zenitMineCategories(), ...(storeAny.liveCategories?.() || [])]
+                         : type === 'vod'
+                           ? storeAny.vodCategories?.() || []
+                           : storeAny.serialCategories?.() || [];
 diff --git a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html b/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html
 index 1b8bd95..8b97931 100644
 --- a/libs/portal/xtream/feature/src/lib/account-info/account-info.component.html

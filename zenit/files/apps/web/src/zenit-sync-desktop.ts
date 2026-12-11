@@ -9,6 +9,7 @@
 import { familyApi } from './family-config';
 import { familyOpen, familySeal } from './family-crypto';
 import { getFamilyToken } from './family-gate';
+import { applyOrg, localOrg, type Org } from './zenit-org-desktop';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -47,6 +48,8 @@ interface SyncDoc {
     favorites: Record<string, FavMark>;
     positions: Record<string, Progress>;
     history: Progress[];
+    /** Organizar y control parental (gana el cambio más reciente). */
+    org?: Org;
 }
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
@@ -78,6 +81,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     for (const p of [...(a.history ?? []), ...(b.history ?? [])]) {
         if (newer(p, history.get(p.item.id))) history.set(p.item.id, p);
     }
+    const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     return {
         v: 1,
         favorites,
@@ -85,6 +89,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         history: [...history.values()]
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
+        ...(org ? { org } : {}),
     };
 }
 
@@ -98,7 +103,7 @@ function fingerprint(doc: SyncDoc): string {
         .sort()
         .join('|');
     const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
-    return `${fav}#${pos}#${his}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}`;
 }
 
 // ---------------------------------------------------------------- base de datos del escritorio
@@ -437,9 +442,13 @@ async function syncOnce(): Promise<void> {
         const remoteDoc = (await familyOpen<SyncDoc>(remote.data.blob)) ?? empty();
         const lastUser = localStorage.getItem('zenit.dsync.user') ?? '';
         const local = await localDoc(api, pid);
+        const org = await localOrg(pid).catch(() => undefined);
+        if (org?.at) local.doc.org = org;
         // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
         const mine = lastUser && lastUser !== user() ? empty() : local.doc;
         const merged = merge(mine, remoteDoc);
+        if (merged.org && (merged.org.at ?? 0) > (local.doc.org?.at ?? 0))
+            await applyOrg(pid, merged.org).catch((e) => console.warn('[zenit-org]', e));
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', user());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
@@ -463,6 +472,11 @@ export function installDesktopSync(): void {
     const w = window as Window & { electron?: unknown };
     if (!w.electron) return;
     setTimeout(() => void syncDesktop(), 4000);
+    let orgTimer: ReturnType<typeof setTimeout> | undefined;
+    window.addEventListener('zenit-desktop-org-changed', () => {
+        clearTimeout(orgTimer);
+        orgTimer = setTimeout(() => void syncDesktop(), 20_000);
+    });
     setInterval(() => void syncDesktop(), SYNC_EVERY);
     let lastFocus = 0;
     window.addEventListener('focus', () => {
