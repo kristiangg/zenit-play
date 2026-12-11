@@ -28,6 +28,7 @@ import {
 import { installSpanish } from './es';
 import { installCatchup } from './zenit-catchup';
 import { installNativeVideo } from './zenit-video';
+import { installRemote } from './zenit-remote';
 
 export const ZENIT_SOURCE_ID = 'zenit';
 const SYNCED_VERSION_KEY = 'zenit.tv.syncedVersion';
@@ -320,6 +321,7 @@ export async function zenitStart(): Promise<void> {
     installAndroidShell(isAndroidShell());
     if (isAndroidShell()) {
         installNativeVideo();
+        installRemote();
         installCatchup();
     }
     installLoginKeys();

@@ -215,3 +215,49 @@ html.zenit-video-fs .tv-dialog-backdrop,
 html.zenit-video-fs [data-tv-modal] {
     visibility: visible;
 }
+
+/* El <video> de la página no pinta nada: el vídeo es el de Android, detrás. */
+html.zenit-native-video .native-player video {
+    opacity: 0 !important;
+}
+
+/* Aviso al cambiar de canal o avanzar con el mando. */
+#zenit-osd {
+    position: fixed;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    min-width: 420px;
+    padding: 18px 32px;
+    border-radius: 14px;
+    background: rgb(13 10 24 / 86%);
+    border: 1px solid var(--tv-line);
+    color: var(--tv-text);
+    font-size: 34px;
+    font-weight: 600;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    visibility: visible;
+}
+#zenit-osd.on {
+    opacity: 1;
+}
+#zenit-osd i {
+    display: block;
+    height: 6px;
+    margin-top: 12px;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 20%);
+    overflow: hidden;
+}
+#zenit-osd b {
+    display: block;
+    height: 100%;
+    background: var(--tv-accent);
+}
+html.zenit-video-fs #zenit-osd {
+    visibility: visible;
+}

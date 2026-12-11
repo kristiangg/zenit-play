@@ -95,6 +95,11 @@ function resetState(): void {
 function adopt(el: HTMLVideoElement): void {
     if ((el as unknown as { __zenitNative?: boolean }).__zenitNative) return;
     element = el;
+    // Android pinta un botón de "play" gris en los <video> sin imagen: fuera.
+    el.setAttribute(
+        'poster',
+        'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+    );
     const define = (name: string, descriptor: PropertyDescriptor) =>
         Object.defineProperty(el, name, { configurable: true, ...descriptor });
     define('__zenitNative', { value: true });

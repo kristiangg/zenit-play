@@ -1,0 +1,149 @@
+/**
+ * Zenit Play: el mando a pantalla completa, como en las apps IPTV de siempre.
+ *
+ * Con los controles ocultos:
+ *   - En directo, derecha/izquierda cambian al canal siguiente/anterior.
+ *   - En películas y series, derecha/izquierda avanzan/retroceden 10 s
+ *     (30 s si se mantiene pulsado).
+ * En la barra de reproducción, derecha/izquierda mueven la posición y, al
+ * soltar (o con OK), sigue la reproducción desde ahí.
+ */
+
+interface ZenitTv {
+    playing?: { kind: string; title: string };
+    zap(step: number): { title: string; number: number } | undefined;
+    seekBy(seconds: number): void;
+    seekTo(seconds: number): void;
+}
+
+const tv = () =>
+    (window as unknown as { __zenitTv?: ZenitTv }).__zenitTv;
+
+function videoTimes(): { now: number; total: number } {
+    const v = document.querySelector<HTMLVideoElement>('.native-player video');
+    return {
+        now: v && Number.isFinite(v.currentTime) ? v.currentTime : 0,
+        total: v && Number.isFinite(v.duration) ? v.duration : 0,
+    };
+}
+
+function clock(seconds: number): string {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+// ---------------------------------------------------------------- aviso
+
+let osd: HTMLElement | null = null;
+let osdTimer: ReturnType<typeof setTimeout> | undefined;
+
+function show(text: string, fraction?: number): void {
+    if (!osd) {
+        osd = document.createElement('div');
+        osd.id = 'zenit-osd';
+        osd.innerHTML = '<span></span><i><b></b></i>';
+        document.body.append(osd);
+    }
+    (osd.firstElementChild as HTMLElement).textContent = text;
+    const bar = osd.querySelector('i') as HTMLElement;
+    if (fraction === undefined) bar.style.display = 'none';
+    else {
+        bar.style.display = '';
+        (bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
+    }
+    osd.classList.add('on');
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(() => osd?.classList.remove('on'), 2500);
+}
+
+// ---------------------------------------------------------------- barra
+
+let scrubTarget: number | null = null;
+let scrubTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scrub(direction: number, repeat: boolean, total: number, now: number) {
+    const step = repeat ? 30 : 10;
+    const base = scrubTarget ?? now;
+    scrubTarget = Math.max(0, Math.min(total > 0 ? total - 1 : Infinity, base + direction * step));
+    show(`${direction > 0 ? '⏩' : '⏪'} ${clock(scrubTarget)} / ${clock(total)}`, total ? scrubTarget / total : undefined);
+    clearTimeout(scrubTimer);
+    scrubTimer = setTimeout(commitScrub, 900);
+}
+
+function commitScrub(): void {
+    clearTimeout(scrubTimer);
+    if (scrubTarget === null) return;
+    const target = scrubTarget;
+    scrubTarget = null;
+    tv()?.seekTo(target);
+}
+
+// ---------------------------------------------------------------- teclas
+
+function arrow(event: KeyboardEvent): number {
+    if (event.key === 'ArrowRight' || event.keyCode === 39) return 1;
+    if (event.key === 'ArrowLeft' || event.keyCode === 37) return -1;
+    return 0;
+}
+
+export function installRemote(): void {
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            if (!document.querySelector('.native-player.fullscreen')) return;
+            // Con menús abiertos (canales, guía, audio…) las flechas son suyas.
+            if (
+                document.querySelector('[data-tv-modal]') ||
+                document.querySelector('.live-overlay-panel')
+            )
+                return;
+            const model = tv();
+            const kind = model?.playing?.kind;
+            if (!model || !kind) return;
+            const active = document.activeElement;
+            const onBar = !!active?.matches?.('.seek input[type="range"]');
+
+            if (onBar && (event.key === 'Enter' || event.keyCode === 13)) {
+                if (scrubTarget !== null) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    commitScrub();
+                }
+                return;
+            }
+            const direction = arrow(event);
+            if (!direction) return;
+            const dormant = !!document.querySelector('.player-controls.dormant');
+
+            if (onBar && kind !== 'live') {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                const { now, total } = videoTimes();
+                scrub(direction, event.repeat, total, now);
+                return;
+            }
+            if (!dormant) return; // controles a la vista: las flechas mueven el foco
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (kind === 'live') {
+                const next = model.zap(direction);
+                if (next) show(`${String(next.number).padStart(2, '0')} · ${next.title}`);
+                else show(direction > 0 ? 'Es el último canal de la lista' : 'Es el primer canal de la lista');
+                return;
+            }
+            const step = event.repeat ? 30 : 10;
+            const { now, total } = videoTimes();
+            model.seekBy(direction * step);
+            const target = Math.max(0, now + direction * step);
+            show(
+                `${direction > 0 ? '+' : '−'}${step} s · ${clock(target)} / ${clock(total)}`,
+                total ? target / total : undefined
+            );
+        },
+        true
+    );
+}
