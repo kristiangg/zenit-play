@@ -1,3 +1,27 @@
+diff --git a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
+index 82c6fb8..f2d89f9 100644
+--- a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
++++ b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
+@@ -26,9 +26,16 @@ export interface EmbeddedMpvSessionOptions {
+ 
+ export function readEmbeddedMpvSessionOptions(): EmbeddedMpvSessionOptions {
+     return {
+-        extraOptions: resolveEmbeddedMpvSessionOptionArguments(
+-            store.get(EMBEDDED_MPV_EXTRA_OPTIONS, '')
+-        ),
++        // Zenit Play: audio en español si lo hay y subtítulos forzados del
++        // idioma del audio (lo que se habla en otro idioma). Las opciones
++        // del usuario van después y mandan.
++        extraOptions: [
++            'alang=es,spa,esp,spanish,cas',
++            'subs-fallback-forced=yes',
++            ...resolveEmbeddedMpvSessionOptionArguments(
++                store.get(EMBEDDED_MPV_EXTRA_OPTIONS, '')
++            ),
++        ],
+         autoReconnect: store.get(EMBEDDED_MPV_AUTO_RECONNECT, true) !== false,
+     };
+ }
 diff --git a/apps/electron-backend/src/main.ts b/apps/electron-backend/src/main.ts
 index 2693d43..063d1f0 100644
 --- a/apps/electron-backend/src/main.ts
@@ -900,10 +924,10 @@ index 272bdb4..69ac37e 100644
                          {current?.kind !== 'live' ? (
                              <label class="seek">
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..a032823 100644
+index 984ca05..5722f27 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
-@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+@@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
  import type { JSX } from 'preact';
  
  export const settingsCategories = [
@@ -913,6 +937,29 @@ index 984ca05..a032823 100644
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
++    ['subtitles', 'Audio y subtítulos', 'Español, forzados, tamaño y color'],
+     ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
+     ['remote', 'Your remote', 'Buttons & navigation'],
+     ['diagnostics', 'Diagnostics', 'Activity log'],
+diff --git a/libs/tv/feature/src/settings.tsx b/libs/tv/feature/src/settings.tsx
+index c2c25a8..1b688c4 100644
+--- a/libs/tv/feature/src/settings.tsx
++++ b/libs/tv/feature/src/settings.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'preact/hooks';
++import { ZenitSubtitleSettings } from './zenit-subtitle-settings';
+ import { LibrarySettings } from './library-settings';
+ import { PhoneSetup } from './phone-setup';
+ import { BackendConnection } from './backend-connection';
+@@ -108,6 +109,8 @@ export function Settings({
+                                 tv={tv}
+                                 category="playback"
+                             />
++                        ) : id === 'subtitles' ? (
++                            <ZenitSubtitleSettings />
+                         ) : id === 'metadata' ? (
+                             <TmdbSettings
+                                 key={`tmdb:${phoneRevision}`}
 diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
 index 938e72b..18ca9d9 100644
 --- a/libs/tv/feature/src/use-tv.ts

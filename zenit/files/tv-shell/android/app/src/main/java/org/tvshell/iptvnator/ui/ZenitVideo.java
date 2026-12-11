@@ -59,6 +59,14 @@ final class ZenitVideo {
     private boolean live;
     private long startMs;
     private boolean started;
+    // Zenit Play: idioma y subtítulos (Ajustes → Audio y subtítulos).
+    private boolean prefAudioEs = true;
+    private boolean prefForced = true;
+    private float prefScale = 1.3f;
+    private int prefColor = Color.WHITE;
+    private boolean prefBox = false;
+    /** En este vídeo ya se han elegido los subtítulos (solos o a mano). */
+    private boolean subsDecided;
     private boolean released;
 
     private final Runnable ticker = new Runnable() {
@@ -93,9 +101,15 @@ final class ZenitVideo {
         Map<?, ?> data = payload instanceof Map ? (Map<?, ?>) payload : null;
         switch (op) {
             case "load":
+                readPrefs(data == null ? null : data.get("prefs"));
                 load(string(data, "url"), bool(data, "live"), number(data, "startMs"));
                 break;
+            case "subStyle":
+                readPrefs(data == null ? null : data.get("prefs"));
+                applySubtitleStyle();
+                break;
             case "loadLocal": {
+                readPrefs(data == null ? null : data.get("prefs"));
                 // Solo ficheros que ha descargado la propia app.
                 String file = ZenitDownloads.get(activity).localFile(string(data, "id"));
                 if (file == null) file = ZenitRecordings.get(activity).localFile(string(data, "id"));
@@ -126,6 +140,7 @@ final class ZenitVideo {
                 selectAudio((int) number(data, "group"), (int) number(data, "track"));
                 break;
             case "subtitles":
+                subsDecided = true;
                 selectSubtitles(bool(data, "off"), (int) number(data, "group"), (int) number(data, "track"));
                 break;
             default:
@@ -189,6 +204,7 @@ final class ZenitVideo {
 
             @Override
             public void onTracksChanged(Tracks tracks) {
+                autoSubtitles(tracks);
                 send("tracks");
             }
 
@@ -197,6 +213,13 @@ final class ZenitVideo {
                 sendError(error.getErrorCodeName());
             }
         });
+        subsDecided = false;
+        TrackSelectionParameters.Builder prefs = player.getTrackSelectionParameters().buildUpon();
+        if (prefAudioEs) prefs.setPreferredAudioLanguages("es");
+        // Los subtítulos los elige autoSubtitles() (forzados) o la persona.
+        prefs.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
+        player.setTrackSelectionParameters(prefs.build());
+        applySubtitleStyle();
         view.setPlayer(player);
         MediaItem.Builder item = new MediaItem.Builder().setUri(target);
         if (live) {
@@ -251,6 +274,93 @@ final class ZenitVideo {
                 .build());
             return;
         }
+    }
+
+    private void readPrefs(Object raw) {
+        if (!(raw instanceof Map)) return;
+        Map<?, ?> m = (Map<?, ?>) raw;
+        if (m.get("audioEs") instanceof Boolean) prefAudioEs = (Boolean) m.get("audioEs");
+        if (m.get("forced") instanceof Boolean) prefForced = (Boolean) m.get("forced");
+        if (m.get("scale") instanceof Number) {
+            prefScale = Math.max(0.6f, Math.min(2.2f, ((Number) m.get("scale")).floatValue()));
+        }
+        if (m.get("color") instanceof String) {
+            try {
+                prefColor = Color.parseColor((String) m.get("color"));
+            } catch (IllegalArgumentException ignored) {
+                prefColor = Color.WHITE;
+            }
+        }
+        if (m.get("box") instanceof Boolean) prefBox = (Boolean) m.get("box");
+    }
+
+    /** Tamaño, color y fondo de los subtítulos, iguales en todos los vídeos. */
+    private void applySubtitleStyle() {
+        androidx.media3.ui.SubtitleView sv = view.getSubtitleView();
+        if (sv == null) return;
+        sv.setApplyEmbeddedStyles(false);
+        sv.setApplyEmbeddedFontSizes(false);
+        sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefScale);
+        sv.setBottomPaddingFraction(0.07f);
+        sv.setStyle(new androidx.media3.ui.CaptionStyleCompat(
+            prefColor,
+            prefBox ? Color.argb(170, 0, 0, 0) : Color.TRANSPARENT,
+            Color.TRANSPARENT,
+            prefBox ? androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+                : androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            Color.BLACK,
+            android.graphics.Typeface.DEFAULT_BOLD));
+    }
+
+    /**
+     * Subtítulos forzados: si el vídeo trae unos "forzados" (solo lo que se habla
+     * en otro idioma) del idioma del audio —o en español—, se ponen solos.
+     */
+    private void autoSubtitles(Tracks tracks) {
+        if (player == null || subsDecided || !tracks.containsType(C.TRACK_TYPE_TEXT)) return;
+        subsDecided = true;
+        if (!prefForced) return;
+        String audioLang = null;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (g.isTrackSelected(i)) audioLang = norm(g.getTrackFormat(i).language);
+            }
+        }
+        Tracks.Group best = null;
+        int bestTrack = -1;
+        int bestScore = 0;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSupported(i)) continue;
+                Format f = g.getTrackFormat(i);
+                String label = f.label == null ? "" : f.label.toLowerCase(java.util.Locale.ROOT);
+                boolean forced = (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0
+                    || label.contains("forz") || label.contains("forced");
+                if (!forced) continue;
+                String lang = norm(f.language);
+                int score = lang != null && lang.equals(audioLang) ? 3
+                    : "es".equals(lang) ? 2 : lang == null ? 1 : 0;
+                if (score > bestScore) {
+                    best = g;
+                    bestTrack = i;
+                    bestScore = score;
+                }
+            }
+        }
+        if (best == null) return;
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setOverrideForType(new TrackSelectionOverride(best.getMediaTrackGroup(), bestTrack))
+            .build());
+    }
+
+    private static String norm(String language) {
+        if (language == null) return null;
+        String l = androidx.media3.common.util.Util.normalizeLanguageCode(language);
+        if (l == null || l.isEmpty() || l.startsWith("und")) return null;
+        return l.length() > 2 ? l.substring(0, 2) : l;
     }
 
     /** Subtítulos: una pista concreta o ninguno. */

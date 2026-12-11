@@ -66,8 +66,34 @@ const st = {
 
 let element: HTMLVideoElement | null = null;
 
+/** Ajustes → Audio y subtítulos (los guarda zenit-subtitle-settings.tsx). */
+export interface SubsPrefs {
+    audioEs: boolean;
+    forced: boolean;
+    scale: number;
+    color: string;
+    box: boolean;
+}
+export const SUBS_DEFAULTS: SubsPrefs = {
+    audioEs: true,
+    forced: true,
+    scale: 1.3,
+    color: '#FFFFFF',
+    box: false,
+};
+export function subsPrefs(): SubsPrefs {
+    try {
+        return { ...SUBS_DEFAULTS, ...JSON.parse(localStorage.getItem('zenit.subs') || '{}') };
+    } catch {
+        return { ...SUBS_DEFAULTS };
+    }
+}
+
 function video(op: string, data?: Record<string, unknown>): void {
-    shellPost('zenitVideo', op, data ?? {});
+    // Cada vídeo nuevo lleva los ajustes de idioma y subtítulos.
+    const payload =
+        op === 'load' || op === 'loadLocal' ? { ...(data ?? {}), prefs: subsPrefs() } : (data ?? {});
+    shellPost('zenitVideo', op, payload);
 }
 
 function fire(name: string): void {
@@ -620,7 +646,11 @@ export function installNativeVideo(): boolean {
         }
     });
     w.__zenitAudio = { open: () => openAudio('audio') };
-    (window as unknown as { __zenitSubs?: unknown }).__zenitSubs = { open: openSubtitles };
+    (window as unknown as { __zenitSubs?: unknown }).__zenitSubs = {
+        open: openSubtitles,
+        // Al cambiar el tamaño o el color en Ajustes, se aplica al momento.
+        changed: () => video('subStyle', { prefs: subsPrefs() }),
+    };
     const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
         .__zenitPlayer;
     if (player)
