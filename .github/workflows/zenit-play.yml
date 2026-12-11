@@ -133,6 +133,8 @@ jobs:
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
           printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
+          # Clave de TMDB también para Mac y Windows (fichas, sinopsis y reparto sin configurar nada).
+          TMDB_API_KEY="${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" node tools/tmdb/inject-tmdb-key.mjs
 
       - name: Compilar la interfaz
         run: pnpm nx build web --configuration=pwa --skip-nx-cache
@@ -248,6 +250,8 @@ jobs:
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
           printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '%s';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${{ matrix.arch }}" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
+          # Clave de TMDB también para Mac y Windows (fichas, sinopsis y reparto sin configurar nada).
+          TMDB_API_KEY="${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" node tools/tmdb/inject-tmdb-key.mjs
 
       # ---- MPV integrado: se compila una vez y se guarda en caché ----
       - name: Clave de caché de MPV
@@ -371,6 +375,8 @@ jobs:
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
           printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
+          # Clave de TMDB también para Mac y Windows (fichas, sinopsis y reparto sin configurar nada).
+          TMDB_API_KEY="${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" node tools/tmdb/inject-tmdb-key.mjs
 
       # MPV integrado: IPTVnator usa un paquete ya compilado y verificado (versión fijada).
       - name: Localizar el MPV integrado para Windows

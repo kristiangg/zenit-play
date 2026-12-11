@@ -17,6 +17,29 @@ index abc753b..0595b34 100644
      if (arg.embeddedMpvAutoReconnect !== undefined) {
          store.set(
              EMBEDDED_MPV_AUTO_RECONNECT,
+diff --git a/apps/electron-backend/src/app/services/application-menu.ts b/apps/electron-backend/src/app/services/application-menu.ts
+index 423ab7b..db4ded1 100644
+--- a/apps/electron-backend/src/app/services/application-menu.ts
++++ b/apps/electron-backend/src/app/services/application-menu.ts
+@@ -70,7 +70,7 @@ export function applicationMenuTemplate(
+         ...(mac
+             ? [
+                   {
+-                      label: 'IPTVnator',
++                      label: 'Zenit Play',
+                       submenu: [
+                           { role: 'about' },
+                           { type: 'separator' },
+@@ -112,8 +112,7 @@ export function applicationMenuTemplate(
+             // Reload roles install native Cmd/Ctrl+R accelerators, which
+             // conflict with the workspace's Recent shortcut on Windows/Linux.
+             submenu: [
+-                { role: 'toggleDevTools' },
+-                { type: 'separator' },
++                // Zenit Play: sin herramientas de desarrollo (dejarían ver los datos de la lista).
+                 { role: 'resetZoom' },
+                 { role: 'zoomIn' },
+                 { role: 'zoomOut' },
 diff --git a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
 index 82c6fb8..49b7df9 100644
 --- a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
@@ -163,6 +186,26 @@ index 5dfef7b..1861800 100644
  
          this.initSettings();
      }
+diff --git a/apps/web/src/app/services/app-menu-actions.ts b/apps/web/src/app/services/app-menu-actions.ts
+index deaf967..59274e8 100644
+--- a/apps/web/src/app/services/app-menu-actions.ts
++++ b/apps/web/src/app/services/app-menu-actions.ts
+@@ -11,11 +11,10 @@ export function startAppMenuActions(): void {
+         if (action === 'settings') {
+             await router.navigateByUrl('/workspace/settings');
+         } else {
+-            const { AppMaintenanceService } =
+-                await import('./app-maintenance.service');
+-            if (!lifetime.destroyed) {
+-                await injector.get(AppMaintenanceService).checkForUpdates();
+-            }
++            // Zenit Play: las versiones nuevas salen del panel, no de IPTVnator.
++            void injector;
++            const { desktopUpdateCheck } = await import('../../zenit-update');
++            await desktopUpdateCheck({ manual: true }).catch(() => undefined);
+         }
+     });
+     if (unsubscribe) lifetime.onDestroy(unsubscribe);
 diff --git a/apps/web/src/app/settings/settings-playback-section.component.html b/apps/web/src/app/settings/settings-playback-section.component.html
 index 8c83224..d93ff2b 100644
 --- a/apps/web/src/app/settings/settings-playback-section.component.html
@@ -199,7 +242,7 @@ index b83427d..073cca0 100644
          MatFormFieldModule,
          MatIconModule,
 diff --git a/apps/web/src/app/settings/settings.component.html b/apps/web/src/app/settings/settings.component.html
-index 6ec54c3..318e005 100644
+index 6ec54c3..035eb4d 100644
 --- a/apps/web/src/app/settings/settings.component.html
 +++ b/apps/web/src/app/settings/settings.component.html
 @@ -151,6 +151,7 @@
@@ -210,37 +253,84 @@ index 6ec54c3..318e005 100644
                      }
                      @case ('profiles') {
                          <app-settings-profiles-section />
+@@ -207,26 +208,7 @@
+                         />
+                     }
+                     @case ('about') {
+-                        <app-settings-about-section
+-                            [isDesktop]="isDesktop"
+-                            [form]="settingsForm"
+-                            [updateChannelOptions]="updateChannelOptions"
+-                            [version]="appUpdate.version()"
+-                            [buildCommit]="buildCommit"
+-                            [updateMessage]="appUpdate.updateMessage()"
+-                            [appUpdateStatus]="appUpdate.status()"
+-                            (checkForAppUpdate)="appUpdate.checkForAppUpdate()"
+-                            (saveAndCheckForAppUpdate)="onSubmit()"
+-                            (downloadAppUpdate)="appUpdate.downloadAppUpdate()"
+-                            (installAppUpdate)="appUpdate.installAppUpdate()"
+-                            (openManualAppUpdate)="
+-                                appUpdate.openManualAppUpdate()
+-                            "
+-                            (openAppUpdateReleaseNotes)="
+-                                appUpdate.openReleaseNotes()
+-                            "
+-                            (openBackup)="openSection('backup')"
+-                        />
++                        <app-zenit-about />
+                     }
+                     @default {
+                         <app-settings-general-section
 diff --git a/apps/web/src/app/settings/settings.component.ts b/apps/web/src/app/settings/settings.component.ts
-index 3069848..30e27f0 100644
+index 3069848..0b54a7b 100644
 --- a/apps/web/src/app/settings/settings.component.ts
 +++ b/apps/web/src/app/settings/settings.component.ts
-@@ -104,6 +104,7 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
+@@ -43,7 +43,6 @@ import {
+ import { firstValueFrom, map } from 'rxjs';
+ import { BUILD_COMMIT } from '../../environments/build-commit';
+ import { shouldEnableServiceWorker } from '../services/runtime-config';
+-import { SettingsAboutSectionComponent } from './settings-about-section.component';
+ import { SettingsAndroidDeviceSectionComponent } from './settings-android-device-section.component';
+ import { SettingsAppUpdateFacade } from './settings-app-update.facade';
+ import { SettingsBackupSectionComponent } from './settings-backup-section.component';
+@@ -104,6 +103,8 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
   * changes the param — the component instance (and with it the form and its
   * dirty state) survives until the user leaves settings entirely.
   */
 +import { ZenitOrganizeSettingsComponent } from './zenit-organize-settings.component';
++import { ZenitAboutComponent } from './zenit-about.component';
  @Component({
      templateUrl: './settings.component.html',
      styleUrls: ['./settings.component.scss'],
-@@ -130,6 +131,7 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
+@@ -116,7 +117,6 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
+         MatIconModule,
+         ReactiveFormsModule,
+         TranslateModule,
+-        SettingsAboutSectionComponent,
+         SettingsAndroidDeviceSectionComponent,
+         SettingsBackupSectionComponent,
+         SettingsDashboardSectionComponent,
+@@ -130,6 +130,8 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
          SettingsProfilesSectionComponent,
          SettingsServerSectionComponent,
          SettingsTmdbSectionComponent,
 +        ZenitOrganizeSettingsComponent,
++        ZenitAboutComponent,
      ],
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..578b7ec 100644
+index 4802425..87311d5 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,24 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
 +import { ensureFamilySession } from './family-gate';
 +import { syncFamilyPlaylist } from './family-playlist-sync';
 +import { showFamilyLoading } from './family-ui';
++import { ZENIT_TMDB } from './zenit-build';
 +
 +// Acceso familiar: nada arranca hasta que hay una sesión válida.
 +// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
@@ -258,7 +348,7 @@ index 4802425..578b7ec 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +44,36 @@ Promise.all([
+@@ -27,9 +45,52 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -279,11 +369,26 @@ index 4802425..578b7ec 100644
 +        void import('./app/settings/zenit-language-settings.component').then((m) =>
 +            m.pushZenitLanguage()
 +        );
++        // TMDB (fichas, sinopsis en español y reparto) activado de serie si la
++        // compilación trae la clave. Solo la primera vez: luego manda el ajuste.
++        if (ZENIT_TMDB && !localStorage.getItem('zenit.tmdb.auto')) {
++            void import('@iptvnator/services').then(async (m) => {
++                const store = appRef.injector.get(m.SettingsStore);
++                await store.loadSettings();
++                if (!store.tmdb?.()?.enabled)
++                    await store.updateSettings({ tmdb: { enabled: true } });
++                localStorage.setItem('zenit.tmdb.auto', '1');
++            }).catch(() => undefined);
++        }
 +        // Control parental (PIN y categorías bloqueadas) compartido con las teles.
-+        void import('@iptvnator/services').then((m) => {
++        void Promise.all([
++            import('@iptvnator/services'),
++            import('@iptvnator/portal/xtream/data-access'),
++        ]).then(([m, x]) => {
 +            (window as unknown as Record<string, unknown>)['__zenitParental'] = {
 +                service: appRef.injector.get(m.ParentalLockService),
 +                storage: appRef.injector.get(m.ParentalLockStorageService),
++                xtream: appRef.injector.get(x.XtreamStore),
 +            };
 +            window.dispatchEvent(new Event('zenit-desktop-org-changed'));
 +        });
@@ -292,15 +397,16 @@ index 4802425..578b7ec 100644
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
 +        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
 +        setTimeout(checkUpdate, 8000);
++        void import('./zenit-update').then((m) => m.installDesktopResumeCheck());
 +        setInterval(checkUpdate, 12 * 60 * 60 * 1000);
          // Splash is rendered eagerly by index.html so the user sees something
          // immediately instead of a blank Material-grey background. Once Angular
          // is bootstrapped, AppComponent has rendered and we can drop the
 diff --git a/apps/web/src/styles.scss b/apps/web/src/styles.scss
-index 1f92aec..61c31e0 100644
+index 1f92aec..836ef6f 100644
 --- a/apps/web/src/styles.scss
 +++ b/apps/web/src/styles.scss
-@@ -416,3 +416,9 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
+@@ -416,3 +416,14 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
  .channel-scroll-focus:focus-visible {
      @include focus-ring.focus-ring-declarations($offset: -2px);
  }
@@ -310,6 +416,29 @@ index 1f92aec..61c31e0 100644
 +html.tv-shell :is(kbd, .settings-kbd, .palette-search__kbd) {
 +    display: none !important;
 +}
++
++/* Zenit Play: fichas de la cuenta del proveedor, nunca visibles. */
++.zenit-hidden-dialog {
++    display: none !important;
++}
+diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts
+index a91f248..c5ccb9a 100644
+--- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts
++++ b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts
+@@ -6,5 +6,12 @@ import { dialogSize } from '@iptvnator/ui/dialog/dialog-size';
+ export function playlistInfoDialogConfig(
+     playlist: PlaylistMeta
+ ): MatDialogConfig<PlaylistMeta> {
+-    return { ...dialogSize('md'), data: playlist };
++    // Zenit Play: esta ficha (servidor, usuario, contraseña) no se abre nunca;
++    // el componente se cierra solo y el panel va oculto para que no se vea.
++    return {
++        ...dialogSize('md'),
++        data: playlist,
++        panelClass: 'zenit-hidden-dialog',
++        hasBackdrop: false,
++    };
+ }
 diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
 index fd04c52..d3a78dc 100644
 --- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.html
@@ -339,7 +468,7 @@ index fd04c52..d3a78dc 100644
                              {{
                                  'HOME.XTREAM_PLAYLIST.CONNECTION_TEST.HTTP_PERMISSION'
 diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
-index bdcb99e..ade26eb 100644
+index bdcb99e..da84900 100644
 --- a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
 +++ b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info.component.ts
 @@ -87,6 +87,18 @@ import { XtreamSelectionProgressComponent } from '../../xtream-selection-progres
@@ -361,6 +490,188 @@ index bdcb99e..ade26eb 100644
      private datePipe = inject(DatePipe);
      private formBuilder = inject(UntypedFormBuilder);
      private playlistsService = inject(PlaylistsService);
+@@ -100,6 +112,8 @@ export class PlaylistInfoComponent {
+         optional: true,
+     });
+     public playlistData = inject<Playlist & { id: string }>(MAT_DIALOG_DATA);
++    // Zenit Play: se cierra nada más abrirse (no se enseña la cuenta del proveedor).
++    private readonly zenitClose = queueMicrotask(() => this.dialogRef?.close());
+     readonly isSaving = signal(false);
+     readonly isRefreshingSelectedCatalogs = signal(false);
+     /** Saved a new M3U source and waiting for its channels to load. */
+diff --git a/libs/playlist/shared/ui/src/lib/source-row/source-row.component.html b/libs/playlist/shared/ui/src/lib/source-row/source-row.component.html
+index f27f1e2..3c578cd 100644
+--- a/libs/playlist/shared/ui/src/lib/source-row/source-row.component.html
++++ b/libs/playlist/shared/ui/src/lib/source-row/source-row.component.html
+@@ -151,17 +151,6 @@
+                     }
+                 </button>
+             }
+-            <button
+-                mat-icon-button
+-                type="button"
+-                class="source-row__action source-row__edit"
+-                [disabled]="busy()"
+-                (click)="$event.stopPropagation(); editRequested.emit()"
+-                [matTooltip]="'WORKSPACE.SOURCES.ROW.EDIT' | translate"
+-                [attr.aria-label]="'WORKSPACE.SOURCES.ROW.EDIT' | translate"
+-            >
+-                <mat-icon>edit</mat-icon>
+-            </button>
+             <button
+                 mat-icon-button
+                 type="button"
+@@ -198,44 +187,10 @@
+             </button>
+         }
+         @if (compact()) {
+-            <button
+-                mat-menu-item
+-                type="button"
+-                (click)="playlistInfoRequested.emit()"
+-            >
+-                <mat-icon>info</mat-icon>
+-                <span>{{
+-                    'HOME.PLAYLISTS.INFO_DIALOG.PLAYLIST_DETAILS' | translate
+-                }}</span>
+-            </button>
+             @if (hasAccountInfo()) {
+-                <button
+-                    mat-menu-item
+-                    type="button"
+-                    (click)="accountInfoRequested.emit()"
+-                >
+-                    <mat-icon>person</mat-icon>
+-                    <span>{{
+-                        'WORKSPACE.SHELL.ACCOUNT_INFO' | translate
+-                    }}</span>
+-                </button>
+             }
+         } @else {
+-            <button mat-menu-item type="button" (click)="editRequested.emit()">
+-                <mat-icon>edit</mat-icon>
+-                <span>{{ 'WORKSPACE.SOURCES.ROW.EDIT' | translate }}</span>
+-            </button>
+             @if (copyUrl()) {
+-                <button
+-                    mat-menu-item
+-                    type="button"
+-                    (click)="copyUrlToClipboard()"
+-                >
+-                    <mat-icon>content_copy</mat-icon>
+-                    <span>{{
+-                        'WORKSPACE.SOURCES.ROW.COPY_URL' | translate
+-                    }}</span>
+-                </button>
+             }
+             <button mat-menu-item type="button" (click)="activated.emit()">
+                 <mat-icon>arrow_forward</mat-icon>
+diff --git a/libs/playlist/shared/util/src/lib/source-display/source-display.ts b/libs/playlist/shared/util/src/lib/source-display/source-display.ts
+index 6b400d0..76fd3e9 100644
+--- a/libs/playlist/shared/util/src/lib/source-display/source-display.ts
++++ b/libs/playlist/shared/util/src/lib/source-display/source-display.ts
+@@ -11,6 +11,9 @@ import {
+     unwrapNestedValue,
+ } from './strip-url-credentials';
+ 
++/** Zenit Play: nunca se enseña el servidor ni la cuenta del proveedor. */
++const ZENIT_HIDE_ACCOUNT = true as boolean;
++
+ export type SourceDisplayFields = Partial<
+     Pick<
+         PlaylistMeta,
+@@ -291,6 +294,8 @@ function compactPath(pathname: string): string {
+  * the playlist URL with a shortened path for M3U, and null for a local file.
+  */
+ export function sourceDisplayUrl(playlist: SourceDisplayFields): string | null {
++    // Zenit Play: el servidor y el usuario de la lista no se enseñan nunca.
++    if (ZENIT_HIDE_ACCOUNT) return null;
+     const kind = resolvePlaylistSourceKind(playlist);
+     if (kind === 'xtream') {
+         const server = parseUrl(playlist.serverUrl);
+diff --git a/libs/portal/downloads/feature/src/lib/download-library.component.html b/libs/portal/downloads/feature/src/lib/download-library.component.html
+index e12cb72..2bde03d 100644
+--- a/libs/portal/downloads/feature/src/lib/download-library.component.html
++++ b/libs/portal/downloads/feature/src/lib/download-library.component.html
+@@ -144,26 +144,6 @@
+                                         {{ 'DOWNLOADS.REVEAL' | translate }}
+                                     </span>
+                                 </button>
+-                                <button
+-                                    mat-menu-item
+-                                    type="button"
+-                                    [disabled]="isPending(entity.item)"
+-                                    [attr.aria-label]="
+-                                        ('DOWNLOADS.COPY_URL' | translate) +
+-                                        ': ' +
+-                                        entity.item.title
+-                                    "
+-                                    (click)="
+-                                        emitAction('copy-url', entity.item)
+-                                    "
+-                                >
+-                                    <mat-icon aria-hidden="true">
+-                                        content_copy
+-                                    </mat-icon>
+-                                    <span>
+-                                        {{ 'DOWNLOADS.COPY_URL' | translate }}
+-                                    </span>
+-                                </button>
+                                 <mat-divider />
+                                 <button
+                                     mat-menu-item
+diff --git a/libs/portal/downloads/feature/src/lib/download-queue.component.html b/libs/portal/downloads/feature/src/lib/download-queue.component.html
+index 17ed98c..ebe8bc9 100644
+--- a/libs/portal/downloads/feature/src/lib/download-queue.component.html
++++ b/libs/portal/downloads/feature/src/lib/download-queue.component.html
+@@ -270,22 +270,6 @@
+                                     </span>
+                                 </button>
+                             }
+-                            <button
+-                                type="button"
+-                                mat-menu-item
+-                                data-test-action="copy-url"
+-                                [disabled]="isPending(row.item.id)"
+-                                [attr.aria-label]="
+-                                    'DOWNLOADS.ARIA.COPY_URL'
+-                                        | translate: { title: row.item.title }
+-                                "
+-                                (click)="emitAction('copy-url', row.item)"
+-                            >
+-                                <mat-icon>content_copy</mat-icon>
+-                                <span>
+-                                    {{ 'DOWNLOADS.COPY_URL' | translate }}
+-                                </span>
+-                            </button>
+                             @if (canRemove(row)) {
+                                 <mat-divider />
+                                 <button
+diff --git a/libs/portal/downloads/feature/src/lib/downloaded-series-dialog.component.html b/libs/portal/downloads/feature/src/lib/downloaded-series-dialog.component.html
+index 25b4d6d..bb6e2c7 100644
+--- a/libs/portal/downloads/feature/src/lib/downloaded-series-dialog.component.html
++++ b/libs/portal/downloads/feature/src/lib/downloaded-series-dialog.component.html
+@@ -60,20 +60,6 @@
+                     >
+                         <mat-icon aria-hidden="true">folder_open</mat-icon>
+                     </button>
+-                    <button
+-                        mat-icon-button
+-                        type="button"
+-                        [disabled]="isPending(member)"
+-                        [attr.aria-label]="
+-                            ('DOWNLOADS.COPY_URL' | translate) +
+-                            ': ' +
+-                            episodeIdentity(member)
+-                        "
+-                        [matTooltip]="'DOWNLOADS.COPY_URL' | translate"
+-                        (click)="emitAction('copy-url', member)"
+-                    >
+-                        <mat-icon aria-hidden="true">content_copy</mat-icon>
+-                    </button>
+                     <button
+                         mat-icon-button
+                         type="button"
 diff --git a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
 index 2141fa3..32ca832 100644
 --- a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
@@ -824,6 +1135,74 @@ index b75e1bd..1684271 100644
          let source =
              resolveXtreamVodPlaybackSource(
                  item.raw.details as XtreamVodDetails
+diff --git a/libs/tv/feature/src/about.tsx b/libs/tv/feature/src/about.tsx
+index eae893f..11ef978 100644
+--- a/libs/tv/feature/src/about.tsx
++++ b/libs/tv/feature/src/about.tsx
+@@ -1,4 +1,4 @@
+-import { currentTvPlatform, tvApplicationId } from '@iptvnator/tv/ui';
++import { currentTvPlatform } from '@iptvnator/tv/ui';
+ import { tvPlatformLabels } from '@iptvnator/tv/util';
+ import { useEffect, useState } from 'preact/hooks';
+ 
+@@ -27,34 +27,28 @@ export function About({ build }: { build: TvBuildInfo }) {
+     }, []);
+     const chrome = /Chrome\/([\d.]+)/.exec(navigator.userAgent)?.[1];
+     const platform = tvPlatformLabels[currentTvPlatform()];
++    // Zenit Play: sin nombres de proyecto, enlaces ni identificadores.
++    const zenitBuild = (
++        window as unknown as { __zenitUpdate?: { build?: number } }
++    ).__zenitUpdate?.build;
+     const application = [
+-        ['TV app version', build.version],
+-        ['IPTVnator release', build.releaseVersion],
+-        [
+-            'Revision',
+-            build.revision
+-                ? `${build.revision.slice(0, 12)}${build.modified ? ' · local changes' : ''}`
+-                : 'Not available',
+-        ],
+-        ['Built · UTC', build.builtAt.replace('T', ' ').replace(/\.\d+Z$/, '')],
+-        ['Application ID', tvApplicationId(build.appId)],
++        ['Versión', zenitBuild ? `Compilación ${zenitBuild}` : 'De pruebas'],
++        ['Fecha', build.builtAt.replace('T', ' ').replace(/:\d\d(\.\d+)?Z$/, '') + ' (UTC)'],
+     ];
+     const runtime = [
+         ['Platform', platform],
+-        ['Browser engine', chrome ? `Chromium ${chrome}` : 'Not available'],
+         ['Viewport', `${viewport} px`],
+         ['System language', navigator.language || 'Not available'],
+     ];
++    void chrome;
+     const groups: [string, string[][]][] = [
+-        ['Application', application],
++        ['Zenit Play', application],
+         ['This device', runtime],
+     ];
+     return (
+-        <section class="about-page" aria-label="About IPTVnator TV">
+-            <h2>About {build.title}</h2>
+-            <p class="muted">
+-                An open-source IPTV player for your playlists and portals.
+-            </p>
++        <section class="about-page" aria-label="Acerca de Zenit Play">
++            <h2>Acerca de Zenit Play</h2>
++            <p class="muted">Tu tele, tus películas y tus series, en todos tus aparatos.</p>
+             <div class="about-columns">
+                 {groups.map(([heading, rows]) => (
+                     <section>
+@@ -71,10 +65,8 @@ export function About({ build }: { build: TvBuildInfo }) {
+                 ))}
+             </div>
+             <section class="about-project">
+-                <h3>Project & source code</h3>
+-                <p>{build.projectUrl}</p>
+                 <p class="muted">
+-                    {build.vendor} · {build.license} license
++                    Incluye software de código abierto con licencia MIT.
+                 </p>
+             </section>
+         </section>
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
 index efdee1c..bdb0ac5 100644
 --- a/libs/tv/feature/src/app.tsx
@@ -1362,7 +1741,7 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..4c193f3 100644
+index 984ca05..2e8253a 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
 @@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -1380,6 +1759,82 @@ index 984ca05..4c193f3 100644
      ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
      ['remote', 'Your remote', 'Buttons & navigation'],
      ['diagnostics', 'Diagnostics', 'Activity log'],
+@@ -118,7 +119,13 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+         ) {
+             event.preventDefault();
+             event.stopPropagation();
+-            categoryButton()?.focus();
++            // Zenit Play: ◀ va al botón de al lado en la misma fila; solo
++            // desde el primero de la fila vuelve a la lista de apartados.
++            const left = back ? undefined : zenitSpatial(target, controls(), 'left');
++            if (left) {
++                left.focus();
++                left.scrollIntoView({ block: 'nearest', inline: 'nearest' });
++            } else categoryButton()?.focus();
+         } else if (
+             inPanel &&
+             key === 'Enter' &&
+@@ -143,7 +150,17 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+             event.stopPropagation();
+             const candidates = controls();
+             const index = candidates.indexOf(target);
+-            const next = candidates[index + (key === 'ArrowUp' ? -1 : 1)];
++            // Zenit Play: ▲▼ a la fila de arriba/abajo y ▶ al de al lado,
++            // como en una cuadrícula (antes iban de uno en uno en orden).
++            const next =
++                zenitSpatial(
++                    target,
++                    candidates,
++                    key === 'ArrowUp' ? 'up' : key === 'ArrowDown' ? 'down' : 'right'
++                ) ??
++                (key === 'ArrowRight'
++                    ? candidates[index + 1]
++                    : undefined);
+             if (next) {
+                 next.focus();
+                 next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+@@ -188,3 +205,41 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+     };
+     return { root, category, select, onFocus, onKeyDown };
+ }
++
++/** El control más cercano en esa dirección (misma fila para ◀ ▶). */
++function zenitSpatial(
++    from: HTMLElement,
++    candidates: HTMLElement[],
++    dir: 'left' | 'right' | 'up' | 'down'
++): HTMLElement | undefined {
++    const r = from.getBoundingClientRect();
++    const cx = (r.left + r.right) / 2;
++    const sameRow = (o: DOMRect) => o.top < r.bottom - 4 && o.bottom > r.top + 4;
++    const boxes = candidates
++        .filter((el) => el !== from)
++        .map((el) => ({ el, o: el.getBoundingClientRect() }))
++        .filter(({ o }) => o.width || o.height);
++    if (dir === 'left' || dir === 'right') {
++        const row = boxes.filter(({ o }) =>
++            sameRow(o) && (dir === 'left' ? o.right <= r.left + 2 : o.left >= r.right - 2)
++        );
++        row.sort((a, b) =>
++            dir === 'left' ? b.o.right - a.o.right : a.o.left - b.o.left
++        );
++        return row[0]?.el;
++    }
++    const side = boxes.filter(({ o }) =>
++        !sameRow(o) && (dir === 'down' ? o.top >= r.bottom - 4 : o.bottom <= r.top + 4)
++    );
++    if (!side.length) return undefined;
++    // Primero la fila más cercana; dentro de ella, el más alineado.
++    const gap = (o: DOMRect) => (dir === 'down' ? o.top - r.bottom : r.top - o.bottom);
++    const nearest = Math.min(...side.map(({ o }) => gap(o)));
++    const row = side.filter(({ o }) => gap(o) <= nearest + 12);
++    row.sort(
++        (a, b) =>
++            Math.abs((a.o.left + a.o.right) / 2 - cx) -
++            Math.abs((b.o.left + b.o.right) / 2 - cx)
++    );
++    return row[0]?.el;
++}
 diff --git a/libs/tv/feature/src/settings.tsx b/libs/tv/feature/src/settings.tsx
 index c2c25a8..70cc094 100644
 --- a/libs/tv/feature/src/settings.tsx
@@ -1526,6 +1981,76 @@ index 9a0ddd4..d90511e 100644
          </>
      );
  }
+diff --git a/libs/tv/ui/src/components.tsx b/libs/tv/ui/src/components.tsx
+index dd87fce..86d1d2a 100644
+--- a/libs/tv/ui/src/components.tsx
++++ b/libs/tv/ui/src/components.tsx
+@@ -1,6 +1,18 @@
+ import { ChannelCard } from './channel-card';
+ import { Media } from '@iptvnator/tv/util';
+ export * from './focus';
++
++/**
++ * Zenit Play: las carátulas de TMDB se piden al tamaño de la tarjeta (w342)
++ * y no en su tamaño original (hasta 2000 px): la tele las descodifica mucho
++ * antes y moverse por películas y series va fluido.
++ */
++export function cardImage(url: string): string {
++    return url.replace(
++        /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+(?:_and_h\d+[a-z0-9_]*)?)\//,
++        '$1w342/'
++    );
++}
+ export function Poster({
+     item,
+     open,
+@@ -36,8 +48,9 @@ export function Poster({
+             <span class="poster-art">
+                 {item.poster ? (
+                     <img
+-                        src={item.poster}
++                        src={cardImage(item.poster)}
+                         loading="lazy"
++                        decoding="async"
+                         alt=""
+                         onError={(e) => {
+                             e.currentTarget.style.display = 'none';
+diff --git a/libs/tv/ui/src/resume-card.tsx b/libs/tv/ui/src/resume-card.tsx
+index ef7b27b..5e49242 100644
+--- a/libs/tv/ui/src/resume-card.tsx
++++ b/libs/tv/ui/src/resume-card.tsx
+@@ -1,4 +1,5 @@
+ import { Progress, mediaTitle, progressLabel } from '@iptvnator/tv/util';
++import { cardImage } from './components';
+ import { TvIcon } from './icon';
+ 
+ export function ResumeCard({
+@@ -43,8 +44,9 @@ export function ResumeCard({
+                     {poster ? (
+                         <img
+                             key={poster}
+-                            src={poster}
++                            src={cardImage(poster)}
+                             alt=""
++                            decoding="async"
+                             loading="lazy"
+                             onError={(event) => {
+                                 event.currentTarget.style.display = 'none';
+diff --git a/libs/tv/ui/src/virtual-collection.tsx b/libs/tv/ui/src/virtual-collection.tsx
+index 139d0c7..9a666b4 100644
+--- a/libs/tv/ui/src/virtual-collection.tsx
++++ b/libs/tv/ui/src/virtual-collection.tsx
+@@ -56,7 +56,9 @@ export function VirtualCollection<T extends { id: string }>({
+     const reflowScroll = useRef<{ root: HTMLElement; top: number }>();
+     const latest = useRef({ items, more, busy, error, loadMore, windowed });
+     latest.current = { items, more, busy, error, loadMore, windowed };
+-    const rows = layout === 'channels' ? 20 : 10;
++    // Zenit Play: 7 filas de carátulas bastan (se ven 2-3): menos imágenes a
++    // la vez y la tele va más suelta al bajar por películas y series.
++    const rows = layout === 'channels' ? 20 : layout === 'posters' ? 7 : 10;
+     // A shorter list, such as the first page of a replaced one, still renders
+     // rows: measuring the window needs a rendered item.
+     const row = Math.min(
 diff --git a/libs/tv/util/src/up-next.ts b/libs/tv/util/src/up-next.ts
 index 45db2ee..8508356 100644
 --- a/libs/tv/util/src/up-next.ts
@@ -1826,6 +2351,85 @@ index 9e51ba8..9fff510 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
+diff --git a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
+index 3e39174..5dd94ad 100644
+--- a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
++++ b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
+@@ -253,16 +253,6 @@
+                 {{ copyStatusKey() ? (copyStatusKey() | translate) : '' }}
+             </span>
+             @if (!android) {
+-                <button
+-                    class="web-player-diagnostic__utility-button"
+-                    type="button"
+-                    [cdkCopyToClipboard]="playback().streamUrl"
+-                    [matTooltip]="playback().streamUrl"
+-                    data-test-id="playback-copy-url"
+-                >
+-                    <mat-icon aria-hidden="true">content_copy</mat-icon>
+-                    {{ 'PLAYBACK_DIAGNOSTICS.ACTION_COPY_URL' | translate }}
+-                </button>
+                 <span
+                     class="web-player-diagnostic__divider"
+                     aria-hidden="true"
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
+index f833cf7..c500a70 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
+@@ -124,20 +124,8 @@ interface SettingsNavGroupView {
+                         [attr.aria-label]="'SETTINGS.UNSAVED_CHANGES' | translate"
+                         role="img"
+                     ></span>
+-                } @else if (footer && ctx.updateAvailable()) {
+-                    <span
+-                        class="nav-item-badge"
+-                        data-test-id="settings-nav-update-badge"
+-                        >{{ 'SETTINGS.APP_UPDATE_DOWNLOAD' | translate }}</span
+-                    >
+-                } @else if (footer && ctx.version(); as version) {
+-                    <span
+-                        class="nav-item-version"
+-                        data-test-id="settings-nav-version"
+-                        [attr.title]="version"
+-                        >{{ version }}</span
+-                    >
+                 }
++                <!-- Zenit Play: sin la versión ni los avisos de IPTVnator (Acerca de muestra la nuestra). -->
+             </a>
+         </ng-template>
+     `,
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
+index 3a9a218..8668e15 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
+@@ -27,6 +27,9 @@ import {
+ import { WorkspaceHeaderSidebarToggle } from './helpers/workspace-shell-constants';
+ import { WorkspaceShellRouteStateService } from './workspace-shell-route-state.service';
+ 
++/** Zenit Play: nunca se enseña el servidor ni la cuenta del proveedor. */
++const ZENIT_HIDE_ACCOUNT = true as boolean;
++
+ @Injectable()
+ export class WorkspaceShellHeaderService {
+     private readonly router = inject(Router);
+@@ -181,6 +184,8 @@ export class WorkspaceShellHeaderService {
+     }
+ 
+     openPlaylistInfo(): void {
++        // Zenit Play: la ficha de la lista enseñaría el servidor y la cuenta.
++        if (ZENIT_HIDE_ACCOUNT) return;
+         const playlist = this.routeState.activePlaylist();
+         if (!playlist) {
+             return;
+@@ -207,6 +212,8 @@ export class WorkspaceShellHeaderService {
+      * (playlist switcher item menu).
+      */
+     openAccountInfoFor(playlist: PlaylistMeta): void {
++        // Zenit Play: sin datos de la cuenta del proveedor (servidor, usuario, contraseña).
++        if (ZENIT_HIDE_ACCOUNT) return;
+         if (isXtreamAccountPlaylist(playlist)) {
+             const isActivePlaylist =
+                 this.routeState.activePlaylist()?._id === playlist._id;
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..986421c 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

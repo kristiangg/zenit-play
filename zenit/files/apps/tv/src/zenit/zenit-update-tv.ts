@@ -157,6 +157,45 @@ export function installUpdateCheck(): void {
         checkForUpdate('android')
             .then((info) => (info ? show(info) : undefined))
             .catch(() => undefined);
-    setTimeout(check, 6000);
-    setInterval(check, 12 * 60 * 60 * 1000);
+    let lastCheck = Date.now();
+    const checkNow = () => {
+        lastCheck = Date.now();
+        void check();
+    };
+    setTimeout(checkNow, 6000);
+    setInterval(checkNow, 12 * 60 * 60 * 1000);
+    installResume(() => {
+        // Al volver a la app (botón de inicio y luego otra vez a Zenit Play).
+        if (Date.now() - lastCheck >= RECHECK_MS) checkNow();
+    });
+}
+
+/** Tras este rato fuera (botón de inicio), al volver la app se abre de nuevo. */
+const RELOAD_AFTER_MS = 60 * 60 * 1000;
+/** Y si fue menos, al volver se mira si hay versión nueva (como mucho cada 10 min). */
+const RECHECK_MS = 10 * 60 * 1000;
+
+/**
+ * Mucha gente sale con el botón de inicio y la app se queda abierta por
+ * detrás días enteros: así no se ven las novedades. Si ha estado fuera más de
+ * una hora, al volver se recarga entera (como al abrirla: lista al día,
+ * favoritos de otros aparatos y aviso de versión nueva). Lo descargado y lo
+ * que se graba sigue por su cuenta.
+ */
+function installResume(onShortResume: () => void): void {
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            hiddenAt = Date.now();
+            return;
+        }
+        if (!hiddenAt) return;
+        const away = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        if (away >= RELOAD_AFTER_MS) {
+            location.reload();
+            return;
+        }
+        onShortResume();
+    });
 }

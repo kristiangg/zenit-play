@@ -60,6 +60,26 @@ export function LiveCategoryColumn({
     const enterWhenLoaded = useRef<string | null>(null);
 
     useEffect(() => () => clearTimeout(timer.current), []);
+    // Aviso de que hay más categorías abajo (degradado y flecha).
+    const scroller = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = scroller.current;
+        if (!el) return;
+        const mark = () =>
+            el.classList.toggle(
+                'zenit-more-below',
+                el.scrollTop + el.clientHeight < el.scrollHeight - 8
+            );
+        mark();
+        const late = window.setTimeout(mark, 600);
+        el.addEventListener('scroll', mark, { passive: true });
+        window.addEventListener('resize', mark);
+        return () => {
+            clearTimeout(late);
+            el.removeEventListener('scroll', mark);
+            window.removeEventListener('resize', mark);
+        };
+    }, [browse.categories.length]);
     useEffect(() => {
         const wanted = enterWhenLoaded.current;
         if (wanted === null || tv.route.category !== wanted) return;
@@ -79,6 +99,7 @@ export function LiveCategoryColumn({
                 <h2>Categories</h2>
             </div>
             <div
+                ref={scroller}
                 class="channels zenit-cat-scroll"
                 onKeyDown={(event) => {
                     const right = event.key === 'ArrowRight' || event.keyCode === 39;

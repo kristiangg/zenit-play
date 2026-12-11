@@ -210,9 +210,18 @@ async function saveSource(source: Source | null): Promise<UserData> {
             // Zenit Play: carátulas, descripción y reparto (con fotos) de TMDB,
             // en español, si la compilación trae la clave. Si alguien pone la
             // suya en Ajustes, se respeta.
+            // (El idioma va como código de la app, "es": TMDB lo pide como es-ES.)
             tmdb:
-                ZENIT_TMDB && !data.tmdb?.apiKey
-                    ? { enabled: true, apiKey: ZENIT_TMDB, language: 'es-ES' }
+                ZENIT_TMDB && (!data.tmdb?.apiKey || data.tmdb.apiKey === ZENIT_TMDB)
+                    ? {
+                          ...data.tmdb,
+                          enabled: true,
+                          apiKey: ZENIT_TMDB,
+                          language:
+                              data.tmdb?.language && !['en', 'es-ES'].includes(data.tmdb.language)
+                                  ? data.tmdb.language
+                                  : 'es',
+                      }
                     : data.tmdb,
         };
         if (JSON.stringify(next) !== JSON.stringify(data))

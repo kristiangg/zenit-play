@@ -15,7 +15,18 @@ import {
     OnDestroy,
     signal,
 } from '@angular/core';
-import { desktopOrg, saveDesktopOrg, type Org } from '../../zenit-org-desktop';
+import {
+    confirmDesktopPin,
+    desktopCategories,
+    desktopOrg,
+    hasDesktopPin,
+    saveDesktopOrg,
+    setCategoryHidden,
+    setCategoryLocked,
+    type CatType,
+    type DesktopCategory,
+    type Org,
+} from '../../zenit-org-desktop';
 import { syncDesktop } from '../../zenit-sync-desktop';
 
 interface Channel {
@@ -40,6 +51,35 @@ interface Db {
                     Se guarda en tu usuario: lo verás igual en la tele, el Mac y Windows.
                     "Mis categorías" salen arriba del todo en TV en directo con una ★.
                 </p>
+
+                <h4>Categorías</h4>
+                <p class="zorg__hint">
+                    Ocultar quita la categoría de la lista. Bloquear la esconde hasta que se
+                    pone el PIN (créalo arriba, en "Activar el control parental").
+                </p>
+                <div class="zorg__row">
+                    @for (t of types; track t[0]) {
+                        <button type="button" [class.on]="catType() === t[0]" (click)="loadCats(t[0])">{{ t[1] }}</button>
+                    }
+                </div>
+                @if (catMessage()) {
+                    <p class="zorg__hint">{{ catMessage() }}</p>
+                }
+                <div class="zorg__cats">
+                    @for (c of cats(); track c.rowId) {
+                        <div class="zorg__item">
+                            <span>{{ c.locked ? '🔒 ' : '' }}{{ c.name }}{{ c.hidden ? ' · oculta' : '' }}</span>
+                            <button type="button" [class.on]="c.hidden" [disabled]="busy()" (click)="hideCat(c)">
+                                {{ c.hidden ? 'Mostrar' : 'Ocultar' }}
+                            </button>
+                            <button type="button" [class.on]="c.locked" [disabled]="busy()" (click)="lockCat(c)">
+                                {{ c.locked ? 'Desbloquear' : 'Bloquear' }}
+                            </button>
+                        </div>
+                    } @empty {
+                        <p class="zorg__hint">Abre una vez tu lista para ver aquí sus categorías.</p>
+                    }
+                </div>
 
                 <h4>Mis categorías</h4>
                 <div class="zorg__row">
@@ -121,6 +161,7 @@ interface Db {
         .zorg__hint { opacity: 0.75; margin: 4px 0 8px; }
         .zorg__row, .zorg__item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
         .zorg__item > span { flex: 1 1 220px; }
+        .zorg__cats { max-height: 420px; overflow: auto; padding-right: 6px; }
         .zorg__mine { border-left: 3px solid transparent; padding-left: 8px; }
         .zorg__mine.open { border-left-color: #f5c451; }
         .zorg__name { font-weight: 600; }
@@ -155,11 +196,57 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     readonly hiddenList = computed(() => list(this.org().hiddenCh));
     readonly lockedList = computed(() => list(this.org().lockedCh));
 
-    private readonly onChange = () => this.org.set(desktopOrg());
+    readonly types: [CatType, string][] = [
+        ['live', 'TV'],
+        ['movies', 'Películas'],
+        ['series', 'Series'],
+    ];
+    readonly catType = signal<CatType>('live');
+    readonly cats = signal<DesktopCategory[]>([]);
+    readonly busy = signal(false);
+    readonly catMessage = signal('');
+
+    private readonly onChange = () => {
+        this.org.set(desktopOrg());
+        void this.loadCats(this.catType());
+    };
 
     constructor() {
         window.addEventListener('zenit-desktop-org-changed', this.onChange);
         void syncDesktop();
+        void this.loadCats('live');
+    }
+
+    async loadCats(type: CatType): Promise<void> {
+        this.catType.set(type);
+        const list = await desktopCategories(type).catch(() => []);
+        if (this.catType() === type) this.cats.set(list);
+    }
+
+    private async change(work: () => Promise<unknown>): Promise<void> {
+        if (this.busy()) return;
+        this.busy.set(true);
+        this.catMessage.set('');
+        try {
+            if (!(await confirmDesktopPin())) return;
+            await work();
+            await this.loadCats(this.catType());
+            void syncDesktop();
+        } finally {
+            this.busy.set(false);
+        }
+    }
+
+    hideCat(c: DesktopCategory): Promise<void> {
+        return this.change(() => setCategoryHidden(c, !c.hidden));
+    }
+
+    async lockCat(c: DesktopCategory): Promise<void> {
+        if (!c.locked && !(await hasDesktopPin())) {
+            this.catMessage.set('Para bloquear, primero activa el control parental arriba y crea el PIN.');
+            return;
+        }
+        return this.change(() => setCategoryLocked(this.catType(), c, !c.locked));
     }
 
     ngOnDestroy(): void {
@@ -229,7 +316,12 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
         });
     }
 
-    toggle(field: 'hiddenCh' | 'lockedCh', ch: Channel): void {
+    async toggle(field: 'hiddenCh' | 'lockedCh', ch: Channel): Promise<void> {
+        if (field === 'lockedCh' && !this.org().lockedCh[ch.key] && !(await hasDesktopPin())) {
+            this.catMessage.set('Para bloquear, primero activa el control parental arriba y crea el PIN.');
+            return;
+        }
+        if (!(await confirmDesktopPin())) return;
         saveDesktopOrg((o) => {
             if (o[field][ch.key]) delete o[field][ch.key];
             else o[field][ch.key] = ch.title;

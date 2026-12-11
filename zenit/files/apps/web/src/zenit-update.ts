@@ -90,11 +90,15 @@ function desktopPlatform(): UpdatePlatform | null {
 }
 
 /** Mac y Windows: aviso discreto abajo a la derecha con enlace de descarga. */
-export async function desktopUpdateCheck(): Promise<void> {
+export async function desktopUpdateCheck({ manual = false } = {}): Promise<boolean> {
     const platform = desktopPlatform();
-    if (!platform) return;
-    const info = await checkForUpdate(platform);
-    if (!info || document.getElementById('zenit-update')) return;
+    if (!platform) return false;
+    const info = await checkForUpdate(platform, { ignoreSnooze: manual });
+    if (!info) {
+        if (manual) toast(`Tienes la última versión (compilación ${ZENIT_BUILD}).`);
+        return false;
+    }
+    document.getElementById('zenit-update')?.remove();
     const box = document.createElement('div');
     box.id = 'zenit-update';
     box.setAttribute(
@@ -139,4 +143,35 @@ export async function desktopUpdateCheck(): Promise<void> {
         });
     box.append(title, text, actions);
     document.body.append(box);
+    return true;
+}
+
+function toast(message: string): void {
+    document.getElementById('zenit-update-toast')?.remove();
+    const box = document.createElement('div');
+    box.id = 'zenit-update-toast';
+    box.textContent = message;
+    box.setAttribute(
+        'style',
+        'position:fixed;right:20px;bottom:20px;z-index:100000;padding:12px 16px;border-radius:12px;background:#1b1530;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.45);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif'
+    );
+    document.body.append(box);
+    setTimeout(() => box.remove(), 4000);
+}
+
+/** Al volver a la ventana tras un rato fuera, se mira si hay versión nueva. */
+export function installDesktopResumeCheck(): void {
+    let hiddenAt = 0;
+    let lastCheck = Date.now();
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            hiddenAt = Date.now();
+            return;
+        }
+        if (hiddenAt && Date.now() - lastCheck >= 10 * 60 * 1000) {
+            lastCheck = Date.now();
+            void desktopUpdateCheck().catch(() => undefined);
+        }
+        hiddenAt = 0;
+    });
 }

@@ -138,6 +138,17 @@ function installLeftToMenu(): void {
             setTimeout(() => {
                 if (document.activeElement !== before) return; // ya se ha movido
                 if (event.defaultPrevented && !before.isConnected) return;
+                // Dentro de Ajustes: a la lista de apartados (la de la izquierda), no al menú.
+                if (before.closest('[data-settings-panel]')) {
+                    const tab = document.querySelector<HTMLElement>(
+                        '.settings-categories [aria-selected="true"]'
+                    );
+                    if (tab) {
+                        tab.focus();
+                        tab.scrollIntoView({ block: 'nearest' });
+                        return;
+                    }
+                }
                 const nav =
                     document.querySelector<HTMLElement>('nav [aria-current="page"]') ??
                     document.querySelector<HTMLElement>('nav button');

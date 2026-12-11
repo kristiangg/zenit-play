@@ -29,9 +29,16 @@ interface CategoryRow {
 }
 
 interface Parental {
+    xtream?: { reloadCategories?(): Promise<void> };
     service: {
+        confirmPin?(options?: Record<string, unknown>): Promise<boolean>;
+        hasPin?(): boolean;
         locksFor(playlistId: string): { xtream: { categoryType: string; xtreamId: number }[] };
-        setXtreamLocks(playlistId: string, type: string, ids: number[]): Promise<boolean>;
+        setXtreamLocks(
+            playlistId: string,
+            type: string,
+            ids: number[] | ((current: readonly number[]) => number[])
+        ): Promise<boolean>;
         lock(): void;
         initialize(): Promise<void>;
     };
@@ -189,6 +196,69 @@ export async function applyOrg(playlistId: string, org: Org): Promise<void> {
     }
     const after = await readNative(playlistId);
     writeBase(org, after ? fpOf(after) : '');
+    await p?.xtream?.reloadCategories?.().catch(() => undefined);
+}
+
+export type CatType = 'live' | 'movies' | 'series';
+
+export interface DesktopCategory {
+    rowId: number;
+    xtreamId: number;
+    name: string;
+    hidden: boolean;
+    locked: boolean;
+}
+
+/** Las categorías de la lista en este ordenador, con su estado. */
+export async function desktopCategories(type: CatType): Promise<DesktopCategory[]> {
+    const api = db();
+    const p = parental();
+    const pid = localStorage.getItem('family.playlistId') ?? '';
+    if (!api?.dbGetAllCategories || !pid) return [];
+    const locked = new Set(
+        (p?.service.locksFor(pid).xtream ?? [])
+            .filter((l) => l.categoryType === type)
+            .map((l) => l.xtreamId)
+    );
+    const rows = (await api.dbGetAllCategories(pid, type)) ?? [];
+    return rows.map((r) => ({
+        rowId: r.id,
+        xtreamId: r.xtream_id,
+        name: r.name,
+        hidden: !!r.hidden,
+        locked: locked.has(r.xtream_id),
+    }));
+}
+
+/** Pide el PIN si hay uno puesto (como en la tele para cambiar algo). */
+export async function confirmDesktopPin(): Promise<boolean> {
+    const p = parental();
+    if (!p) return false;
+    const pin = (await p.storage.readPinHash())?.hash;
+    if (!pin) return true;
+    return (await p.service.confirmPin?.()) ?? false;
+}
+
+export async function hasDesktopPin(): Promise<boolean> {
+    return !!(await parental()?.storage.readPinHash())?.hash;
+}
+
+/** Ocultar/mostrar una categoría aquí; luego se sincroniza con las teles. */
+export async function setCategoryHidden(cat: DesktopCategory, hidden: boolean): Promise<void> {
+    await db()?.dbUpdateCategoryVisibility([cat.rowId], hidden, true);
+    await parental()?.xtream?.reloadCategories?.().catch(() => undefined);
+}
+
+/** Bloquear/desbloquear una categoría con el PIN. */
+export async function setCategoryLocked(type: CatType, cat: DesktopCategory, locked: boolean): Promise<boolean> {
+    const p = parental();
+    const pid = localStorage.getItem('family.playlistId') ?? '';
+    if (!p || !pid) return false;
+    const ok = await p.service.setXtreamLocks(pid, type, (current: readonly number[]) =>
+        locked ? [...current.filter((x) => x !== cat.xtreamId), cat.xtreamId] : current.filter((x) => x !== cat.xtreamId)
+    );
+    await p.xtream?.reloadCategories?.().catch(() => undefined);
+    return ok;
 }
 
 /** Para "Mis categorías" y canales ocultos/bloqueados en el escritorio. */
