@@ -1,0 +1,355 @@
+/**
+ * Zenit Play: favoritos, por dónde vas y el historial, iguales en todos los
+ * Android TV / Fire TV donde entres con tu usuario.
+ *
+ * Se guardan cifrados (con la clave de la familia) en el panel: Cloudflare
+ * solo ve texto ilegible. Cada aparato baja lo del panel, lo junta con lo
+ * suyo (gana lo más reciente) y sube el resultado. Para no gastar, solo sube
+ * cuando hay cambios y como mucho cada pocos minutos.
+ */
+import type { Media, Progress, UserData } from '@iptvnator/tv/util';
+import { familyApi } from '../../../web/src/family-config';
+import { familyOpen, familySeal } from '../../../web/src/family-crypto';
+import { getFamilyToken } from '../../../web/src/family-gate';
+
+interface Repo {
+    data: UserData;
+    update(change: (data: UserData) => UserData): Promise<void>;
+}
+
+interface FavMark {
+    on: boolean;
+    at: number;
+    media?: Media;
+}
+
+interface SyncDoc {
+    v: 1;
+    favorites: Record<string, FavMark>;
+    positions: Record<string, Progress>;
+    history: Progress[];
+}
+
+const PULL_EVERY = 10 * 60 * 1000;
+const PUSH_DEBOUNCE = 90 * 1000;
+const PUSH_MIN_GAP = 4 * 60 * 1000;
+const HISTORY_MAX = 120;
+const POSITIONS_MAX = 400;
+const TOMBSTONE_DAYS = 120;
+
+const w = window as unknown as {
+    __zenitRepo?: Repo;
+    __zenitSyncChanged?: (data: UserData) => void;
+    __zenitSync?: { last: number; error: string; now(): Promise<void> };
+};
+
+const user = (): string => {
+    try {
+        return localStorage.getItem('family.user') ?? '';
+    } catch {
+        return '';
+    }
+};
+const metaKey = () => `zenit.sync.fav:${user()}`;
+
+function readMeta(): Record<string, { on: boolean; at: number }> {
+    try {
+        return JSON.parse(localStorage.getItem(metaKey()) || '{}');
+    } catch {
+        return {};
+    }
+}
+function writeMeta(meta: Record<string, { on: boolean; at: number }>): void {
+    try {
+        localStorage.setItem(metaKey(), JSON.stringify(meta));
+    } catch {
+        /* sin espacio */
+    }
+}
+
+let applying = false;
+let running: Promise<void> | null = null;
+let dirty = false;
+let lastPush = 0;
+let pushTimer: number | undefined;
+const status = { last: 0, error: '' };
+
+// ---------------------------------------------------------------- cambios locales
+
+/** Apunta altas y bajas de favoritos con su hora (para que otro aparato las respete). */
+function trackFavorites(data: UserData, initial = false): void {
+    const meta = readMeta();
+    const now = Date.now();
+    const current = new Set(data.favorites.map((m) => m.id));
+    let changed = false;
+    for (const id of current) {
+        if (!meta[id]?.on) {
+            // Los que ya había antes de sincronizar cuentan como antiguos.
+            meta[id] = { on: true, at: initial && !meta[id] ? 1 : now };
+            changed = true;
+        }
+    }
+    for (const [id, mark] of Object.entries(meta)) {
+        if (mark.on && !current.has(id)) {
+            meta[id] = { on: false, at: now };
+            changed = true;
+        }
+    }
+    if (changed) writeMeta(meta);
+}
+
+function onLocalChange(data: UserData): void {
+    if (applying) return;
+    trackFavorites(data);
+    dirty = true;
+    schedulePush();
+}
+
+function schedulePush(): void {
+    clearTimeout(pushTimer);
+    const wait = Math.max(PUSH_DEBOUNCE, lastPush + PUSH_MIN_GAP - Date.now());
+    pushTimer = window.setTimeout(() => void sync(), wait);
+}
+
+// ---------------------------------------------------------------- documento
+
+/** Lo que se guarda: sin fichas de reparto ni detalles pesados (se recargan solos). */
+function slim(media: Media): Media {
+    const { metadata: _m, parentSeries, ...rest } = media;
+    const raw = rest.raw as Record<string, unknown> | undefined;
+    const out: Media = { ...rest } as Media;
+    if (raw && typeof raw === 'object' && 'details' in raw) {
+        const { details: _d, ...light } = raw;
+        (out as { raw?: unknown }).raw = light;
+    }
+    if (parentSeries) out.parentSeries = slim(parentSeries);
+    return out;
+}
+
+function slimProgress(p: Progress): Progress {
+    return { ...p, item: slim(p.item) };
+}
+
+const newer = (a?: Progress, b?: Progress): boolean => {
+    if (!a) return false;
+    if (!b) return true;
+    const ra = a.revision ?? 0;
+    const rb = b.revision ?? 0;
+    return ra !== rb ? ra > rb : a.updated > b.updated;
+};
+
+function localDoc(data: UserData): SyncDoc {
+    const meta = readMeta();
+    const byId = new Map(data.favorites.map((m) => [m.id, m]));
+    const favorites: Record<string, FavMark> = {};
+    const oldest = Date.now() - TOMBSTONE_DAYS * 86400e3;
+    for (const [id, mark] of Object.entries(meta)) {
+        if (mark.on && byId.has(id)) favorites[id] = { ...mark, media: slim(byId.get(id)!) };
+        else if (!mark.on && mark.at > oldest) favorites[id] = { on: false, at: mark.at };
+    }
+    const positions: Record<string, Progress> = {};
+    const recent = Object.values(data.positions)
+        .sort((a, b) => b.updated - a.updated)
+        .slice(0, POSITIONS_MAX);
+    for (const p of recent) positions[p.item.id] = slimProgress(p);
+    return {
+        v: 1,
+        favorites,
+        positions,
+        history: data.history.slice(0, HISTORY_MAX).map(slimProgress),
+    };
+}
+
+function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
+    const favorites: Record<string, FavMark> = { ...a.favorites };
+    for (const [id, mark] of Object.entries(b.favorites ?? {})) {
+        const mine = favorites[id];
+        if (!mine || mark.at > mine.at) favorites[id] = mark;
+    }
+    const positions: Record<string, Progress> = { ...a.positions };
+    for (const [id, p] of Object.entries(b.positions ?? {}))
+        if (newer(p, positions[id])) positions[id] = p;
+    const history = new Map<string, Progress>();
+    for (const p of [...(a.history ?? []), ...(b.history ?? [])]) {
+        const seen = history.get(p.item.id);
+        if (newer(p, seen)) history.set(p.item.id, p);
+    }
+    return {
+        v: 1,
+        favorites,
+        positions,
+        history: [...history.values()]
+            .sort((x, y) => y.updated - x.updated)
+            .slice(0, HISTORY_MAX),
+    };
+}
+
+/** Clave estable para comparar documentos sin importar el orden. */
+function fingerprint(doc: SyncDoc): string {
+    const fav = Object.entries(doc.favorites)
+        .map(([id, m]) => `${id}:${m.on ? 1 : 0}:${m.at}`)
+        .sort()
+        .join('|');
+    const pos = Object.entries(doc.positions)
+        .map(([id, p]) => `${id}:${p.revision ?? 0}:${p.updated}`)
+        .sort()
+        .join('|');
+    const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
+    return `${fav}#${pos}#${his}`;
+}
+
+/** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
+function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
+    const local = new Map(data.favorites.map((m) => [m.id, m]));
+    const on = Object.entries(doc.favorites)
+        .filter(([, m]) => m.on)
+        .sort((x, y) => x[1].at - y[1].at);
+    const onIds = new Set(on.map(([id]) => id));
+    const favorites = [
+        ...data.favorites.filter((m) => onIds.has(m.id)),
+        ...on
+            .filter(([id]) => !local.has(id))
+            .map(([, m]) => m.media)
+            .filter((m): m is Media => !!m),
+    ];
+    const keepItem = (p: Progress, mine?: Progress): Progress =>
+        mine && mine.item.id === p.item.id ? { ...p, item: mine.item } : p;
+    const positions: Record<string, Progress> = replace ? {} : { ...data.positions };
+    for (const [id, p] of Object.entries(doc.positions)) {
+        const mine = data.positions[id];
+        if (replace || newer(p, mine)) positions[id] = keepItem(p, mine);
+    }
+    const historyLocal = new Map(data.history.map((p) => [p.item.id, p]));
+    const merged = new Map<string, Progress>();
+    for (const p of [...doc.history, ...(replace ? [] : data.history)]) {
+        const seen = merged.get(p.item.id);
+        if (newer(p, seen)) merged.set(p.item.id, keepItem(p, historyLocal.get(p.item.id)));
+    }
+    const history = [...merged.values()]
+        .sort((x, y) => y.updated - x.updated)
+        .slice(0, 200);
+    return { ...data, favorites, positions, history };
+}
+
+// ---------------------------------------------------------------- panel
+
+async function request(method: 'GET' | 'POST', body?: unknown) {
+    const token = getFamilyToken();
+    if (!token) throw new Error('Sin sesión');
+    const res = await fetch(familyApi('api/sync'), {
+        method,
+        cache: 'no-store',
+        headers: {
+            authorization: `Bearer ${token}`,
+            ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+        rev?: number;
+        blob?: string;
+        error?: string;
+    };
+    return { status: res.status, data };
+}
+
+async function syncOnce(): Promise<void> {
+    const repo = w.__zenitRepo;
+    if (!repo || !user()) return;
+    let attempt = 0;
+    while (attempt++ < 3) {
+        const remote = await request('GET');
+        if (remote.status !== 200) throw new Error(remote.data.error || `Error ${remote.status}`);
+        const rev = remote.data.rev ?? 0;
+        const remoteDoc =
+            (await familyOpen<SyncDoc>(remote.data.blob)) ??
+            ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc);
+        // Otro usuario usaba esta TV: lo de tu cuenta manda (lo suyo está en la suya).
+        let lastUser = '';
+        try {
+            lastUser = localStorage.getItem('zenit.sync.user') ?? '';
+        } catch {
+            /* nada */
+        }
+        const replace = !!lastUser && lastUser !== user();
+        if (replace) writeMeta({});
+        const mine = replace
+            ? ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc)
+            : localDoc(repo.data);
+        const merged = merge(mine, remoteDoc);
+        if (replace || fingerprint(merged) !== fingerprint(mine)) {
+            applying = true;
+            try {
+                await repo.update((d) => apply(d, merged, replace));
+            } finally {
+                applying = false;
+            }
+            const meta: Record<string, { on: boolean; at: number }> = {};
+            for (const [id, m] of Object.entries(merged.favorites))
+                meta[id] = { on: m.on, at: m.at };
+            writeMeta(meta);
+        }
+        try {
+            localStorage.setItem('zenit.sync.user', user());
+        } catch {
+            /* nada */
+        }
+        if (fingerprint(merged) === fingerprint(remoteDoc) && remote.data.blob) {
+            dirty = false;
+            return;
+        }
+        const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
+        if (sent.status === 200) {
+            lastPush = Date.now();
+            dirty = false;
+            return;
+        }
+        if (sent.status !== 409) throw new Error(sent.data.error || `Error ${sent.status}`);
+        // Otro aparato ha guardado justo ahora: se vuelve a juntar.
+    }
+}
+
+export function sync(): Promise<void> {
+    running ??= syncOnce()
+        .then(() => {
+            status.last = Date.now();
+            status.error = '';
+        })
+        .catch((e: unknown) => {
+            status.error = e instanceof Error ? e.message : String(e);
+            if (dirty) schedulePush();
+        })
+        .finally(() => {
+            running = null;
+        });
+    return running;
+}
+
+export function installSync(): void {
+    w.__zenitSyncChanged = onLocalChange;
+    w.__zenitSync = {
+        get last() {
+            return status.last;
+        },
+        get error() {
+            return status.error;
+        },
+        now: sync,
+    } as { last: number; error: string; now(): Promise<void> };
+    // Espera a que la TV haya cargado sus datos.
+    const start = () => {
+        const repo = w.__zenitRepo as (Repo & { loaded?: boolean }) | undefined;
+        if (!repo || !(repo as unknown as { loaded: boolean }).loaded) {
+            setTimeout(start, 1000);
+            return;
+        }
+        trackFavorites(repo.data, true);
+        void sync();
+        setInterval(() => void sync(), PULL_EVERY);
+        document.addEventListener('visibilitychange', () => {
+            // Al volver a la app, baja lo de otros aparatos; al salir, sube lo pendiente.
+            if (document.visibilityState === 'visible' || dirty) void sync();
+        });
+    };
+    start();
+}

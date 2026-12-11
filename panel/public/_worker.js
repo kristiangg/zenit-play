@@ -225,6 +225,27 @@ async function handleApi(request, env, url) {
     return json({ ...src, listVersion: await listVersion(env, data) });
   }
 
+  // Favoritos, progreso e historial de cada usuario, cifrados en la app:
+  // Cloudflare solo guarda texto ilegible. "rev" evita pisar cambios de otro aparato.
+  if (path === "/api/sync") {
+    const p = await verifyToken(env, tokenFrom(request));
+    if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
+    const data = await getUser(env, p.u);
+    if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
+    const key = `s2:${p.u}`;
+    const current = (await env.USERS.get(key, "json")) || { rev: 0 };
+    if (method === "GET") return json(current);
+    if (method !== "POST") return json({ error: "Método no permitido" }, 405);
+    const body = await readJson(request);
+    const blob = String(body.blob || "");
+    if (!/^v1\.[\w-]+\.[\w-]+$/.test(blob)) return json({ error: "Datos no válidos" }, 400);
+    if (blob.length > 4_000_000) return json({ error: "Demasiados datos" }, 413);
+    if (Number(body.base) !== (current.rev || 0)) return json(current, 409);
+    const next = { rev: (current.rev || 0) + 1, blob, at: Date.now() };
+    await env.USERS.put(key, JSON.stringify(next));
+    return json({ rev: next.rev, at: next.at });
+  }
+
   if (path === "/api/playlist") {
     return json({ error: "La versión web no está disponible. Usa la app Zenit Play en tu Mac, Android TV o Fire TV." }, 403);
   }
@@ -410,6 +431,7 @@ async function handleApi(request, env, url) {
     if (!d) return json({ error: "Usuario no encontrado" }, 404);
     if (method === "DELETE") {
       await env.USERS.delete(`u2:${id}`);
+      await env.USERS.delete(`s2:${id}`);
       return json({ ok: true });
     }
     if (method === "PATCH") {
@@ -432,7 +454,7 @@ async function handleApi(request, env, url) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",

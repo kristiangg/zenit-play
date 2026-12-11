@@ -47,7 +47,14 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
         remove('zenit.tv.syncedVersion', 'zenit.tv.lastSync');
         location.reload();
     };
-    const logout = () => {
+    const logout = async () => {
+        // Antes de salir, sube lo último (favoritos, por dónde vas).
+        await Promise.race([
+            (
+                window as unknown as { __zenitSync?: { now(): Promise<void> } }
+            ).__zenitSync?.now(),
+            new Promise((r) => setTimeout(r, 5000)),
+        ]);
         remove(
             'family.token',
             'family.user',
@@ -106,8 +113,9 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
                 )}
             </div>
             <p class="muted">
-                Si cambias de usuario, tus favoritos y lo que estabas viendo se
-                quedan en esta TV.
+                Tus favoritos, por dónde vas y el historial se guardan cifrados
+                en tu cuenta: los tendrás en cualquier Android TV o Fire TV donde
+                entres con tu usuario.
             </p>
         </div>
     );

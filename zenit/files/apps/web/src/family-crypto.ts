@@ -42,6 +42,7 @@ function familyKeys(): Promise<Keys> {
         const idBits = await crypto.subtle.sign('HMAC', master, te.encode('zenit-id-v1'));
         return {
             aes: await crypto.subtle.importKey('raw', encBits, 'AES-GCM', false, [
+                'encrypt',
                 'decrypt',
             ]),
             id: await crypto.subtle.importKey(
@@ -96,4 +97,16 @@ export async function familyOpen<T>(blob: string | null | undefined): Promise<T 
     } catch {
         return null;
     }
+}
+
+/** Cifra un dato para guardarlo en el panel ("v1.<iv>.<datos>"). */
+export async function familySeal(value: unknown): Promise<string> {
+    const { aes } = await familyKeys();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        aes,
+        te.encode(JSON.stringify(value))
+    );
+    return `v1.${b64uEncode(iv.buffer)}.${b64uEncode(ct)}`;
 }

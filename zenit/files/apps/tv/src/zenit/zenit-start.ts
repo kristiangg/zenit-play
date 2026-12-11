@@ -30,6 +30,7 @@ import { installCatchup } from './zenit-catchup';
 import { installNativeVideo } from './zenit-video';
 import { installDownloads } from './zenit-downloads';
 import { installUpdateCheck } from './zenit-update-tv';
+import { installSync } from './zenit-sync';
 import { installRemote } from './zenit-remote';
 
 export const ZENIT_SOURCE_ID = 'zenit';
@@ -334,6 +335,7 @@ export async function zenitStart(): Promise<void> {
         try {
             await syncSource(fresh);
             installUpdateCheck();
+            installSync();
             return;
         } catch (error) {
             if (error instanceof SessionExpired) {

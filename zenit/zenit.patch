@@ -387,6 +387,37 @@ index f66a15a..c11035b 100644
      if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
      return undefined;
  }
+diff --git a/libs/tv/data-access/src/storage.ts b/libs/tv/data-access/src/storage.ts
+index a741775..fa6696b 100644
+--- a/libs/tv/data-access/src/storage.ts
++++ b/libs/tv/data-access/src/storage.ts
+@@ -104,7 +104,12 @@ export class UserDataRepository {
+     constructor(
+         private storage: Pick<UserDataStorage, 'read' | 'write'>,
+         private changed: (data: UserData) => void
+-    ) {}
++    ) {
++        // Zenit Play: la sincronización entre aparatos (zenit-sync.ts) lee y
++        // cambia los datos por aquí.
++        if (typeof window !== 'undefined')
++            (window as unknown as { __zenitRepo?: unknown }).__zenitRepo = this;
++    }
+     async load() {
+         this.data = await this.storage.read();
+         this.loaded = true;
+@@ -120,6 +125,12 @@ export class UserDataRepository {
+             await this.storage.write(next);
+             this.data = next;
+             this.changed(next);
++            if (typeof window !== 'undefined')
++                (
++                    window as unknown as {
++                        __zenitSyncChanged?: (data: UserData) => void;
++                    }
++                ).__zenitSyncChanged?.(next);
+         });
+         this.pending = operation.catch(() => undefined);
+         return operation;
 diff --git a/libs/tv/data-access/src/xtream-rows.ts b/libs/tv/data-access/src/xtream-rows.ts
 index 5f1de9b..2c1a2bf 100644
 --- a/libs/tv/data-access/src/xtream-rows.ts
