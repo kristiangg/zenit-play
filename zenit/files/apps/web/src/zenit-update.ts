@@ -6,9 +6,9 @@
  * propio número y, si hay una más nueva, lo avisa al abrirse.
  */
 import { familyApi, isInstalledApp } from './family-config';
-import { ZENIT_BUILD } from './zenit-build';
+import { ZENIT_ARCH, ZENIT_BUILD } from './zenit-build';
 
-export type UpdatePlatform = 'android' | 'mac' | 'windows';
+export type UpdatePlatform = 'android' | 'mac' | 'macx64' | 'windows';
 
 export interface UpdateInfo {
     build: number;
@@ -85,7 +85,7 @@ function desktopPlatform(): UpdatePlatform | null {
     if (!w.electron && location.protocol !== 'file:') return null;
     const ua = navigator.userAgent;
     if (/Windows/i.test(ua)) return 'windows';
-    if (/Mac OS|Macintosh/i.test(ua)) return 'mac';
+    if (/Mac OS|Macintosh/i.test(ua)) return ZENIT_ARCH === 'x64' ? 'macx64' : 'mac';
     return null;
 }
 

@@ -147,13 +147,14 @@
 
   <div class="card">
     <h2>Versiones de las apps</h2>
-    <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla. Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora».</p>
+    <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla (si configuras Dropbox en GitHub, esto se rellena solo al compilar). Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora».</p>
     <form id="verForm">
       <table>
         <thead><tr><th>App</th><th style="width:110px">Compilación</th><th>Enlace de descarga</th><th style="width:130px">Código Downloader</th><th>Novedades (opcional)</th></tr></thead>
         <tbody>
           <tr data-p="android"><td>Android TV / Fire TV</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…/Zenit-Play-Android.apk"></td><td><input data-f="code" placeholder="ej. 123456"></td><td><input data-f="notes" maxlength="300"></td></tr>
-          <tr data-p="mac"><td>Mac</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
+          <tr data-p="mac"><td>Mac (Apple M)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
+          <tr data-p="macx64"><td>Mac (Intel)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
           <tr data-p="windows"><td>Windows</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
         </tbody>
       </table>

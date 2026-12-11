@@ -131,7 +131,7 @@ jobs:
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
+          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
 
       - name: Compilar la interfaz
         run: pnpm nx build web --configuration=pwa --skip-nx-cache
@@ -245,7 +245,7 @@ jobs:
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
+          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${{ matrix.arch }}" > apps/web/src/zenit-build.ts
 
       # ---- MPV integrado: se compila una vez y se guarda en caché ----
       - name: Clave de caché de MPV
@@ -367,7 +367,7 @@ jobs:
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
           # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
+          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
 
       # MPV integrado: IPTVnator usa un paquete ya compilado y verificado (versión fijada).
       - name: Localizar el MPV integrado para Windows
@@ -449,3 +449,21 @@ jobs:
             --target "${{ github.event.repository.default_branch }}" \
             --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
             --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe."
+
+      - name: Descargar el publicador de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenit
+          sparse-checkout: zenit
+
+      - name: Publicar en Dropbox y avisar a las apps
+        env:
+          ZENIT_BUILD: ${{ github.run_number }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
+          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
+          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
+          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
+        run: node _zenit/zenit/publish.mjs salida

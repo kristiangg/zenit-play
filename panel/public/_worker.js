@@ -314,7 +314,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/admin/app-version" && method === "POST") {
     const body = await request.json().catch(() => ({}));
     const clean = {};
-    for (const p of ["android", "mac", "windows"]) {
+    for (const p of ["android", "mac", "macx64", "windows"]) {
       const v = body[p] || {};
       const build = Math.floor(Number(v.build));
       if (!Number.isFinite(build) || build <= 0) continue;
