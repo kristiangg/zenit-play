@@ -18,6 +18,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.Log;
 import androidx.media3.datasource.DataSource;
@@ -123,6 +124,9 @@ final class ZenitVideo {
                 break;
             case "audio":
                 selectAudio((int) number(data, "group"), (int) number(data, "track"));
+                break;
+            case "subtitles":
+                selectSubtitles(bool(data, "off"), (int) number(data, "group"), (int) number(data, "track"));
                 break;
             default:
                 break;
@@ -249,6 +253,56 @@ final class ZenitVideo {
         }
     }
 
+    /** Subtítulos: una pista concreta o ninguno. */
+    private void selectSubtitles(boolean off, int group, int track) {
+        if (player == null) return;
+        TrackSelectionParameters.Builder params = player.getTrackSelectionParameters().buildUpon();
+        if (off) {
+            player.setTrackSelectionParameters(params
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build());
+            send("tracks");
+            return;
+        }
+        int index = 0;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            if (index++ != group) continue;
+            if (track < 0 || track >= g.length) return;
+            player.setTrackSelectionParameters(params
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), track))
+                .build());
+            return;
+        }
+    }
+
+    private List<Object> textTracks() {
+        List<Object> list = new ArrayList<>();
+        if (player == null) return list;
+        boolean disabled = player.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT);
+        int group = 0;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < g.length; i++) {
+                Format f = g.getTrackFormat(i);
+                Map<String, Object> t = new LinkedHashMap<>();
+                t.put("group", group);
+                t.put("track", i);
+                t.put("label", f.label);
+                t.put("language", f.language);
+                t.put("codec", f.sampleMimeType);
+                t.put("forced", (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0);
+                t.put("selected", !disabled && g.isTrackSelected(i));
+                t.put("supported", g.isTrackSupported(i));
+                list.add(t);
+            }
+            group++;
+        }
+        return list;
+    }
+
     void onPause() {
         if (player != null) player.pause();
     }
@@ -285,7 +339,10 @@ final class ZenitVideo {
             state.put("state", player.getPlaybackState());
             state.put("seekable", !live && player.isCurrentMediaItemSeekable());
             state.put("started", started);
-            if ("tracks".equals(type) || "ready".equals(type)) state.put("audio", audioTracks());
+            if ("tracks".equals(type) || "ready".equals(type)) {
+                state.put("audio", audioTracks());
+                state.put("subs", textTracks());
+            }
         }
         if (extra != null) state.putAll(extra);
         String script = "window.__zenitVideoEvent&&window.__zenitVideoEvent(" + Json.write(state) + ")";

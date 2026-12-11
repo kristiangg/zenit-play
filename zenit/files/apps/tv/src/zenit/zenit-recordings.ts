@@ -373,9 +373,28 @@ export function stopRecording(id: string): void {
 export function deleteRecording(id: string): void {
     send('delete', { id });
 }
+/** Ver una grabación en el reproductor de siempre (mando, audio, subtítulos…). */
 export function playRecording(item: RecordingItem, live = false): void {
     const url = live ? item.tail : item.play;
-    if (url) void runNativePlayer(url, { live: live || item.status === 'recording' });
+    if (!url) return;
+    const zenit = (
+        window as unknown as {
+            __zenitTv?: { playDirect?(item: unknown, url: string): Promise<boolean> };
+        }
+    ).__zenitTv;
+    if (zenit?.playDirect)
+        void zenit.playDirect(
+            {
+                id: JSON.stringify(['zenit-local', 'rec', item.id, live ? 'live' : 'start']),
+                sourceId: 'zenit-local',
+                providerId: item.id,
+                kind: 'movie',
+                title: item.title,
+                raw: {},
+            },
+            url
+        );
+    else void runNativePlayer(url, { live: live || item.status === 'recording' });
 }
 
 // ---------------------------------------------------------------- una sola conexión
@@ -389,6 +408,7 @@ let allowUntil = 0;
  * Devuelve la URL a usar, o null si se cancela.
  */
 export async function gatePlayback(itemId: string | undefined, url: string): Promise<string | null> {
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) return url; // grabación de la tele
     const same = recordingOf(itemId);
     if (same?.tail) return same.tail;
     const active = activeRecordings();

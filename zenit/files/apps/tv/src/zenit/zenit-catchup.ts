@@ -9,6 +9,7 @@
 import { UserDataStorage } from '@iptvnator/tv/data-access';
 import type { Source } from '@iptvnator/tv/util';
 import { runNativePlayer } from './android-shell';
+import { setCatchup } from './zenit-video';
 
 interface Listing {
     title?: string;
@@ -106,11 +107,17 @@ async function pastProgrammes(
 }
 
 /** {servidor}/timeshift/{usuario}/{clave}/{minutos}/{AAAA-MM-DD:HH-MM}/{id}.ts */
-function timeshiftUrl(source: Source, streamId: string, p: Programme): string {
+function timeshiftUrl(source: Source, streamId: string, p: Programme, offset = 0): string {
     const base = source.url.replace(/\/+$/, '');
-    const minutes = Math.max(1, Math.round((p.stop - p.start) / 60));
-    // La hora va en la hora del servidor, que es la que trae "start".
-    const when = `${p.startText.slice(0, 10)}:${p.startText.slice(11, 13)}-${p.startText.slice(14, 16)}`;
+    const skip = Math.floor(Math.max(0, offset) / 60);
+    const minutes = Math.max(1, Math.round((p.stop - p.start) / 60) - skip);
+    // La hora va en la hora del servidor, que es la que trae "start"; se suma
+    // el salto en minutos sin cambiar de zona horaria.
+    const [d, t] = [p.startText.slice(0, 10), p.startText.slice(11, 16)];
+    const at = new Date(`${d}T${t}:00Z`);
+    at.setUTCMinutes(at.getUTCMinutes() + skip);
+    const iso = at.toISOString();
+    const when = `${iso.slice(0, 10)}:${iso.slice(11, 13)}-${iso.slice(14, 16)}`;
     const user = encodeURIComponent(source.username ?? '');
     const pass = encodeURIComponent(source.password ?? '');
     return `${base}/timeshift/${user}/${pass}/${minutes}/${when}/${streamId}.ts`;
@@ -238,9 +245,36 @@ export async function openCatchup(item: {
             button.addEventListener('click', () => {
                 dismiss();
                 stopPreview();
-                void runNativePlayer(timeshiftUrl(source, item.providerId, p), {
-                    live: false,
-                });
+                // En el reproductor de siempre: ◀▶ avanzan/retroceden, barra,
+                // audio, subtítulos y "acabas a las" (pidiendo el trozo nuevo).
+                const id = JSON.stringify(['zenit-local', 'catchup', item.providerId, String(p.start)]);
+                const zenit = (
+                    window as unknown as {
+                        __zenitTv?: { playDirect?(item: unknown, url: string): Promise<boolean> };
+                    }
+                ).__zenitTv;
+                if (zenit?.playDirect) {
+                    setCatchup({
+                        id,
+                        duration: Math.max(60, p.stop - p.start),
+                        available: () => Date.now() / 1000 - p.start,
+                        build: (offset) => timeshiftUrl(source, item.providerId, p, offset),
+                    });
+                    void zenit.playDirect(
+                        {
+                            id,
+                            sourceId: 'zenit-local',
+                            providerId: item.providerId,
+                            kind: 'movie',
+                            title: `${item.title} · ${p.title}`,
+                            raw: {},
+                        },
+                        timeshiftUrl(source, item.providerId, p)
+                    );
+                } else
+                    void runNativePlayer(timeshiftUrl(source, item.providerId, p), {
+                        live: false,
+                    });
             });
             body.append(button);
             first ??= button;

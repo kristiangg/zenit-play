@@ -33,7 +33,19 @@ interface NativeState {
     seekable?: boolean;
     started?: boolean;
     audio?: AudioTrack[];
+    subs?: SubTrack[];
     message?: string;
+}
+
+interface SubTrack {
+    group: number;
+    track: number;
+    label?: string | null;
+    language?: string | null;
+    codec?: string | null;
+    forced?: boolean;
+    selected: boolean;
+    supported: boolean;
 }
 
 const st = {
@@ -49,6 +61,7 @@ const st = {
     seekable: false,
     error: null as null | { code: number; message: string },
     audio: [] as AudioTrack[],
+    subs: [] as SubTrack[],
 };
 
 let element: HTMLVideoElement | null = null;
@@ -81,6 +94,29 @@ function playableUrl(url: string): string {
     }
 }
 
+/**
+ * Lo emitido (catch-up): el proveedor da cada trozo con una hora de inicio, así
+ * que avanzar o retroceder es volver a pedirlo desde otro minuto. Aquí se
+ * lleva la cuenta para que la barra muestre el programa entero.
+ */
+export interface CatchupSession {
+    id: string;
+    /** Duración del programa (segundos). */
+    duration: number;
+    /** Hasta dónde se puede ir (lo ya emitido, en segundos desde el inicio). */
+    available(): number;
+    /** Dirección empezando "offset" segundos después del inicio (minutos enteros). */
+    build(offset: number): string;
+}
+let catchup: CatchupSession | null = null;
+let catchupActive = false;
+let catchupBase = 0;
+let catchupReloading = false;
+
+export function setCatchup(session: CatchupSession | null): void {
+    catchup = session;
+}
+
 /** Título que se va a abrir (lo dice player.ts): para usar su descarga. */
 let opening: { url: string; id?: string } | undefined;
 /** URL que debe contar Android; 'local' = un fichero descargado. */
@@ -96,6 +132,7 @@ function resetState(): void {
     st.seekable = false;
     st.error = null;
     st.audio = [];
+    st.subs = [];
 }
 
 /** Cambia las piezas del <video> que usa la interfaz de TV. */
@@ -137,6 +174,23 @@ function adopt(el: HTMLVideoElement): void {
         get: () => st.time,
         set: (value: number) => {
             if (!Number.isFinite(value) || !st.loadedUrl) return;
+            if (catchupActive && catchup) {
+                const limit = Math.max(0, Math.min(catchup.duration, catchup.available()) - 5);
+                const t = Math.min(Math.max(0, value), limit);
+                st.time = t;
+                st.seeking = true;
+                fire('seeking');
+                const base = Math.floor(t / 60) * 60;
+                if (base === catchupBase) {
+                    video('seek', { ms: Math.round((t - base) * 1000) });
+                } else {
+                    catchupBase = base;
+                    catchupReloading = true;
+                    expected = catchup.build(base);
+                    video('load', { url: expected, live: false, startMs: Math.round((t - base) * 1000) });
+                }
+                return;
+            }
             st.time = Math.max(0, value);
             st.seeking = true;
             video('seek', { ms: Math.round(st.time * 1000) });
@@ -181,6 +235,9 @@ function adopt(el: HTMLVideoElement): void {
                 st.sent = true;
                 const id =
                     opening && opening.url === st.loadedUrl ? opening.id : undefined;
+                catchupActive = !!catchup && !!id && id === catchup.id;
+                catchupBase = 0;
+                catchupReloading = false;
                 if (id && !isLive(st.loadedUrl) && isDownloaded(id)) {
                     // Ya descargado: se ve desde la tele/pen, sin internet.
                     expected = 'local';
@@ -233,9 +290,27 @@ function onNative(state: NativeState): void {
         st.time = state.positionMs / 1000;
     if (typeof state.durationMs === 'number')
         st.duration = state.durationMs > 0 ? state.durationMs / 1000 : NaN;
+    if (catchupActive && catchup) {
+        if (typeof state.positionMs === 'number' && !st.seeking)
+            st.time = catchupBase + state.positionMs / 1000;
+        st.duration = catchup.duration;
+        state.seekable = true;
+        if (catchupReloading && (state.type === 'playing' || state.type === 'ready')) {
+            catchupReloading = false;
+            st.seeking = false;
+            if (typeof state.positionMs === 'number')
+                st.time = catchupBase + state.positionMs / 1000;
+            fire('seeked');
+            fire('timeupdate');
+        }
+    }
     if (typeof state.seekable === 'boolean') st.seekable = state.seekable;
     if (Array.isArray(state.audio)) {
         st.audio = state.audio;
+        refreshAudioDialog();
+    }
+    if (Array.isArray(state.subs)) {
+        st.subs = state.subs;
         refreshAudioDialog();
     }
     switch (state.type) {
@@ -269,7 +344,8 @@ function onNative(state: NativeState): void {
             break;
         case 'seeked':
             st.seeking = false;
-            if (typeof state.positionMs === 'number') st.time = state.positionMs / 1000;
+            if (typeof state.positionMs === 'number')
+                st.time = (catchupActive ? catchupBase : 0) + state.positionMs / 1000;
             fire('seeked');
             fire('timeupdate');
             break;
@@ -392,11 +468,63 @@ function audioName(t: AudioTrack, n: number): string {
     return ch ? `${name} · ${ch}` : name;
 }
 
-let audioDialog: { body: HTMLElement; close: () => void } | null = null;
+let audioDialog: { body: HTMLElement; close: () => void; kind: 'audio' | 'subs' } | null = null;
+
+function subName(t: SubTrack, n: number): string {
+    const code = (t.language ?? '').trim().toLowerCase();
+    const label = (t.label ?? '').trim();
+    const lang = LANGUAGES[code] ?? (code && code !== 'und' ? code : '');
+    let name = label || lang || `Subtítulos ${n}`;
+    if (label && lang && !label.toLowerCase().includes(lang.toLowerCase())) name = `${lang} · ${label}`;
+    if (t.forced) name += ' (forzados)';
+    return name;
+}
+
+function refreshSubsDialog(body: HTMLElement, close: () => void): void {
+    const tracks = st.subs.filter((t) => t.supported !== false);
+    const keep = document.activeElement?.getAttribute('data-zenit-track');
+    const none = !tracks.some((t) => t.selected);
+    const off = document.createElement('button');
+    off.className = 'zenit-catchup-item';
+    off.setAttribute('data-zenit-track', 'off');
+    off.textContent = `${none ? '✓ ' : ''}Sin subtítulos`;
+    off.addEventListener('click', () => {
+        video('subtitles', { off: true });
+        close();
+    });
+    body.append(off);
+    if (keep === 'off' || (!keep && none)) off.focus();
+    if (!tracks.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = st.subs.length
+            ? 'Los subtítulos de este vídeo no se pueden mostrar en esta tele.'
+            : 'Este vídeo no trae subtítulos.';
+        body.append(p);
+    }
+    tracks.forEach((t, i) => {
+        const b = document.createElement('button');
+        b.className = 'zenit-catchup-item';
+        b.setAttribute('data-zenit-track', `${t.group}:${t.track}`);
+        b.textContent = `${t.selected ? '✓ ' : ''}${subName(t, i + 1)}`;
+        b.addEventListener('click', () => {
+            video('subtitles', { group: t.group, track: t.track });
+            close();
+        });
+        body.append(b);
+        if (keep === `${t.group}:${t.track}` || (!keep && t.selected)) b.focus();
+    });
+    if (!body.contains(document.activeElement)) off.focus();
+}
 
 function refreshAudioDialog(): void {
     if (!audioDialog) return;
     const { body, close } = audioDialog;
+    if (audioDialog.kind === 'subs') {
+        body.replaceChildren();
+        refreshSubsDialog(body, close);
+        return;
+    }
     body.replaceChildren();
     const tracks = st.audio.filter((t) => t.supported !== false);
     if (!tracks.length) {
@@ -423,7 +551,11 @@ function refreshAudioDialog(): void {
         body.querySelector<HTMLElement>('button')?.focus();
 }
 
-export function openAudio(): void {
+export function openSubtitles(): void {
+    openAudio('subs');
+}
+
+export function openAudio(kind: 'audio' | 'subs' = 'audio'): void {
     audioDialog?.close();
     const previous = document.activeElement as HTMLElement | null;
     const backdrop = document.createElement('div');
@@ -435,7 +567,7 @@ export function openAudio(): void {
     const header = document.createElement('div');
     header.className = 'tv-dialog-header';
     const h = document.createElement('h2');
-    h.textContent = 'Audio';
+    h.textContent = kind === 'subs' ? 'Subtítulos' : 'Audio';
     const closeButton = document.createElement('button');
     closeButton.textContent = 'Cerrar';
     header.append(h, closeButton);
@@ -463,7 +595,7 @@ export function openAudio(): void {
     };
     document.addEventListener('keydown', onKey, true);
     closeButton.addEventListener('click', close);
-    audioDialog = { body, close };
+    audioDialog = { body, close, kind };
     refreshAudioDialog();
     if (!body.contains(document.activeElement)) closeButton.focus();
 }
@@ -487,7 +619,8 @@ export function installNativeVideo(): boolean {
             video('load', { url: rec.tail, live: true, startMs: 0 });
         }
     });
-    w.__zenitAudio = { open: openAudio };
+    w.__zenitAudio = { open: () => openAudio('audio') };
+    (window as unknown as { __zenitSubs?: unknown }).__zenitSubs = { open: openSubtitles };
     const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
         .__zenitPlayer;
     if (player)

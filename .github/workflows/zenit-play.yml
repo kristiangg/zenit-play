@@ -445,10 +445,15 @@ jobs:
           ls -lh salida
           VER="${{ needs.preparar.outputs.ref }}"
           TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" salida/* \
-            --target "${{ github.event.repository.default_branch }}" \
-            --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
-            --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe."
+          # Si se repite un trabajo (p. ej. el Mac), la release ya existe: se añaden los archivos.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" salida/* --clobber
+          else
+            gh release create "$TAG" salida/* \
+              --target "${{ github.event.repository.default_branch }}" \
+              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
+              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe."
+          fi
 
       - name: Descargar el publicador de Zenit Play
         uses: actions/checkout@v7

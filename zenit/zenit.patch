@@ -478,7 +478,7 @@ index b75e1bd..44a3c79 100644
              resolveXtreamVodPlaybackSource(
                  item.raw.details as XtreamVodDetails
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..5b8a095 100644
+index efdee1c..7ff7cff 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
 @@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
@@ -498,7 +498,7 @@ index efdee1c..5b8a095 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +95,28 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +95,30 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -519,6 +519,8 @@ index efdee1c..5b8a095 100644
 +        // Descargas: la dirección del vídeo y abrir un título descargado.
 +        resolve: (item: Parameters<typeof tv.play>[0]) =>
 +            tv.guideClient?.resolve(item, new AbortController().signal),
++        playDirect: (item: Parameters<typeof tv.play>[0], url: string) =>
++            tv.playDirect(item, url),
 +        open: (item: Parameters<typeof tv.play>[0]) => {
 +            tv.setSelected(item);
 +            void tv.play(item);
@@ -527,7 +529,7 @@ index efdee1c..5b8a095 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +268,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +270,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -817,10 +819,28 @@ index 28e91b4..a0f9c62 100644
      );
  }
 diff --git a/libs/tv/feature/src/native-player-view.tsx b/libs/tv/feature/src/native-player-view.tsx
-index 272bdb4..5c83a86 100644
+index 272bdb4..69ac37e 100644
 --- a/libs/tv/feature/src/native-player-view.tsx
 +++ b/libs/tv/feature/src/native-player-view.tsx
-@@ -194,6 +194,23 @@ export function NativePlayerView({
+@@ -64,9 +64,14 @@ export function NativePlayerView({
+             owns = false;
+         };
+     }, [element?.ended, vod.next?.id, tv.fullscreen]);
+-    const sourceName =
+-        tv.data.sources.find((source) => source.id === current?.sourceId)
+-            ?.name ?? 'Source unavailable';
++    // Zenit Play: lo emitido y las grabaciones no son del catálogo.
++    const zenitLocal = current?.sourceId === 'zenit-local';
++    const sourceName = zenitLocal
++        ? current?.id.includes('"catchup"')
++            ? 'Lo emitido'
++            : 'Grabación'
++        : (tv.data.sources.find((source) => source.id === current?.sourceId)
++              ?.name ?? 'Source unavailable');
+     const time = (seconds: number) =>
+         Number.isFinite(seconds)
+             ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+@@ -194,6 +199,40 @@ export function NativePlayerView({
                                      Next episode · {episodeCode(vod.next)} →
                                  </button>
                              ) : null}
@@ -841,9 +861,44 @@ index 272bdb4..5c83a86 100644
 +                                    🔊 Audio
 +                                </button>
 +                            ) : null}
++                            {/* Zenit Play: subtítulos de la película o serie. */}
++                            {(window as unknown as { __zenitSubs?: unknown })
++                                .__zenitSubs ? (
++                                <button
++                                    data-focus="player-subs"
++                                    onFocus={controls.reveal}
++                                    onClick={() =>
++                                        (
++                                            window as unknown as {
++                                                __zenitSubs: { open(): void };
++                                            }
++                                        ).__zenitSubs.open()
++                                    }
++                                >
++                                    💬 Subtítulos
++                                </button>
++                            ) : null}
                              <button
                                  data-focus="player-toggle"
                                  class="primary"
+@@ -249,7 +288,7 @@ export function NativePlayerView({
+                                     Go to playlist
+                                 </button>
+                             ) : null}
+-                            <button
++                            {zenitLocal ? null : <button
+                                 class="tv-toggle"
+                                 aria-pressed={
+                                     !!current && tv.isFavorite(current)
+@@ -259,7 +298,7 @@ export function NativePlayerView({
+                                 {current && tv.isFavorite(current)
+                                     ? '♥ Saved'
+                                     : '♡ Save'}
+-                            </button>
++                            </button>}
+                         </div>
+                         {current?.kind !== 'live' ? (
+                             <label class="seek">
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
 index 984ca05..a032823 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
@@ -858,6 +913,43 @@ index 984ca05..a032823 100644
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
+diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
+index 938e72b..18ca9d9 100644
+--- a/libs/tv/feature/src/use-tv.ts
++++ b/libs/tv/feature/src/use-tv.ts
+@@ -236,6 +236,24 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+             signal?.removeEventListener('abort', cancel);
+         }
+     }
++    /**
++     * Zenit Play: abre una dirección ya preparada (lo emitido, grabaciones)
++     * en el mismo reproductor que las películas: mismos botones del mando,
++     * audio, subtítulos y "acabas a las". No guarda progreso (no es del catálogo).
++     */
++    async function playDirect(item: Media, url: string) {
++        if (!ready) return false;
++        const originAtStart = playerOrigin.capture(focusKey());
++        cancelPlayback();
++        failedResolution.current = undefined;
++        setError('');
++        playerOrigin.remember(originAtStart);
++        setPlaying(item);
++        setFullscreen(true);
++        restoreFocus('player-toggle');
++        await player.current!.play(item, { url }, 0, 0);
++        return true;
++    }
+     function retryPlayback() {
+         if (!ready) return;
+         const failed = failedResolution.current;
+@@ -384,6 +402,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+         open,
+         openPerson,
+         play,
++        playDirect,
+         startOver,
+         replayPending: !!replayRequest && !replayRequest.aborted,
+         back,
 diff --git a/libs/tv/feature/src/watch-actions.tsx b/libs/tv/feature/src/watch-actions.tsx
 index 9a0ddd4..d90511e 100644
 --- a/libs/tv/feature/src/watch-actions.tsx
