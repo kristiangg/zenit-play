@@ -8,6 +8,7 @@
  */
 import type { Source, UserData } from '@iptvnator/tv/util';
 import { UserDataStorage } from '@iptvnator/tv/data-access';
+import { ZENIT_TMDB } from '../../../web/src/zenit-build';
 import { familyApi } from '../../../web/src/family-config';
 import { familyOpen } from '../../../web/src/family-crypto';
 import {
@@ -206,6 +207,13 @@ async function saveSource(source: Source | null): Promise<UserData> {
             backendToken: '',
             library: undefined,
             favoritesMode: 'local',
+            // Zenit Play: carátulas, descripción y reparto (con fotos) de TMDB,
+            // en español, si la compilación trae la clave. Si alguien pone la
+            // suya en Ajustes, se respeta.
+            tmdb:
+                ZENIT_TMDB && !data.tmdb?.apiKey
+                    ? { enabled: true, apiKey: ZENIT_TMDB, language: 'es-ES' }
+                    : data.tmdb,
         };
         if (JSON.stringify(next) !== JSON.stringify(data))
             await storage.write(next);

@@ -5,3 +5,5 @@
  */
 export const ZENIT_BUILD: number = 0;
 export const ZENIT_ARCH: string = '';
+/** Clave de TMDB (secreto ZENIT_TMDB_KEY de GitHub): reparto, fotos y descripciones. */
+export const ZENIT_TMDB: string = '';

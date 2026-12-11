@@ -123,8 +123,34 @@ function installEndTime(): void {
     }, 1000);
 }
 
+/**
+ * ◀ sin nada más a la izquierda (p. ej. el primer episodio de una serie):
+ * se va al menú lateral, como desde cualquier otro sitio.
+ */
+function installLeftToMenu(): void {
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            if (event.key !== 'ArrowLeft' && event.keyCode !== 37) return;
+            if (document.querySelector('.native-player.fullscreen, [data-tv-modal]')) return;
+            const before = document.activeElement as HTMLElement | null;
+            if (!before || before.closest('nav') || before instanceof HTMLInputElement) return;
+            setTimeout(() => {
+                if (document.activeElement !== before) return; // ya se ha movido
+                if (event.defaultPrevented && !before.isConnected) return;
+                const nav =
+                    document.querySelector<HTMLElement>('nav [aria-current="page"]') ??
+                    document.querySelector<HTMLElement>('nav button');
+                nav?.focus();
+            }, 150);
+        },
+        true
+    );
+}
+
 export function installRemote(): void {
     installEndTime();
+    installLeftToMenu();
     document.addEventListener(
         'keydown',
         (event) => {

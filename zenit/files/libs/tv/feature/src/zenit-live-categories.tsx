@@ -11,7 +11,7 @@ import { VirtualCollection } from '@iptvnator/tv/ui';
 import type { TvModel } from './use-tv';
 import { categoryKey, useLiveBrowse } from './use-live-browse';
 
-const PREVIEW_DELAY = 450;
+const PREVIEW_DELAY = 250;
 
 function focusFirst(selector: string): boolean {
     const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(

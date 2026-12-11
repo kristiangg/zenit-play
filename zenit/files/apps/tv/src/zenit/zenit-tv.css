@@ -578,3 +578,28 @@ main.live-page { position: relative; }
     font-size: 23px;
     align-self: center;
 }
+
+/* ---- Siguiente episodio: translúcido, sin tapar la imagen ---- */
+.tv-up-next,
+.tv-up-next:focus,
+.tv-up-next:focus-visible {
+    background: rgba(10, 8, 22, 0.5) !important;
+    color: #fff !important;
+    border: 2px solid rgba(255, 255, 255, 0.25) !important;
+    box-shadow: none !important;
+    backdrop-filter: blur(2px);
+    max-width: 620px;
+}
+.tv-up-next:focus,
+.tv-up-next:focus-visible {
+    border-color: rgba(245, 196, 81, 0.85) !important;
+}
+.tv-up-next .tv-up-next__eyebrow,
+.tv-up-next .tv-up-next__title,
+.tv-up-next .tv-up-next__hint {
+    color: #fff !important;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.tv-up-next__thumb {
+    opacity: 0.85;
+}
