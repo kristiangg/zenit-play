@@ -9,6 +9,7 @@
  * sus controles encima, igual que con un <video> normal.
  */
 import { isAndroidShell, shellPost } from './android-shell';
+import { isDownloaded } from './zenit-downloads';
 
 interface AudioTrack {
     group: number;
@@ -78,6 +79,11 @@ function playableUrl(url: string): string {
         return url;
     }
 }
+
+/** Título que se va a abrir (lo dice player.ts): para usar su descarga. */
+let opening: { url: string; id?: string } | undefined;
+/** URL que debe contar Android; 'local' = un fichero descargado. */
+let expected = '';
 
 function resetState(): void {
     st.paused = true;
@@ -172,11 +178,20 @@ function adopt(el: HTMLVideoElement): void {
             fire('play');
             if (!st.sent) {
                 st.sent = true;
-                video('load', {
-                    url: playableUrl(st.loadedUrl),
-                    live: isLive(st.loadedUrl),
-                    startMs: 0,
-                });
+                const id =
+                    opening && opening.url === st.loadedUrl ? opening.id : undefined;
+                if (id && !isLive(st.loadedUrl) && isDownloaded(id)) {
+                    // Ya descargado: se ve desde la tele/pen, sin internet.
+                    expected = 'local';
+                    video('loadLocal', { id, startMs: 0 });
+                } else {
+                    expected = playableUrl(st.loadedUrl);
+                    video('load', {
+                        url: expected,
+                        live: isLive(st.loadedUrl),
+                        startMs: 0,
+                    });
+                }
             } else video('play');
             sync();
             return Promise.resolve();
@@ -197,7 +212,13 @@ function adopt(el: HTMLVideoElement): void {
 /** Lo que cuenta el reproductor de Android. */
 function onNative(state: NativeState): void {
     if (!element || !st.loadedUrl) return;
-    if (state.url && state.url !== playableUrl(st.loadedUrl)) return; // de otro vídeo
+    if (
+        state.url &&
+        (expected === 'local'
+            ? !state.url.startsWith('file:')
+            : state.url !== playableUrl(st.loadedUrl))
+    )
+        return; // de otro vídeo
     if (typeof state.positionMs === 'number' && !st.seeking)
         st.time = state.positionMs / 1000;
     if (typeof state.durationMs === 'number')
@@ -404,6 +425,12 @@ export function installNativeVideo(): boolean {
     };
     w.__zenitVideoEvent = onNative;
     w.__zenitAudio = { open: openAudio };
+    const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
+        .__zenitPlayer;
+    if (player)
+        player.current = (_kind: string, url: string, id?: string) => {
+            opening = { url, id };
+        };
     document.documentElement.classList.add('zenit-native-video');
     const bg = document.createElement('div');
     bg.id = 'zenit-bg';

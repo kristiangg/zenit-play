@@ -2,6 +2,7 @@ package org.tvshell.iptvnator.ui;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -19,6 +20,8 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.Log;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -91,6 +94,13 @@ final class ZenitVideo {
             case "load":
                 load(string(data, "url"), bool(data, "live"), number(data, "startMs"));
                 break;
+            case "loadLocal": {
+                // Solo ficheros que ha descargado la propia app.
+                String file = ZenitDownloads.get(activity).localFile(string(data, "id"));
+                if (file == null) sendError("No se encuentra la descarga");
+                else load(Uri.fromFile(new java.io.File(file)).toString(), false, number(data, "startMs"));
+                break;
+            }
             case "play":
                 if (player != null) player.play();
                 break;
@@ -120,8 +130,9 @@ final class ZenitVideo {
 
     private void load(String target, boolean isLive, long start) {
         if (target == null) return;
-        HttpUrl parsed = HttpUrl.parse(target);
-        if (parsed == null) {
+        boolean local = target.startsWith("file://");
+        HttpUrl parsed = local ? null : HttpUrl.parse(target);
+        if (!local && parsed == null) {
             sendError("Dirección no válida");
             return;
         }
@@ -131,8 +142,10 @@ final class ZenitVideo {
         startMs = Math.max(0, start);
         started = false;
         Log.setLogLevel(Log.LOG_LEVEL_OFF); // los registros de Media3 pueden llevar la URL
-        OkHttpDataSource.Factory dataSource =
-            new OkHttpDataSource.Factory(NativePlaybackRequest.client(parsed, null, null));
+        DataSource.Factory dataSource = local
+            ? new DefaultDataSource.Factory(activity)
+            : new DefaultDataSource.Factory(activity,
+                new OkHttpDataSource.Factory(NativePlaybackRequest.client(parsed, null, null)));
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true);

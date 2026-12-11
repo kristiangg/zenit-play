@@ -28,6 +28,7 @@ import {
 import { installSpanish } from './es';
 import { installCatchup } from './zenit-catchup';
 import { installNativeVideo } from './zenit-video';
+import { installDownloads } from './zenit-downloads';
 import { installRemote } from './zenit-remote';
 
 export const ZENIT_SOURCE_ID = 'zenit';
@@ -321,6 +322,7 @@ export async function zenitStart(): Promise<void> {
     installAndroidShell(isAndroidShell());
     if (isAndroidShell()) {
         installNativeVideo();
+        installDownloads();
         installRemote();
         installCatchup();
     }

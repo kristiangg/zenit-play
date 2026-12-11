@@ -262,7 +262,7 @@ index 89121af..9722fc9 100644
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
-index abf0b4c..0d3ae81 100644
+index abf0b4c..94a1022 100644
 --- a/libs/tv/data-access/src/player.ts
 +++ b/libs/tv/data-access/src/player.ts
 @@ -1,6 +1,26 @@
@@ -275,7 +275,7 @@ index abf0b4c..0d3ae81 100644
 +    inline?: boolean;
 +    /** false: los canales en directo no se previsualizan en la página. */
 +    livePreview?: boolean;
-+    current(kind: string, url: string): void;
++    current(kind: string, url: string, id?: string): void;
 +    play?(
 +        url: string,
 +        startSeconds: number
@@ -300,7 +300,7 @@ index abf0b4c..0d3ae81 100644
 +        // reproductor nativo de Android, más fluido y con selección de audio.
 +        const zenit = (window as unknown as { __zenitPlayer?: ZenitPlayer })
 +            .__zenitPlayer;
-+        zenit?.current(item.kind, playback.url);
++        zenit?.current(item.kind, playback.url, item.id);
 +        if (
 +            zenit &&
 +            !zenit.inline &&
@@ -393,7 +393,7 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..b1f5162 100644
+index efdee1c..5b8a095 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
 @@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
@@ -413,7 +413,7 @@ index efdee1c..b1f5162 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +95,21 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +95,28 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -431,11 +431,18 @@ index efdee1c..b1f5162 100644
 +        },
 +        seekBy: (seconds: number) => tv.player.current?.seek(seconds),
 +        seekTo: (seconds: number) => tv.player.current?.seekTo(seconds),
++        // Descargas: la dirección del vídeo y abrir un título descargado.
++        resolve: (item: Parameters<typeof tv.play>[0]) =>
++            tv.guideClient?.resolve(item, new AbortController().signal),
++        open: (item: Parameters<typeof tv.play>[0]) => {
++            tv.setSelected(item);
++            void tv.play(item);
++        },
 +    };
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +261,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +268,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -445,6 +452,28 @@ index efdee1c..b1f5162 100644
                  ) : r.view === 'settings' ? (
                      <Settings
                          tv={tv}
+diff --git a/libs/tv/feature/src/detail.tsx b/libs/tv/feature/src/detail.tsx
+index f3df4c4..0d2df24 100644
+--- a/libs/tv/feature/src/detail.tsx
++++ b/libs/tv/feature/src/detail.tsx
+@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+ import { restoreFocus } from '@iptvnator/tv/ui';
+ import { EpisodeRail } from './episode-rail';
+ import { MoreActions, WatchOptions, WatchStatus } from './watch-actions';
++import { DownloadButton } from './zenit-downloads-view';
+ import {
+     mediaTitle,
+     watchLabel,
+@@ -138,6 +139,9 @@ export function Detail({
+                                 ↺ Start over
+                             </button>
+                         ) : null}
++                        {item.kind === 'movie' ? (
++                            <DownloadButton item={item} focusKey="detail-download" />
++                        ) : null}
+                         <button
+                             class="tv-toggle"
+                             data-focus="favorite"
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
 index e412b98..618c32d 100644
 --- a/libs/tv/feature/src/live-channels.tsx
@@ -550,6 +579,28 @@ index 984ca05..a032823 100644
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
+diff --git a/libs/tv/feature/src/watch-actions.tsx b/libs/tv/feature/src/watch-actions.tsx
+index 9a0ddd4..d90511e 100644
+--- a/libs/tv/feature/src/watch-actions.tsx
++++ b/libs/tv/feature/src/watch-actions.tsx
+@@ -10,6 +10,7 @@ import {
+ } from '@iptvnator/tv/util';
+ import type { TvModel } from './use-tv';
+ import { navigationOrigin } from './use-route-history';
++import { DownloadButton } from './zenit-downloads-view';
+ 
+ /** Bar and words come from one position, so they always agree. */
+ export function WatchStatus({ progress }: { progress?: Progress }) {
+@@ -128,6 +129,9 @@ export function WatchOptions({
+                     Start over
+                 </button>
+             ) : null}
++            {item.kind === 'episode' ? (
++                <DownloadButton item={item} onDone={close} />
++            ) : null}
+         </>
+     );
+ }
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
 index 7359512..2c82c09 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
@@ -769,6 +820,32 @@ index 9e51ba8..4898210 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
+diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
+index 96cb60e..9b0d428 100644
+--- a/tv-shell/android/app/src/main/AndroidManifest.xml
++++ b/tv-shell/android/app/src/main/AndroidManifest.xml
+@@ -7,6 +7,9 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.WAKE_LOCK" />
++    <!-- Zenit Play: descargas en segundo plano -->
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
++    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+ 
+     <!-- TV devices: no touch screen, Leanback optional (Fire TV uses the plain launcher). -->
+     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+@@ -76,6 +79,11 @@
+             </intent-filter>
+         </activity>
+ 
++        <service
++            android:name=".ui.ZenitDownloadService"
++            android:exported="false"
++            android:foregroundServiceType="dataSync" />
++
+         <activity
+             android:name=".ui.NativePlayerActivity"
+             android:exported="false" />
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java
 index c62ed94..7424379 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/Prefs.java
@@ -783,7 +860,7 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..d689dd9 100644
+index daa7735..cd91bf0 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 @@ -116,6 +116,8 @@ public class MainActivity extends ComponentActivity {
@@ -795,15 +872,18 @@ index daa7735..d689dd9 100644
      private TouchWindowInsets touchWindowInsets;
      private boolean tvDevice;
      private View splash;
-@@ -245,6 +247,7 @@ public class MainActivity extends ComponentActivity {
+@@ -245,6 +247,10 @@ public class MainActivity extends ComponentActivity {
          s.setJavaScriptCanOpenWindowsAutomatically(false);
          s.setUserAgentString(s.getUserAgentString() + " IPTVnator/" + versionName());
          webView.setBackgroundColor(Color.BLACK);
 +        zenitVideo = new ZenitVideo(this, root, webView); // deja el WebView transparente
++        // Zenit Play: descargas → la página recibe el estado en window.__zenitDownloadsEvent.
++        ZenitDownloads.get(this).setListener(json ->
++            js("window.__zenitDownloadsEvent&&window.__zenitDownloadsEvent(" + json + ")"));
          webView.setFocusable(true);
          webView.setFocusableInTouchMode(true);
          webView.setWebViewClient(new WebViewClient() {
-@@ -444,6 +447,7 @@ public class MainActivity extends ComponentActivity {
+@@ -444,6 +450,7 @@ public class MainActivity extends ComponentActivity {
      }
  
      private void load() {
@@ -811,10 +891,15 @@ index daa7735..d689dd9 100644
          if (webView == null) {
              recreate();
              return;
-@@ -969,6 +973,11 @@ public class MainActivity extends ComponentActivity {
+@@ -969,6 +976,16 @@ public class MainActivity extends ComponentActivity {
              + ";window.iptvnatorAndroidScopedCheckpoints=true;window.dispatchEvent(new Event('iptvnator:android-playback-availability'))");
      }
  
++    /** Zenit Play: órdenes de la página para las descargas. */
++    void zenitDownloads(String op, Object payload) {
++        ZenitDownloads.get(this).command(op, payload);
++    }
++
 +    /** Zenit Play: órdenes de la página para el reproductor incrustado. */
 +    void zenitVideo(String op, Object payload) {
 +        if (zenitVideo != null) zenitVideo.command(op, payload);
@@ -823,7 +908,7 @@ index daa7735..d689dd9 100644
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1388,6 +1397,7 @@ public class MainActivity extends ComponentActivity {
+@@ -1388,6 +1405,7 @@ public class MainActivity extends ComponentActivity {
      @Override
      protected void onPause() {
          resumed = false;
@@ -831,7 +916,7 @@ index daa7735..d689dd9 100644
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
          if (webView != null) {
-@@ -1474,6 +1484,10 @@ public class MainActivity extends ComponentActivity {
+@@ -1474,6 +1492,11 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);
@@ -839,17 +924,21 @@ index daa7735..d689dd9 100644
 +            zenitVideo.release();
 +            zenitVideo = null;
 +        }
++        ZenitDownloads.get(this).setListener(null);
          if (webView != null) {
              webView.loadUrl("about:blank");
              root.removeView(webView); // destroy() must not run on an attached WebView
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-index 557d03e..0b14b71 100644
+index 557d03e..2719ea9 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-@@ -73,6 +73,9 @@ final class TvShellBridge {
+@@ -73,6 +73,12 @@ final class TvShellBridge {
                  if (command.equals("openExternal")) activity.openExternal(url, title);
                  else activity.offerExternal(url, title, command.equals("onPlaybackError"));
                  break;
++            case "zenitDownloads":
++                activity.zenitDownloads(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
++                break;
 +            case "zenitVideo":
 +                activity.zenitVideo(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
 +                break;

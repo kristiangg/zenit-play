@@ -280,3 +280,62 @@ html.zenit-video-fs #zenit-osd {
 #zenit-ends.on {
     display: block;
 }
+
+/* ---- Descargas (Android TV) ---- */
+.zenit-downloads {
+    margin-bottom: 40px;
+}
+.zenit-downloads h2,
+.zenit-account > h2 {
+    font-size: 34px;
+    margin: 0 0 16px;
+}
+.zenit-downloads-list {
+    list-style: none;
+    margin: 0 0 16px;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+    max-width: 1500px;
+}
+.zenit-download {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 16px 22px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+}
+.zenit-download-info {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+}
+.zenit-download-info strong {
+    font-size: 26px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.zenit-download-info span {
+    font-size: 21px;
+}
+.zenit-download-info progress {
+    width: 100%;
+    height: 8px;
+    accent-color: var(--zenit-gold, #f5c451);
+}
+.zenit-download.error .zenit-download-info span,
+.zenit-download.missing .zenit-download-info span {
+    color: #ff9a8a;
+}
+.zenit-download-actions {
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
+}
+.zenit-download-dialog .muted {
+    margin: 0 0 12px;
+}
