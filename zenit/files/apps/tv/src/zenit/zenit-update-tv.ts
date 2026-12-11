@@ -20,7 +20,23 @@ interface UpdateEvent {
 
 let open = false;
 
-function show(info: UpdateInfo): void {
+/** Dropbox: el enlace para compartir (dl=0) abre una web; dl=1 da el archivo. */
+function directUrl(url: string | undefined): string | undefined {
+    if (!url) return url;
+    try {
+        const u = new URL(url);
+        if (/(^|\.)dropbox\.com$/i.test(u.hostname)) {
+            u.searchParams.set('dl', '1');
+            return u.toString();
+        }
+        return url;
+    } catch {
+        return url;
+    }
+}
+
+function show(raw: UpdateInfo): void {
+    const info = { ...raw, url: directUrl(raw.url) };
     if (open || document.querySelector('[data-tv-modal]')) return;
     open = true;
     const previous = document.activeElement as HTMLElement | null;

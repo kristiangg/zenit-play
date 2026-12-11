@@ -584,20 +584,21 @@ index e412b98..c55a005 100644
                          {tv.catalogError}{' '}
                          <button onClick={tv.loadMore}>Retry loading</button>
 diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
-index 28e91b4..28a602a 100644
+index 28e91b4..581fe4f 100644
 --- a/libs/tv/feature/src/live.tsx
 +++ b/libs/tv/feature/src/live.tsx
-@@ -1,5 +1,9 @@
+@@ -1,5 +1,10 @@
  import { isBackKey } from '@iptvnator/tv/util';
  import { LiveChannels } from './live-channels';
 +import {
 +    LiveCategoryColumn,
 +    focusCategoryColumn,
++    focusChannelColumn,
 +} from './zenit-live-categories';
  import { useLiveBrowse } from './use-live-browse';
  import { useEffect, useRef } from 'preact/hooks';
  import { TvModel } from './use-tv';
-@@ -21,22 +25,54 @@ export function Live({
+@@ -21,22 +26,79 @@ export function Live({
          if (guide.current) guide.current.scrollTop = 0;
      }, [tv.selected?.id]);
      const selected = tv.selected;
@@ -627,6 +628,31 @@ index 28e91b4..28a602a 100644
                      event.stopPropagation();
 -                    browse.back();
 +                    focusCategoryColumn();
++                }
++                // Desde la vista previa, los botones o la guía: ← vuelve al
++                // canal en el que estabas (no al que quede a la misma altura).
++                const from = event.target as HTMLElement;
++                if (left && from.closest?.('.live-information')) {
++                    const box = from.getBoundingClientRect();
++                    const sameRowLeft = Array.from(
++                        document.querySelectorAll<HTMLElement>(
++                            '.live-information button, .live-information [tabindex]'
++                        )
++                    ).some((el) => {
++                        if (el === from || !el.offsetWidth) return false;
++                        const r = el.getBoundingClientRect();
++                        return (
++                            r.right <= box.left + 3 &&
++                            r.bottom > box.top + 4 &&
++                            r.top < box.bottom - 4
++                        );
++                    });
++                    if (!sameRowLeft) {
++                        event.preventDefault();
++                        event.stopPropagation();
++                        focusChannelColumn(tv);
++                        return;
++                    }
 +                }
 +                const right =
 +                    event.key === 'ArrowRight' || event.keyCode === 39;
@@ -660,7 +686,7 @@ index 28e91b4..28a602a 100644
              <section class="live-information">
                  <div class="preview-placeholder">
                      {tv.playing ? (
-@@ -84,6 +120,31 @@ export function Live({
+@@ -84,6 +146,31 @@ export function Live({
                                      : '♡ Save channel'}
                              </button>
                          ) : null}
@@ -692,7 +718,7 @@ index 28e91b4..28a602a 100644
                      </div>
                  </div>
                  <div
-@@ -146,6 +207,11 @@ export function Live({
+@@ -146,6 +233,11 @@ export function Live({
                      ) : null}
                  </div>
              </section>
