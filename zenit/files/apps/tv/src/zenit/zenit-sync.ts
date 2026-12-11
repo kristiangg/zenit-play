@@ -11,6 +11,7 @@ import type { Media, Progress, UserData } from '@iptvnator/tv/util';
 import { familyApi } from '../../../web/src/family-config';
 import { familyOpen, familySeal } from '../../../web/src/family-crypto';
 import { getFamilyToken } from '../../../web/src/family-gate';
+import { applyRemoteOrg, currentOrg, type Org } from './zenit-org';
 
 interface Repo {
     data: UserData;
@@ -28,6 +29,8 @@ interface SyncDoc {
     favorites: Record<string, FavMark>;
     positions: Record<string, Progress>;
     history: Progress[];
+    /** Organizar y control parental (gana el cambio más reciente). */
+    org?: Org;
 }
 
 const PULL_EVERY = 10 * 60 * 1000;
@@ -152,11 +155,13 @@ function localDoc(data: UserData): SyncDoc {
         .sort((a, b) => b.updated - a.updated)
         .slice(0, POSITIONS_MAX);
     for (const p of recent) positions[p.item.id] = slimProgress(p);
+    const org = currentOrg();
     return {
         v: 1,
         favorites,
         positions,
         history: data.history.slice(0, HISTORY_MAX).map(slimProgress),
+        ...(org.at ? { org } : {}),
     };
 }
 
@@ -174,6 +179,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         const seen = history.get(p.item.id);
         if (newer(p, seen)) history.set(p.item.id, p);
     }
+    const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     return {
         v: 1,
         favorites,
@@ -181,6 +187,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         history: [...history.values()]
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
+        ...(org ? { org } : {}),
     };
 }
 
@@ -195,7 +202,7 @@ function fingerprint(doc: SyncDoc): string {
         .sort()
         .join('|');
     const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
-    return `${fav}#${pos}#${his}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}`;
 }
 
 /** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
@@ -277,6 +284,7 @@ async function syncOnce(): Promise<void> {
             ? ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc)
             : localDoc(repo.data);
         const merged = merge(mine, remoteDoc);
+        if (merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
         if (replace || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
@@ -327,6 +335,10 @@ export function sync(): Promise<void> {
 
 export function installSync(): void {
     w.__zenitSyncChanged = onLocalChange;
+    (window as unknown as { __zenitSyncOrg?: () => void }).__zenitSyncOrg = () => {
+        dirty = true;
+        schedulePush();
+    };
     w.__zenitSync = {
         get last() {
             return status.last;

@@ -1,0 +1,250 @@
+/**
+ * Zenit Play: Ajustes → Organizar y control parental (Android TV / Fire TV).
+ * La lógica está en apps/tv/src/zenit/zenit-org.ts (window.__zenitOrg).
+ */
+import { useEffect, useState } from 'preact/hooks';
+
+interface Org {
+    pin?: string;
+    hiddenCats: Record<string, string>;
+    lockedCats: Record<string, string>;
+    hiddenCh: Record<string, string>;
+    lockedCh: Record<string, string>;
+    mine: { id: string; name: string; items: { key: string; title: string }[] }[];
+}
+
+interface OrgApi {
+    state(): Org;
+    unlocked(): boolean;
+    askPin(reason?: string): Promise<boolean>;
+    createPin(): Promise<boolean>;
+    removePin(): Promise<boolean>;
+    lockNow(): void;
+    toggleHiddenCat(kind: string, id: string, name: string): Promise<void>;
+    toggleLockedCat(kind: string, id: string, name: string): Promise<void>;
+    toggleHiddenChannel(id: string, name: string): Promise<void>;
+    toggleLockedChannel(id: string, name: string): Promise<void>;
+    createMine(): Promise<void>;
+    renameMine(id: string): Promise<void>;
+    deleteMine(id: string): void;
+    toggleInMine(mineId: string, channelId: string, title: string): void;
+    moveInMine(mineId: string, key: string, delta: number): void;
+}
+
+type Kind = 'live' | 'movie' | 'series';
+const KINDS: [Kind, string][] = [
+    ['live', 'TV'],
+    ['movie', 'Películas'],
+    ['series', 'Series'],
+];
+
+const api = () => (window as unknown as { __zenitOrg?: OrgApi }).__zenitOrg;
+const tvApi = () =>
+    (
+        window as unknown as {
+            __zenitTv?: { rawCategories?(kind: Kind): Promise<{ id: string; name: string }[]> };
+        }
+    ).__zenitTv;
+
+export function ZenitOrganize() {
+    const org = api();
+    const [, setRev] = useState(0);
+    const [kind, setKind] = useState<Kind>('live');
+    const [cats, setCats] = useState<{ id: string; name: string }[] | null>(null);
+    const [open, setOpen] = useState<string | null>(null);
+    useEffect(() => {
+        const bump = () => setRev((n) => n + 1);
+        window.addEventListener('zenit-org-changed', bump);
+        return () => window.removeEventListener('zenit-org-changed', bump);
+    }, []);
+    useEffect(() => {
+        setCats(null);
+        void tvApi()
+            ?.rawCategories?.(kind)
+            .then(setCats)
+            .catch(() => setCats([]));
+    }, [kind]);
+    if (!org) return <p class="muted">Disponible en la app de Android TV / Fire TV.</p>;
+    const state = org.state();
+    const hasPin = !!state.pin;
+    const hiddenChannels = Object.entries(state.hiddenCh);
+    const lockedChannels = Object.entries(state.lockedCh);
+    return (
+        <div class="source-form zenit-organize">
+            <h2>Organizar y control parental</h2>
+            <p class="muted">
+                Se guarda en tu usuario: vale en todos tus aparatos. Con PIN, para
+                cambiar algo de aquí se pide el PIN.
+            </p>
+
+            <h3>PIN parental</h3>
+            <div class="zenit-choice-row">
+                {hasPin ? (
+                    <>
+                        <span class="zenit-pin-status">
+                            🔒 PIN activado{org.unlocked() ? ' · desbloqueado ahora' : ''}
+                        </span>
+                        <button data-focus="org:pin-change" onClick={() => void org.createPin()}>
+                            Cambiar PIN
+                        </button>
+                        <button data-focus="org:pin-remove" onClick={() => void org.removePin()}>
+                            Quitar PIN
+                        </button>
+                        {org.unlocked() ? (
+                            <button data-focus="org:lock" onClick={() => org.lockNow()}>
+                                Volver a bloquear ya
+                            </button>
+                        ) : null}
+                    </>
+                ) : (
+                    <button data-focus="org:pin-create" onClick={() => void org.createPin()}>
+                        Crear PIN
+                    </button>
+                )}
+            </div>
+
+            <h3>Categorías</h3>
+            <div class="zenit-choice-row">
+                {KINDS.map(([k, label]) => (
+                    <button
+                        key={k}
+                        class={`tv-toggle zenit-choice${kind === k ? ' on' : ''}`}
+                        aria-pressed={kind === k}
+                        data-focus={`org:kind:${k}`}
+                        onClick={() => setKind(k)}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {cats === null ? (
+                <p class="muted">Cargando categorías…</p>
+            ) : (
+                <ul class="zenit-org-list">
+                    {cats.map((c) => {
+                        const key = `${kind}:${c.id}`;
+                        const hidden = key in state.hiddenCats;
+                        const locked = key in state.lockedCats;
+                        return (
+                            <li key={key} class={hidden ? 'is-hidden' : ''}>
+                                <span>
+                                    {locked ? '🔒 ' : ''}
+                                    {c.name}
+                                    {hidden ? ' · oculta' : ''}
+                                </span>
+                                <button
+                                    data-focus={`org:hide:${key}`}
+                                    onClick={() => void org.toggleHiddenCat(kind, c.id, c.name)}
+                                >
+                                    {hidden ? '👁 Mostrar' : '🙈 Ocultar'}
+                                </button>
+                                <button
+                                    data-focus={`org:lock:${key}`}
+                                    onClick={() => void org.toggleLockedCat(kind, c.id, c.name)}
+                                >
+                                    {locked ? '🔓 Desbloquear' : '🔒 Bloquear'}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            <h3>Mis categorías (TV)</h3>
+            <p class="muted">
+                Para añadir canales: en TV en directo, elige un canal y pulsa «⋯ Canal».
+            </p>
+            <div class="zenit-choice-row">
+                <button data-focus="org:mine-new" onClick={() => void org.createMine()}>
+                    ＋ Nueva categoría
+                </button>
+            </div>
+            <ul class="zenit-org-list">
+                {state.mine.map((m) => (
+                    <li key={m.id} class="zenit-org-mine">
+                        <div class="zenit-org-row">
+                            <span>
+                                ★ {m.name} · {m.items.length} canal{m.items.length === 1 ? '' : 'es'}
+                            </span>
+                            <button
+                                data-focus={`org:mine-open:${m.id}`}
+                                onClick={() => setOpen(open === m.id ? null : m.id)}
+                            >
+                                {open === m.id ? 'Cerrar' : 'Ver canales'}
+                            </button>
+                            <button data-focus={`org:mine-rename:${m.id}`} onClick={() => void org.renameMine(m.id)}>
+                                Cambiar nombre
+                            </button>
+                            <button data-focus={`org:mine-del:${m.id}`} onClick={() => org.deleteMine(m.id)}>
+                                🗑 Borrar
+                            </button>
+                        </div>
+                        {open === m.id ? (
+                            <ul class="zenit-org-sublist">
+                                {m.items.length ? (
+                                    m.items.map((i, n) => (
+                                        <li key={i.key}>
+                                            <span>
+                                                {String(n + 1).padStart(2, '0')} · {i.title}
+                                            </span>
+                                            <button
+                                                data-focus={`org:up:${m.id}:${i.key}`}
+                                                onClick={() => org.moveInMine(m.id, i.key, -1)}
+                                            >
+                                                ▲
+                                            </button>
+                                            <button
+                                                data-focus={`org:down:${m.id}:${i.key}`}
+                                                onClick={() => org.moveInMine(m.id, i.key, 1)}
+                                            >
+                                                ▼
+                                            </button>
+                                            <button
+                                                data-focus={`org:rm:${m.id}:${i.key}`}
+                                                onClick={() => org.toggleInMine(m.id, i.key.slice(5), i.title)}
+                                            >
+                                                Quitar
+                                            </button>
+                                        </li>
+                                    ))
+                                ) : (
+                                    <li class="muted">Aún no tiene canales.</li>
+                                )}
+                            </ul>
+                        ) : null}
+                    </li>
+                ))}
+            </ul>
+
+            {hiddenChannels.length || lockedChannels.length ? (
+                <>
+                    <h3>Canales ocultos o bloqueados</h3>
+                    <ul class="zenit-org-list">
+                        {hiddenChannels.map(([key, name]) => (
+                            <li key={`h${key}`}>
+                                <span>🙈 {name}</span>
+                                <button
+                                    data-focus={`org:ch-show:${key}`}
+                                    onClick={() => void org.toggleHiddenChannel(key.slice(5), name)}
+                                >
+                                    👁 Mostrar
+                                </button>
+                            </li>
+                        ))}
+                        {lockedChannels.map(([key, name]) => (
+                            <li key={`l${key}`}>
+                                <span>🔒 {name}</span>
+                                <button
+                                    data-focus={`org:ch-unlock:${key}`}
+                                    onClick={() => void org.toggleLockedChannel(key.slice(5), name)}
+                                >
+                                    🔓 Desbloquear
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            ) : null}
+        </div>
+    );
+}

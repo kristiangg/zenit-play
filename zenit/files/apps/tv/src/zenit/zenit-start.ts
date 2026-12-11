@@ -32,6 +32,7 @@ import { installDownloads } from './zenit-downloads';
 import { installRecordings } from './zenit-recordings';
 import { installUpdateCheck } from './zenit-update-tv';
 import { installSync } from './zenit-sync';
+import { installOrg } from './zenit-org';
 import { installRemote } from './zenit-remote';
 
 export const ZENIT_SOURCE_ID = 'zenit';
@@ -336,6 +337,7 @@ export async function zenitStart(): Promise<void> {
         const { fresh } = await ensureFamilySession();
         try {
             await syncSource(fresh);
+            installOrg();
             installUpdateCheck();
             installSync();
             return;

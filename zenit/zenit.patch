@@ -560,41 +560,63 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..aee5b04 100644
+index b75e1bd..eadfcd3 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
-@@ -29,6 +29,9 @@ import { slimXtreamRows } from './xtream-rows';
+@@ -29,6 +29,10 @@ import { slimXtreamRows } from './xtream-rows';
  const listOf = (kind: Kind) =>
      kind === 'movie' ? 'vod' : kind === 'episode' ? undefined : kind;
  
 +/** Zenit Play: id de la categoría «Con lo emitido» (canales con catch-up). */
 +export const ZENIT_ARCHIVE = 'zenit:archive';
++type Row = Record<string, unknown>;
 +
  export class XtreamProvider implements ProviderClient {
      readonly capabilities = {
          live: true,
-@@ -160,12 +163,18 @@ export class XtreamProvider implements ProviderClient {
+@@ -160,12 +164,35 @@ export class XtreamProvider implements ProviderClient {
              id: text(r.category_id),
              name: text(r.category_name),
          }));
 -        const sorted = this.order.rows(
-+        // Zenit Play: categoría especial con los canales que guardan lo emitido.
+-            type,
+-            data,
+-            { kind, category, query, sort },
+-            () => !signal.aborted && this.lists.peek(type) === data
+-        );
++        // Zenit Play: categoría especial con los canales que guardan lo emitido,
++        // y lo de "Organizar" (ocultos, bloqueados con PIN, Mis categorías).
 +        const archive = kind === 'live' && category === ZENIT_ARCHIVE;
++        const virtual = category.startsWith('zenit:');
 +        if (kind === 'live')
 +            categories.unshift({ id: ZENIT_ARCHIVE, name: '⏪ Con lo emitido' });
-+        let sorted = this.order.rows(
-             type,
-             data,
--            { kind, category, query, sort },
-+            { kind, category: archive ? '' : category, query, sort },
-             () => !signal.aborted && this.lists.peek(type) === data
-         );
++        const org = (
++            globalThis as unknown as {
++                __zenitOrg?: {
++                    categories(kind: string, list: typeof categories): typeof categories;
++                    items(kind: string, category: string, rows: Row[], all: () => Row[]): Row[];
++                };
++            }
++        ).__zenitOrg;
++        const rowsFor = (cat: string) =>
++            this.order.rows(
++                type,
++                data,
++                { kind, category: cat, query, sort },
++                () => !signal.aborted && this.lists.peek(type) === data
++            ) as Row[];
++        let sorted = rowsFor(virtual ? '' : category);
 +        if (archive)
 +            sorted = sorted.filter((r) => Number((r as Record<string, unknown>).tv_archive) === 1);
++        if (org) {
++            sorted = org.items(kind, category, sorted, () => (virtual ? sorted : rowsFor('')));
++            const shownCategories = org.categories(kind, categories);
++            categories.splice(0, categories.length, ...shownCategories);
++        }
          const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
          return {
              items: sorted
-@@ -267,14 +276,32 @@ export class XtreamProvider implements ProviderClient {
+@@ -267,14 +294,32 @@ export class XtreamProvider implements ProviderClient {
                          : this.client.formats[0]
                  ),
              };
@@ -634,7 +656,7 @@ index b75e1bd..aee5b04 100644
              resolveXtreamVodPlaybackSource(
                  item.raw.details as XtreamVodDetails
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..7ff7cff 100644
+index efdee1c..bdb0ac5 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
 @@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
@@ -654,13 +676,28 @@ index efdee1c..7ff7cff 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +95,30 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +95,45 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
 +    // Zenit Play: el mando a pantalla completa (apps/tv/src/zenit/zenit-remote.ts).
 +    (window as unknown as { __zenitTv?: unknown }).__zenitTv = {
 +        playing: tv.fullscreen ? tv.playing : undefined,
++        // Lo que se está abriendo o viendo (para el PIN de canales bloqueados).
++        current: tv.playing ?? tv.selected,
++        // Para Ajustes → Organizar: todas las categorías, también las ocultas.
++        rawCategories: async (kind: 'live' | 'movie' | 'series') => {
++            const org = (window as unknown as { __zenitOrg?: { bypass: boolean } }).__zenitOrg;
++            if (org) org.bypass = true;
++            try {
++                return (
++                    (await tv.guideClient?.catalog(kind, '', 0, '', new AbortController().signal))
++                        ?.categories ?? []
++                ).filter((c) => !c.id.startsWith('zenit:'));
++            } finally {
++                if (org) org.bypass = false;
++            }
++        },
 +        zap: (step: number) => {
 +            const items = tv.catalog.items.filter((item) => item.kind === 'live');
 +            const index = items.findIndex((item) => item.id === tv.playing?.id);
@@ -685,7 +722,7 @@ index efdee1c..7ff7cff 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +270,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +285,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -844,7 +881,7 @@ index e412b98..86fd087 100644
                          {tv.catalogError}{' '}
                          <button onClick={tv.loadMore}>Retry loading</button>
 diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
-index 28e91b4..a0f9c62 100644
+index 28e91b4..2980290 100644
 --- a/libs/tv/feature/src/live.tsx
 +++ b/libs/tv/feature/src/live.tsx
 @@ -1,5 +1,11 @@
@@ -947,10 +984,26 @@ index 28e91b4..a0f9c62 100644
              <section class="live-information">
                  <div class="preview-placeholder">
                      {tv.playing ? (
-@@ -84,6 +147,40 @@ export function Live({
+@@ -84,6 +147,56 @@ export function Live({
                                      : '♡ Save channel'}
                              </button>
                          ) : null}
++                        {/* Zenit Play: Mis categorías, ocultar o bloquear el canal. */}
++                        {selected?.kind === 'live' &&
++                        (window as unknown as { __zenitOrg?: unknown }).__zenitOrg ? (
++                            <button
++                                data-focus="live-channel-options"
++                                onClick={() =>
++                                    (
++                                        window as unknown as {
++                                            __zenitOrg: { channelOptions(c: unknown): Promise<void> };
++                                        }
++                                    ).__zenitOrg.channelOptions(selected)
++                                }
++                            >
++                                ⋯ Canal
++                            </button>
++                        ) : null}
 +                        {/* Zenit Play: grabar ahora o programar. */}
 +                        <RecordButton
 +                            channel={selected}
@@ -988,7 +1041,7 @@ index 28e91b4..a0f9c62 100644
                      </div>
                  </div>
                  <div
-@@ -146,6 +243,11 @@ export function Live({
+@@ -146,6 +259,11 @@ export function Live({
                      ) : null}
                  </div>
              </section>
@@ -1110,10 +1163,10 @@ index ed1807d..9a6f9c2 100644
          <header class={`page-header${sync ? ' has-sync' : ''}`}>
              {view === 'detail' || view === 'person' ? (
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..4de0d2d 100644
+index 984ca05..4c193f3 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
-@@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
  import type { JSX } from 'preact';
  
  export const settingsCategories = [
@@ -1124,36 +1177,96 @@ index 984ca05..4de0d2d 100644
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
 +    ['subtitles', 'Audio y subtítulos', 'Idioma, tamaño y color'],
++    ['organize', 'Organizar y control parental', 'Ocultar, PIN y Mis categorías'],
      ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
      ['remote', 'Your remote', 'Buttons & navigation'],
      ['diagnostics', 'Diagnostics', 'Activity log'],
 diff --git a/libs/tv/feature/src/settings.tsx b/libs/tv/feature/src/settings.tsx
-index c2c25a8..1b688c4 100644
+index c2c25a8..70cc094 100644
 --- a/libs/tv/feature/src/settings.tsx
 +++ b/libs/tv/feature/src/settings.tsx
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  import { useState } from 'preact/hooks';
 +import { ZenitSubtitleSettings } from './zenit-subtitle-settings';
++import { ZenitOrganize } from './zenit-organize';
  import { LibrarySettings } from './library-settings';
  import { PhoneSetup } from './phone-setup';
  import { BackendConnection } from './backend-connection';
-@@ -108,6 +109,8 @@ export function Settings({
+@@ -108,6 +110,10 @@ export function Settings({
                                  tv={tv}
                                  category="playback"
                              />
 +                        ) : id === 'subtitles' ? (
 +                            <ZenitSubtitleSettings />
++                        ) : id === 'organize' ? (
++                            <ZenitOrganize />
                          ) : id === 'metadata' ? (
                              <TmdbSettings
                                  key={`tmdb:${phoneRevision}`}
+diff --git a/libs/tv/feature/src/use-content.ts b/libs/tv/feature/src/use-content.ts
+index 746ff61..fd3d817 100644
+--- a/libs/tv/feature/src/use-content.ts
++++ b/libs/tv/feature/src/use-content.ts
+@@ -198,10 +198,18 @@ export function useContent(
+             lane.cancel();
+         };
+     }, [selected?.id, epgEnabled, ready]);
++    // Zenit Play: al cambiar "Organizar" (ocultos, PIN, Mis categorías) o al
++    // desbloquear con el PIN, la lista se vuelve a pedir.
++    const [orgRev, setOrgRev] = useState(0);
++    useEffect(() => {
++        const bump = () => setOrgRev((n) => n + 1);
++        window.addEventListener('zenit-org-changed', bump);
++        return () => window.removeEventListener('zenit-org-changed', bump);
++    }, []);
+     const catalog = useCatalog(
+         route,
+         provider,
+-        ready,
++        ready ? ready * 10000 + orgRev : 0,
+         sourceId,
+         finishFocus,
+         route.kind === 'movie' || route.kind === 'series'
 diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
-index 938e72b..18ca9d9 100644
+index 938e72b..3af2479 100644
 --- a/libs/tv/feature/src/use-tv.ts
 +++ b/libs/tv/feature/src/use-tv.ts
-@@ -236,6 +236,24 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -4,7 +4,7 @@ import { useReconnect } from './use-reconnect';
+ import { useLibrary } from './use-library';
+ import { useFavoritesSync } from './use-favorites-sync';
+ import { useBackend } from './use-backend';
+-import { firstRoute, isSavedView, type View } from './navigation';
++import { firstRoute, isSavedView, type Route, type View } from './navigation';
+ import { useRouteHistory, type NavigationOrigin } from './use-route-history';
+ import { usePlaybackOrigin, type FailedPlayback } from './use-playback-origin';
+ import { useUserData } from './user-data';
+@@ -236,6 +236,47 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
              signal?.removeEventListener('abort', cancel);
          }
      }
++    /** Zenit Play: una categoría bloqueada con PIN lo pide antes de abrirse. */
++    function guardedSetRoute(next: Route) {
++        const org = (
++            window as unknown as {
++                __zenitOrg?: {
++                    needsPin(kind: string, category: string): boolean;
++                    askPin(): Promise<boolean>;
++                };
++            }
++        ).__zenitOrg;
++        if (
++            org &&
++            next.category &&
++            next.category !== route.category &&
++            org.needsPin(next.kind, next.category)
++        ) {
++            void org.askPin().then((ok) => {
++                if (ok) setRoute(next);
++            });
++            return;
++        }
++        setRoute(next);
++    }
 +    /**
 +     * Zenit Play: abre una dirección ya preparada (lo emitido, grabaciones)
 +     * en el mismo reproductor que las películas: mismos botones del mando,
@@ -1175,7 +1288,16 @@ index 938e72b..18ca9d9 100644
      function retryPlayback() {
          if (!ready) return;
          const failed = failedResolution.current;
-@@ -384,6 +402,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -361,7 +402,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+         restoreScroll: pendingScroll.current,
+         backend,
+         route,
+-        setRoute,
++        setRoute: guardedSetRoute,
+         error,
+         errorRetry,
+         errorRetryLabel,
+@@ -384,6 +425,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
          open,
          openPerson,
          play,

@@ -105,6 +105,15 @@ export function LiveCategoryColumn({
                             aria-pressed={category.categoryId === tv.route.category}
                             onFocus={() => {
                                 clearTimeout(timer.current);
+                                // Las bloqueadas con PIN solo se abren con OK.
+                                if (
+                                    (
+                                        window as unknown as {
+                                            __zenitOrg?: { needsPin(k: string, c: string): boolean };
+                                        }
+                                    ).__zenitOrg?.needsPin('live', category.categoryId)
+                                )
+                                    return;
                                 timer.current = window.setTimeout(
                                     () => show(category.categoryId),
                                     PREVIEW_DELAY

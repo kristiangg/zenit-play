@@ -11,6 +11,7 @@
 import { isAndroidShell, shellPost } from './android-shell';
 import { isDownloaded } from './zenit-downloads';
 import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordings';
+import { askPin, channelNeedsPin } from './zenit-org';
 
 interface AudioTrack {
     group: number;
@@ -278,7 +279,17 @@ function adopt(el: HTMLVideoElement): void {
                     const loaded = st.loadedUrl;
                     const live = isLive(loaded);
                     expected = playableUrl(loaded);
-                    void gatePlayback(id, expected).then((url) => {
+                    const current = (
+                        window as unknown as {
+                            __zenitTv?: { current?: { id: string; providerId: string; raw?: Record<string, unknown> } };
+                        }
+                    ).__zenitTv?.current;
+                    const locked =
+                        live && !!current && current.id === id &&
+                        channelNeedsPin(current.raw, current.providerId);
+                    void (locked ? askPin('Este canal está bloqueado') : Promise.resolve(true))
+                        .then((ok) => (ok ? gatePlayback(id, expected) : null))
+                        .then((url) => {
                         if (st.loadedUrl !== loaded) return; // ya se ha abierto otra cosa
                         if (url === null) {
                             st.sent = false;

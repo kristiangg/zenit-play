@@ -459,7 +459,9 @@ html.zenit-video-fs #zenit-osd {
     margin-bottom: 10px;
 }
 .zenit-subs-settings .zenit-choice.on,
-.zenit-subs-settings .zenit-choice[aria-pressed='true'] {
+.zenit-subs-settings .zenit-choice[aria-pressed='true'],
+.zenit-organize .zenit-choice.on,
+.zenit-organize .zenit-choice[aria-pressed='true'] {
     background: rgba(245, 196, 81, 0.2) !important;
     box-shadow: inset 0 0 0 2px var(--zenit-gold, #f5c451);
     color: var(--tv-text, #fff);
@@ -498,3 +500,81 @@ html.zenit-video-fs #zenit-osd {
     transition: opacity 0.15s;
 }
 main.live-page { position: relative; }
+
+/* ---- Organizar y control parental ---- */
+.zenit-pin-dots {
+    font-size: 44px;
+    letter-spacing: 8px;
+    text-align: center;
+    margin: 8px 0 14px;
+}
+.zenit-pin-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 120px);
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 10px;
+}
+.zenit-pin-pad button {
+    font-size: 34px;
+    height: 76px;
+}
+.zenit-pin-pad button.ready:last-child {
+    background: var(--zenit-gold, #f5c451);
+    color: #1b1530;
+}
+.zenit-text-input {
+    width: 100%;
+    font-size: 30px;
+    padding: 14px 18px;
+    margin: 8px 0 14px;
+    border-radius: 10px;
+    border: 2px solid var(--tv-line);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--tv-text, #fff);
+}
+.zenit-organize h3 {
+    font-size: 26px;
+    margin: 26px 0 10px;
+}
+.zenit-org-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 10px;
+    display: grid;
+    gap: 8px;
+    max-width: 1300px;
+}
+.zenit-org-list > li,
+.zenit-org-row,
+.zenit-org-sublist > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.zenit-org-list > li > span,
+.zenit-org-row > span,
+.zenit-org-sublist > li > span {
+    flex: 1;
+    font-size: 23px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.zenit-org-list > li.zenit-org-mine {
+    display: block;
+}
+.zenit-org-list > li.is-hidden > span {
+    opacity: 0.55;
+}
+.zenit-org-sublist {
+    list-style: none;
+    padding: 6px 0 6px 40px;
+    display: grid;
+    gap: 6px;
+}
+.zenit-pin-status {
+    font-size: 23px;
+    align-self: center;
+}
