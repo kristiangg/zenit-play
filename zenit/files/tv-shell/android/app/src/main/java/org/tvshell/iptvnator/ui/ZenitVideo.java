@@ -366,6 +366,32 @@ final class ZenitVideo {
                 }
             }
         }
+        if (best == null && !always) {
+            // Lo habitual en los proveedores: dos pistas en español sin marcar;
+            // la primera son los forzados y la segunda, todo subtitulado.
+            // Con dos o más en el idioma del audio se pone la primera; con una sola, ninguna.
+            String preferred = norm(prefAudioLang);
+            String target = audioLang != null ? audioLang : preferred != null ? preferred : "es";
+            Tracks.Group first = null;
+            int firstTrack = -1;
+            int count = 0;
+            for (Tracks.Group g : tracks.getGroups()) {
+                if (g.getType() != C.TRACK_TYPE_TEXT) continue;
+                for (int i = 0; i < g.length; i++) {
+                    if (!g.isTrackSupported(i)) continue;
+                    if (!target.equals(norm(g.getTrackFormat(i).language))) continue;
+                    if (first == null) {
+                        first = g;
+                        firstTrack = i;
+                    }
+                    count++;
+                }
+            }
+            if (count >= 2) {
+                best = first;
+                bestTrack = firstTrack;
+            }
+        }
         if (best == null) return;
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)

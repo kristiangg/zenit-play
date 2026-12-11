@@ -45,9 +45,24 @@ function org(): ZenitOrg | null {
 
 /** Ids de las categorías propias: negativos, para no chocar con las reales. */
 const MINE_BASE = -1000;
+/** «Con lo emitido»: los canales que guardan lo que ya se ha emitido. */
+const ARCHIVE_ID = -999;
+const hasArchive = (item: XtreamSelectionItem) => Number(item['tv_archive']) === 1;
 
-export function zenitMineCategories(): XtreamSelectionCategory[] {
-    return (org()?.mine ?? []).map((m, i) => ({
+export function zenitMineCategories(live: XtreamSelectionItem[] = []): XtreamSelectionCategory[] {
+    const archive: XtreamSelectionCategory[] = live.some(hasArchive)
+        ? [
+              {
+                  id: ARCHIVE_ID,
+                  category_id: ARCHIVE_ID,
+                  name: '⏪ Con lo emitido',
+                  category_name: '⏪ Con lo emitido',
+                  type: 'live' as const,
+                  hidden: false,
+              },
+          ]
+        : [];
+    return [...archive, ...(org()?.mine ?? []).map((m, i) => ({
         id: MINE_BASE - i,
         category_id: MINE_BASE - i,
         name: `★ ${m.name}`,
@@ -55,11 +70,11 @@ export function zenitMineCategories(): XtreamSelectionCategory[] {
         type: 'live' as const,
         hidden: false,
         zenitMine: m.id,
-    }));
+    }))];
 }
 
 export function isZenitMineCategory(categoryId: number | null | undefined): boolean {
-    return typeof categoryId === 'number' && categoryId <= MINE_BASE;
+    return typeof categoryId === 'number' && (categoryId <= MINE_BASE || categoryId === ARCHIVE_ID);
 }
 
 /** Los canales de una de "Mis categorías", en su orden. */
@@ -67,6 +82,7 @@ export function zenitMineItems(
     categoryId: number,
     live: XtreamSelectionItem[]
 ): XtreamSelectionItem[] {
+    if (categoryId === ARCHIVE_ID) return live.filter(hasArchive);
     const mine = (org()?.mine ?? [])[MINE_BASE - categoryId];
     if (!mine) return [];
     const byId = new Map(live.map((item) => [streamId(item), item]));
@@ -77,6 +93,7 @@ export function zenitMineItems(
 
 export function zenitMineCounts(live: XtreamSelectionItem[]): Map<number, number> {
     const counts = new Map<number, number>();
+    counts.set(ARCHIVE_ID, live.filter(hasArchive).length);
     (org()?.mine ?? []).forEach((_, i) =>
         counts.set(MINE_BASE - i, zenitMineItems(MINE_BASE - i, live).length)
     );

@@ -371,7 +371,7 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..6597b92 100644
+index 4802425..3c39c9b 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
@@ -403,7 +403,7 @@ index 4802425..6597b92 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,52 @@ Promise.all([
+@@ -27,9 +49,54 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -449,6 +449,8 @@ index 4802425..6597b92 100644
 +        });
 +        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
 +        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
++        // La lista (películas, series y canales) al día sola, como en la tele.
++        void import('./zenit-catalog-refresh').then((m) => m.installCatalogRefresh(appRef));
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
 +        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
 +        setTimeout(checkUpdate, 8000);
@@ -728,7 +730,7 @@ index 25b4d6d..bb6e2c7 100644
                          mat-icon-button
                          type="button"
 diff --git a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
-index 2141fa3..32ca832 100644
+index 2141fa3..7aa0477 100644
 --- a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
 +++ b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
 @@ -26,6 +26,13 @@ import {
@@ -782,19 +784,21 @@ index 2141fa3..32ca832 100644
                  const filtered = getVisibleContentForType(categoryType).filter(
                      (item) => Number(item.category_id) === categoryId
                  );
-@@ -218,6 +235,11 @@ export function withSelection() {
+@@ -218,6 +235,13 @@ export function withSelection() {
                   */
                  getSelectedCategory: computed(() => {
                      const categoryId = store.selectedCategoryId();
 +                    if (isZenitMineCategory(categoryId)) {
-+                        return zenitMineCategories().find(
++                        return zenitMineCategories(
++                            (store as ParentSelectionStoreLike).liveStreams?.() || []
++                        ).find(
 +                            (c) => c.id === categoryId
 +                        );
 +                    }
                      // Every item: the view supplies the translated title.
                      if (!categoryId) {
                          return {
-@@ -321,9 +343,15 @@ export function withSelection() {
+@@ -321,9 +345,15 @@ export function withSelection() {
                   */
                  getCategoryItemCounts: computed(() => {
                      const type = store.selectedContentType();
@@ -813,14 +817,19 @@ index 2141fa3..32ca832 100644
                            ? vodItemCounts()
                            : seriesItemCounts();
                  }),
-@@ -336,8 +364,9 @@ export function withSelection() {
+@@ -336,8 +366,14 @@ export function withSelection() {
  
                      // Access parent store categories (from withContent)
                      const storeAny = store as ParentSelectionStoreLike;
 +                    // Zenit: "Mis categorías" arriba del todo, como en la tele.
                      return type === 'live'
 -                        ? storeAny.liveCategories?.() || []
-+                        ? [...zenitMineCategories(), ...(storeAny.liveCategories?.() || [])]
++                        ? [
++                              ...zenitMineCategories(
++                                  zenitFilterLive(storeAny.liveStreams?.() || [])
++                              ),
++                              ...(storeAny.liveCategories?.() || []),
++                          ]
                          : type === 'vod'
                            ? storeAny.vodCategories?.() || []
                            : storeAny.serialCategories?.() || [];
@@ -936,6 +945,144 @@ index 78c9fa4..6bf6187 100644
          return ['openInMpv', 'openInVlc'].every((methodName) =>
              this.hasElectronMethod(methodName)
          );
+diff --git a/libs/services/src/lib/tmdb/tmdb-merge.ts b/libs/services/src/lib/tmdb/tmdb-merge.ts
+index dfa09c7..87cb7ba 100644
+--- a/libs/services/src/lib/tmdb/tmdb-merge.ts
++++ b/libs/services/src/lib/tmdb/tmdb-merge.ts
+@@ -23,6 +23,7 @@ import {
+     unifiedTvCast,
+ } from './tmdb-credits';
+ import { extractYear } from '@iptvnator/shared/interfaces';
++import { pickSynopsis } from '@iptvnator/shared/tmdb';
+ import { TmdbDetails, TmdbMovieDetails, TmdbTvDetails } from './tmdb.types';
+ 
+ /**
+@@ -147,8 +148,8 @@ export function mergeVodInfoWithTmdb(
+         ...info,
+         tmdb_certifications: extractTmdbCertifications(details, 'movie'),
+         tmdb_id: details.id,
+-        plot: prefer(details.overview, info.plot),
+-        description: prefer(details.overview, info.description),
++        plot: pickSynopsis(details.overview, info.plot),
++        description: pickSynopsis(details.overview, info.description),
+         cast: prefer(cast, info.cast),
+         actors: prefer(cast, info.actors),
+         director: prefer(director, info.director),
+@@ -197,7 +198,7 @@ export function mergeSerieInfoWithTmdb(
+     return {
+         ...info,
+         tmdb_certifications: extractTmdbCertifications(details, 'tv'),
+-        plot: prefer(details.overview, info.plot),
++        plot: pickSynopsis(details.overview, info.plot),
+         cast: prefer(cast, info.cast),
+         director: prefer(creators, info.director),
+         genre: prefer(genre, info.genre),
+@@ -266,7 +267,7 @@ export function mergeStalkerInfoWithTmdb(
+     return {
+         ...info,
+         tmdb_certifications: extractTmdbCertifications(details, mediaType),
+-        description: prefer(details.overview, info.description),
++        description: pickSynopsis(details.overview, info.description),
+         actors: prefer(cast, info.actors),
+         director: prefer(director, info.director),
+         genre: prefer(genre, info.genre),
+diff --git a/libs/shared/tmdb/src/lib/tmdb-language-fallback.ts b/libs/shared/tmdb/src/lib/tmdb-language-fallback.ts
+index 90767ea..eb59cd8 100644
+--- a/libs/shared/tmdb/src/lib/tmdb-language-fallback.ts
++++ b/libs/shared/tmdb/src/lib/tmdb-language-fallback.ts
+@@ -128,3 +128,49 @@ export function fillSeasonFromFallback(
+         episodes,
+     };
+ }
++
++// ---- Zenit Play: elegir la sinopsis (en español y completa) ----
++
++const ES_WORDS = new Set(
++    'el la los las de del que y en un una su sus con por para se al lo es son pero como más tras cuando donde entre sobre hasta desde muy también'.split(' ')
++);
++const EN_WORDS = new Set(
++    'the and of to a in his her their is are with for on as an by from who when after into that this its they he she while'.split(' ')
++);
++
++/** >0 parece español, <0 parece inglés, 0 no se sabe. */
++export function spanishScore(text: string): number {
++    let score = 0;
++    for (const word of text.toLowerCase().match(/[a-záéíóúñü]+/g) ?? []) {
++        if (ES_WORDS.has(word)) score++;
++        else if (EN_WORDS.has(word)) score--;
++    }
++    if (/[ñáéíóú¿¡]/i.test(text)) score += 2;
++    return score;
++}
++
++/**
++ * La sinopsis que se enseña: la que esté en español; si las dos lo están (o
++ * ninguna), la más completa. Así una frase corta de TMDB no tapa la del
++ * proveedor y una en inglés no tapa una en español.
++ */
++export function pickSynopsis(
++    tmdbText: string | null | undefined,
++    providerText: string | null | undefined
++): string {
++    const tmdb = tmdbText?.trim() ?? '';
++    const provider = providerText?.trim() ?? '';
++    if (!tmdb) return provider;
++    if (!provider) return tmdb;
++    const tmdbEs = spanishScore(tmdb) > 0;
++    const providerEs = spanishScore(provider) > 0;
++    if (tmdbEs !== providerEs) return tmdbEs ? tmdb : provider;
++    return provider.length > tmdb.length * 1.3 ? provider : tmdb;
++}
++
++/** Otro español de TMDB que probar si falta el texto (España ↔ México). */
++export function otherSpanish(language: string): string | null {
++    const lower = language.toLowerCase();
++    if (!lower.startsWith('es')) return null;
++    return lower === 'es-mx' ? 'es-ES' : 'es-MX';
++}
+diff --git a/libs/shared/tmdb/src/lib/tmdb-metadata-client.ts b/libs/shared/tmdb/src/lib/tmdb-metadata-client.ts
+index 8b687bf..704d1a0 100644
+--- a/libs/shared/tmdb/src/lib/tmdb-metadata-client.ts
++++ b/libs/shared/tmdb/src/lib/tmdb-metadata-client.ts
+@@ -9,6 +9,7 @@ import { TmdbIdResolver } from './tmdb-id-resolver';
+ import {
+     detailsFallbackLanguage,
+     fillDetailsFromFallback,
++    otherSpanish,
+ } from './tmdb-language-fallback';
+ import {
+     TmdbDetails,
+@@ -200,7 +201,7 @@ export class TmdbMetadataClient {
+         tmdbId: number,
+         posterRetry?: TmdbPosterRetry
+     ): Promise<TmdbDetails | null> {
+-        const details = await this.fetchDetails(
++        let details = await this.fetchDetails(
+             mediaType,
+             tmdbId,
+             this.runtime.language(),
+@@ -210,6 +211,21 @@ export class TmdbMetadataClient {
+             return details;
+         }
+ 
++        // Zenit Play: sin sinopsis en español de España, se prueba la de
++        // México antes de caer al idioma original (casi siempre inglés).
++        const spanish = otherSpanish(this.runtime.language());
++        // También si la de España es solo una frase: se queda la más completa.
++        const own = details.overview?.trim() ?? '';
++        if (spanish && own.length < 160) {
++            try {
++                const alt = await this.fetchDetails(mediaType, tmdbId, spanish);
++                const other = alt?.overview?.trim() ?? '';
++                if (other.length > own.length) details = { ...details, overview: other };
++            } catch {
++                /* se sigue con el idioma original */
++            }
++        }
++
+         // TMDB language-filters both text and videos: a Russian-only title
+         // has an empty overview AND no trailer in en-US. Retry once in the
+         // content's original language and fill only the missing fields.
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
 index abf0b4c..94a1022 100644
 --- a/libs/tv/data-access/src/player.ts
@@ -1084,6 +1231,28 @@ index a741775..fa6696b 100644
          });
          this.pending = operation.catch(() => undefined);
          return operation;
+diff --git a/libs/tv/data-access/src/tmdb.ts b/libs/tv/data-access/src/tmdb.ts
+index ca4e5d0..e8c0d46 100644
+--- a/libs/tv/data-access/src/tmdb.ts
++++ b/libs/tv/data-access/src/tmdb.ts
+@@ -21,6 +21,7 @@ import {
+     tmdbBackdropUrl,
+     tmdbPosterUrl,
+     tmdbStillUrl,
++    pickSynopsis,
+ } from '@iptvnator/shared/tmdb';
+ import {
+     pickSeasonMarkedTitle,
+@@ -148,7 +149,8 @@ export class TvMetadata {
+                     description:
+                         item.kind === 'episode'
+                             ? item.description || details.overview?.trim()
+-                            : details.overview?.trim() || item.description,
++                            : pickSynopsis(details.overview, item.description) ||
++                              undefined,
+                     metadata: {
+                         tmdbId: details.id,
+                         cast: enrichedCast(
 diff --git a/libs/tv/data-access/src/xtream-rows.ts b/libs/tv/data-access/src/xtream-rows.ts
 index 5f1de9b..2c1a2bf 100644
 --- a/libs/tv/data-access/src/xtream-rows.ts
@@ -1295,10 +1464,15 @@ index eae893f..11ef978 100644
              </section>
          </section>
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..bdb0ac5 100644
+index efdee1c..c0523f1 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
-@@ -20,6 +20,7 @@ import type { SettingsMemory } from './settings-navigation';
+@@ -16,10 +16,12 @@ import { mainNavigation } from './navigation';
+ import { Sources } from './forms';
+ import { Settings } from './settings';
+ import type { TvBuildInfo } from './about';
++import type { Media } from '@iptvnator/tv/util';
+ import type { SettingsMemory } from './settings-navigation';
  import { Home, CatalogScreen } from './screens';
  import { Detail } from './detail';
  import { useDetailSeason } from './use-detail-season';
@@ -1306,7 +1480,7 @@ index efdee1c..bdb0ac5 100644
  import { Live } from './live';
  import { Backdrop, TvIcon } from '@iptvnator/tv/ui';
  import { useMetadata } from './use-metadata';
-@@ -34,7 +35,7 @@ import type { FilmographyMemory } from './use-filmography-search';
+@@ -34,7 +36,7 @@ import type { FilmographyMemory } from './use-filmography-search';
  export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
      const personMemory = useRef<FilmographyMemory>(new WeakMap());
      const settingsMemory = useRef<SettingsMemory>({
@@ -1315,7 +1489,7 @@ index efdee1c..bdb0ac5 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +95,45 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +96,48 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -1337,6 +1511,9 @@ index efdee1c..bdb0ac5 100644
 +                if (org) org.bypass = false;
 +            }
 +        },
++        // Para "mantener OK = favorito" en carátulas y canales.
++        favorite: (item: Media) => tv.favorite(item),
++        isFavorite: (item: Media) => tv.isFavorite(item),
 +        zap: (step: number) => {
 +            const items = tv.catalog.items.filter((item) => item.kind === 'live');
 +            const index = items.findIndex((item) => item.id === tv.playing?.id);
@@ -1361,7 +1538,7 @@ index efdee1c..bdb0ac5 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +285,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +289,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -1394,15 +1571,16 @@ index f3df4c4..0d2df24 100644
                              class="tv-toggle"
                              data-focus="favorite"
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
-index e412b98..86fd087 100644
+index e412b98..02ad5de 100644
 --- a/libs/tv/feature/src/live-channels.tsx
 +++ b/libs/tv/feature/src/live-channels.tsx
-@@ -1,3 +1,4 @@
+@@ -1,36 +1,47 @@
+-import { ChannelLogo, Empty, VirtualCollection } from '@iptvnator/tv/ui';
 +import { useRef } from 'preact/hooks';
- import { ChannelLogo, Empty, VirtualCollection } from '@iptvnator/tv/ui';
++import { ChannelLogo, Empty, VirtualCollection, zenitRemember } from '@iptvnator/tv/ui';
  import type { TvModel } from './use-tv';
  import { categoryKey, useLiveBrowse } from './use-live-browse';
-@@ -5,32 +6,42 @@ export function LiveChannels({
+ export function LiveChannels({
      tv,
      browse,
      overlay = false,
@@ -1471,7 +1649,7 @@ index e412b98..86fd087 100644
                      <VirtualCollection
                          layout="channels"
                          items={browse.categories}
-@@ -76,7 +87,7 @@ export function LiveChannels({
+@@ -76,12 +87,13 @@ export function LiveChannels({
                          layout="channels"
                          items={items}
                          more={tv.hasMore}
@@ -1480,7 +1658,13 @@ index e412b98..86fd087 100644
                          error={tv.catalogError}
                          loadMore={tv.loadMore}
                          restoreKey={browse.channelKey}
-@@ -101,7 +112,21 @@ export function LiveChannels({
+                         restoreScroll={browse.channelScroll}
+                         render={(item, n) => (
++                            zenitRemember(item),
+                             <button
+                                 class={`channel ${tv.playing?.id === item.id && tv.player.current?.hasConfirmedPlayback ? 'is-playing' : ''}`}
+                                 data-focus={item.id}
+@@ -101,7 +113,21 @@ export function LiveChannels({
                                  </span>
                                  <ChannelLogo src={item.poster} />
                                  <span>
@@ -1503,7 +1687,7 @@ index e412b98..86fd087 100644
                                      <small>
                                          {tv.playing?.id === item.id
                                              ? tv.player.current
-@@ -119,13 +144,13 @@ export function LiveChannels({
+@@ -119,13 +145,13 @@ export function LiveChannels({
                          )}
                      />
                  )}
@@ -2073,10 +2257,10 @@ index 9a0ddd4..d90511e 100644
      );
  }
 diff --git a/libs/tv/ui/src/components.tsx b/libs/tv/ui/src/components.tsx
-index dd87fce..86d1d2a 100644
+index dd87fce..f1ec07d 100644
 --- a/libs/tv/ui/src/components.tsx
 +++ b/libs/tv/ui/src/components.tsx
-@@ -1,6 +1,18 @@
+@@ -1,6 +1,25 @@
  import { ChannelCard } from './channel-card';
  import { Media } from '@iptvnator/tv/util';
  export * from './focus';
@@ -2086,6 +2270,13 @@ index dd87fce..86d1d2a 100644
 + * y no en su tamaño original (hasta 2000 px): la tele las descodifica mucho
 + * antes y moverse por películas y series va fluido.
 + */
++export function zenitRemember(item: Media): void {
++    const w = window as unknown as { __zenitItems?: Map<string, Media> };
++    const map = (w.__zenitItems ??= new Map());
++    if (map.size > 4000) map.clear();
++    map.set(item.id, item);
++}
++
 +export function cardImage(url: string): string {
 +    return url.replace(
 +        /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+(?:_and_h\d+[a-z0-9_]*)?)\//,
@@ -2095,7 +2286,16 @@ index dd87fce..86d1d2a 100644
  export function Poster({
      item,
      open,
-@@ -36,8 +48,9 @@ export function Poster({
+@@ -16,6 +35,8 @@ export function Poster({
+     focusKey?: string;
+     'data-virtual-index'?: number;
+ }) {
++    // Zenit Play: para "mantener OK = favorito".
++    zenitRemember(item);
+     if (item.kind === 'live')
+         return (
+             <ChannelCard
+@@ -36,8 +57,9 @@ export function Poster({
              <span class="poster-art">
                  {item.poster ? (
                      <img
@@ -2432,7 +2632,7 @@ index 3cd9a4f..9179adb 100644
 +    opacity: 0.9;
 +}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..9fff510 100644
+index 9e51ba8..33bda94 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 @@ -64,6 +64,10 @@ import {
@@ -2446,11 +2646,12 @@ index 9e51ba8..9fff510 100644
  import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
  
  const RECORDING_MESSAGE_DISMISS_DELAY_MS = 5000;
-@@ -131,6 +135,12 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -131,6 +135,13 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
       */
      private readonly translationsTick = injectTranslationTick();
      readonly controller = inject(EmbeddedMpvSessionController);
 +    /** Zenit Play: aviso al cambiar de audio y vuelta atrás si no suena. */
++    private zenitSubsDone = '';
 +    readonly zenitAudio = new ZenitAudioSwitchWatcher(
 +        (trackId) => this.controller.setAudioTrack(trackId),
 +        (track, index) => this.trackLabel(track, index),
@@ -2459,7 +2660,7 @@ index 9e51ba8..9fff510 100644
      private readonly videoFitSessionId = computed(() =>
          this.controller.sessionId()
      );
-@@ -232,6 +242,25 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -232,6 +243,25 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              this.session()?.status === 'ended'
      );
      readonly isPlaying = computed(() => this.session()?.status === 'playing');
@@ -2485,7 +2686,7 @@ index 9e51ba8..9fff510 100644
      readonly isErrored = computed(() => this.session()?.status === 'error');
      /**
       * The main process is waiting to reload a dropped stream or has the
-@@ -431,6 +460,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -431,6 +461,43 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -2493,10 +2694,43 @@ index 9e51ba8..9fff510 100644
 +            const session = this.controller.session();
 +            untracked(() => this.zenitAudio.observe(session));
 +        });
++        // Zenit Play: subtítulos "forzados" como en la tele. Si el vídeo trae
++        // dos o más pistas en el idioma del audio (lo normal: la primera son
++        // los forzados y la segunda todo subtitulado), se pone la primera; con
++        // una sola, ninguna. Una vez por vídeo; luego manda lo que elija la persona.
++        effect(() => {
++            const session = this.controller.session();
++            const tracks = session?.subtitleTracks ?? [];
++            if (!session || !tracks.length) return;
++            const key = `${session.streamUrl}`;
++            if (this.zenitSubsDone === key) return;
++            this.zenitSubsDone = key;
++            untracked(() => {
++                let mode = 'forced';
++                let audioLang = 'es';
++                try {
++                    const prefs = JSON.parse(localStorage.getItem('zenit.language') || '{}');
++                    mode = prefs.subMode ?? 'forced';
++                    audioLang = prefs.audioLang || 'es';
++                } catch {
++                    /* por defecto */
++                }
++                if (mode !== 'forced') return;
++                const audio = (session.audioTracks ?? []).find((t) => t.selected);
++                const want = zenitLang(audio?.language) ?? audioLang;
++                const same = tracks.filter((t) => zenitLang(t.language) === want);
++                const flagged = tracks.find((t) => t.forced && zenitLang(t.language) === want);
++                const pick = flagged ?? (same.length >= 2 ? same[0] : undefined);
++                const current = tracks.find((t) => t.selected);
++                if (pick && current?.id !== pick.id)
++                    void this.controller.setSubtitleTrack(pick.id);
++                else if (!pick && current) void this.controller.setSubtitleTrack(-1);
++            });
++        });
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +738,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +772,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
@@ -2505,7 +2739,7 @@ index 9e51ba8..9fff510 100644
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1027,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1061,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
@@ -2513,6 +2747,23 @@ index 9e51ba8..9fff510 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
+@@ -1056,3 +1126,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+ }
+ 
+ export type EmbeddedMpvAudioTrackView = EmbeddedMpvAudioTrack;
++
++/** Código de idioma corto: "spa", "es-ES", "Spanish" → "es". */
++function zenitLang(value: string | undefined | null): string | undefined {
++    const v = (value ?? '').trim().toLowerCase();
++    if (!v || v === 'und') return undefined;
++    const map: Record<string, string> = {
++        spa: 'es', esp: 'es', spanish: 'es', español: 'es', castellano: 'es',
++        eng: 'en', english: 'en', fre: 'fr', fra: 'fr', ita: 'it', por: 'pt',
++        ger: 'de', deu: 'de', cat: 'ca',
++    };
++    if (map[v]) return map[v];
++    return v.split(/[-_]/)[0].slice(0, 2);
++}
 diff --git a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
 index 3e39174..5dd94ad 100644
 --- a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html

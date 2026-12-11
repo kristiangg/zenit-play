@@ -174,9 +174,19 @@ if (!env.ZENIT_PANEL_PASSWORD) {
     process.exit(0);
 }
 const { token: admin } = await panelRequest('/api/admin/login', null, { password: env.ZENIT_PANEL_PASSWORD });
-const versions = await panelRequest('/api/admin/app-version', admin);
-for (const [platform, url] of Object.entries(published)) {
-    versions[platform] = { ...(versions[platform] || {}), build, url };
+// Cada app se publica en cuanto termina; dos a la vez podrían pisarse al
+// guardar, así que se comprueba y, si falta lo nuestro, se repite.
+for (let attempt = 1; ; attempt++) {
+    const versions = await panelRequest('/api/admin/app-version', admin);
+    for (const [platform, url] of Object.entries(published)) {
+        if ((versions[platform]?.build ?? 0) > build) continue; // ya hay una más nueva
+        versions[platform] = { ...(versions[platform] || {}), build, url };
+    }
+    await panelRequest('/api/admin/app-version', admin, versions);
+    await new Promise((r) => setTimeout(r, 1500 + Math.random() * 2500));
+    const check = await panelRequest('/api/admin/app-version', admin);
+    const missing = Object.keys(published).filter((p) => (check[p]?.build ?? 0) < build);
+    if (!missing.length) break;
+    if (attempt >= 5) fail(`No se ha podido guardar en el panel: ${missing.join(', ')}`);
 }
-await panelRequest('/api/admin/app-version', admin, versions);
 notice(`Publicada la compilación ${build} (${Object.keys(published).join(', ')}): las apps avisarán al abrirse.`);

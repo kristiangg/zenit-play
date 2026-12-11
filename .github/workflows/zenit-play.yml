@@ -88,6 +88,8 @@ jobs:
     if: ${{ inputs.android }}
     name: Android (apk)
     needs: preparar
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -181,9 +183,49 @@ jobs:
           if-no-files-found: error
           retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
 
+      # Se publica en cuanto termina esta app, sin esperar a las demás.
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ needs.preparar.outputs.ref }}"
+          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "${{ github.event.repository.default_branch }}" \
+              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
+              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
+              || true  # otra app la ha creado a la vez
+          fi
+          gh release upload "$TAG" salida/* --clobber
+
+      - name: Descargar el publicador de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenitpub
+          sparse-checkout: zenit
+
+      - name: Publicar en Dropbox y avisar a las apps
+        env:
+          ZENIT_BUILD: ${{ github.run_number }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
+          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
+          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
+          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
+        shell: bash
+        run: node _zenitpub/zenit/publish.mjs salida
+
   mac:
     name: Mac ${{ matrix.arch }}
     needs: preparar
+    permissions:
+      contents: write
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -326,10 +368,53 @@ jobs:
           if-no-files-found: error
           retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
 
+      # Se publica en cuanto termina esta app, sin esperar a las demás.
+      - name: Subir a Releases
+        if: ${{ matrix.enabled }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ needs.preparar.outputs.ref }}"
+          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "${{ github.event.repository.default_branch }}" \
+              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
+              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
+              || true  # otra app la ha creado a la vez
+          fi
+          gh release upload "$TAG" salida/* --clobber
+
+      - name: Descargar el publicador de Zenit Play
+        if: ${{ matrix.enabled }}
+        uses: actions/checkout@v7
+        with:
+          path: _zenitpub
+          sparse-checkout: zenit
+
+      - name: Publicar en Dropbox y avisar a las apps
+        if: ${{ matrix.enabled }}
+        env:
+          ZENIT_BUILD: ${{ github.run_number }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
+          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
+          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
+          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
+        shell: bash
+        run: node _zenitpub/zenit/publish.mjs salida
+
   windows:
     if: ${{ inputs.windows }}
     name: Windows x64
     needs: preparar
+    permissions:
+      contents: write
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -431,43 +516,29 @@ jobs:
           if-no-files-found: error
           retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
 
-  publicar:
-    name: Publicar en Releases
-    needs: [preparar, android, mac, windows]
-    if: ${{ always() && !cancelled() && (needs.android.result == 'success' || needs.mac.result == 'success' || needs.windows.result == 'success') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          path: salida
-          merge-multiple: true
-
-      - name: Crear la release
+      # Se publica en cuanto termina esta app, sin esperar a las demás.
+      - name: Subir a Releases
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          ls -lh salida
           VER="${{ needs.preparar.outputs.ref }}"
           TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
-          # Si se repite un trabajo (p. ej. el Mac), la release ya existe: se añaden los archivos.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" salida/* --clobber
-          else
-            gh release create "$TAG" salida/* \
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
               --target "${{ github.event.repository.default_branch }}" \
               --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
-              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe."
+              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
+              || true  # otra app la ha creado a la vez
           fi
+          gh release upload "$TAG" salida/* --clobber
 
       - name: Descargar el publicador de Zenit Play
         uses: actions/checkout@v7
         with:
-          path: _zenit
+          path: _zenitpub
           sparse-checkout: zenit
 
       - name: Publicar en Dropbox y avisar a las apps
@@ -480,4 +551,5 @@ jobs:
           DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
           DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
           ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
-        run: node _zenit/zenit/publish.mjs salida
+        shell: bash
+        run: node _zenitpub/zenit/publish.mjs salida

@@ -630,3 +630,20 @@ main.live-page { position: relative; }
 .tv-up-next__thumb {
     opacity: 0.85;
 }
+
+/* Aviso de "mantener OK = favorito". */
+.zenit-fav-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 64px;
+    transform: translateX(-50%);
+    z-index: 10000;
+    padding: 16px 28px;
+    border-radius: 14px;
+    background: rgba(27, 21, 48, 0.94);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 600;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}

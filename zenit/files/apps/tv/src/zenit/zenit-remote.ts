@@ -127,6 +127,91 @@ function installEndTime(): void {
  * ◀ sin nada más a la izquierda (p. ej. el primer episodio de una serie):
  * se va al menú lateral, como desde cualquier otro sitio.
  */
+/**
+ * Mantener pulsado OK sobre una película, serie o canal la marca (o quita)
+ * de favoritos sin entrar. Pulsar y soltar enseguida la abre, como siempre.
+ */
+const LONG_PRESS_MS = 650;
+const FAVORITE_CARDS = '.poster-card, .channel-card, .live-layout .channel';
+
+function installLongPressFavorite(): void {
+    let pressed: { el: HTMLElement; long: boolean; timer: number } | null = null;
+    const isOk = (event: KeyboardEvent) =>
+        event.key === 'Enter' || event.keyCode === 13 || event.keyCode === 23;
+    const card = () => {
+        const el = document.activeElement as HTMLElement | null;
+        return el?.matches?.(FAVORITE_CARDS) ? el : null;
+    };
+    window.addEventListener(
+        'keydown',
+        (event) => {
+            if (!isOk(event)) return;
+            if (pressed) {
+                // Repeticiones mientras se mantiene: no hacen nada más.
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                return;
+            }
+            if (document.querySelector('[data-tv-modal], .native-player.fullscreen')) return;
+            const el = card();
+            if (!el || event.repeat) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const state = {
+                el,
+                long: false,
+                timer: window.setTimeout(() => {
+                    state.long = true;
+                    toggleFavorite(el);
+                }, LONG_PRESS_MS),
+            };
+            pressed = state;
+        },
+        true
+    );
+    window.addEventListener(
+        'keyup',
+        (event) => {
+            if (!isOk(event) || !pressed) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const { el, long, timer } = pressed;
+            clearTimeout(timer);
+            pressed = null;
+            if (!long && el.isConnected) el.click();
+        },
+        true
+    );
+    // Si la app se va a segundo plano con el botón pulsado.
+    window.addEventListener('blur', () => {
+        if (pressed) clearTimeout(pressed.timer);
+        pressed = null;
+    });
+}
+
+function toggleFavorite(el: HTMLElement): void {
+    const w = window as unknown as {
+        __zenitItems?: Map<string, unknown>;
+        __zenitTv?: { favorite(item: unknown): Promise<void> | void; isFavorite(item: unknown): boolean };
+    };
+    const item = w.__zenitItems?.get(el.dataset.focus ?? '');
+    const model = w.__zenitTv;
+    if (!item || !model?.favorite) return;
+    const was = model.isFavorite(item);
+    void Promise.resolve(model.favorite(item)).catch(() => undefined);
+    favoriteToast(was ? 'Quitado de favoritos' : '♥ Añadido a favoritos');
+}
+
+function favoriteToast(text: string): void {
+    document.getElementById('zenit-fav-toast')?.remove();
+    const box = document.createElement('div');
+    box.id = 'zenit-fav-toast';
+    box.className = 'zenit-fav-toast';
+    box.textContent = text;
+    document.body.append(box);
+    setTimeout(() => box.remove(), 1800);
+}
+
 function installLeftToMenu(): void {
     document.addEventListener(
         'keydown',
@@ -162,6 +247,7 @@ function installLeftToMenu(): void {
 export function installRemote(): void {
     installEndTime();
     installLeftToMenu();
+    installLongPressFavorite();
     document.addEventListener(
         'keydown',
         (event) => {
