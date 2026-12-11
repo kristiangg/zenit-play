@@ -154,6 +154,8 @@ function adopt(el: HTMLVideoElement): void {
             if (st.src) {
                 st.loadedUrl = st.src;
                 st.sent = false;
+                // Película o episodio: "0:00" mientras carga, no "EN DIRECTO".
+                if (!isLive(st.src)) st.duration = 0;
             } else {
                 if (st.loadedUrl) video('stop');
                 st.loadedUrl = '';

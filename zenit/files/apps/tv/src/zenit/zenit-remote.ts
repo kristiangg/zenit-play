@@ -89,7 +89,42 @@ function arrow(event: KeyboardEvent): number {
     return 0;
 }
 
+// ---------------------------------------------------------------- hora de fin
+
+function hhmm(date: Date): string {
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "Acabas a las 22:47" en películas y episodios (se mueve si está en pausa). */
+function installEndTime(): void {
+    let box: HTMLElement | null = null;
+    setInterval(() => {
+        const kind = tv()?.playing?.kind;
+        const player = document.querySelector('.native-player.fullscreen');
+        const v = document.querySelector<HTMLVideoElement>('.native-player video');
+        const { now, total } = videoTimes();
+        const dormant = !!document.querySelector('.player-controls.dormant');
+        const show =
+            !!player && !!kind && kind !== 'live' && total > 0 && !dormant && !!v;
+        if (!show) {
+            box?.classList.remove('on');
+            return;
+        }
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'zenit-ends';
+            document.body.append(box);
+        }
+        const end = hhmm(new Date(Date.now() + Math.max(0, total - now) * 1000));
+        box.textContent = v!.paused
+            ? `En pausa · si sigues ahora, acabas a las ${end}`
+            : `Acabas a las ${end}`;
+        box.classList.add('on');
+    }, 1000);
+}
+
 export function installRemote(): void {
+    installEndTime();
     document.addEventListener(
         'keydown',
         (event) => {

@@ -261,3 +261,22 @@ html.zenit-native-video .native-player video {
 html.zenit-video-fs #zenit-osd {
     visibility: visible;
 }
+
+/* "Acabas a las…" a pantalla completa. */
+#zenit-ends {
+    position: fixed;
+    right: var(--tv-safe-x, 64px);
+    bottom: calc(var(--tv-safe-y, 48px) + 150px);
+    z-index: 25;
+    padding: 12px 22px;
+    border-radius: 10px;
+    background: rgb(13 10 24 / 78%);
+    color: var(--tv-text);
+    font-size: 26px;
+    font-weight: 600;
+    display: none;
+    visibility: visible;
+}
+#zenit-ends.on {
+    display: block;
+}

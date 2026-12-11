@@ -423,6 +423,41 @@ export const EXACT: Record<string, string> = {
     Español: 'Español',
     Italiano: 'Italiano',
 
+    // Más textos
+    'PICK UP WHERE YOU LEFT OFF': 'SIGUE DONDE LO DEJASTE',
+    EPISODE: 'EPISODIO',
+    '⋯ Episode options': '⋯ Opciones del episodio',
+    'Episode options': 'Opciones del episodio',
+    'Saved TV data': 'Datos guardados',
+    'Checking…': 'Comprobando…',
+    Connected: 'Conectado',
+    'Connecting…': 'Conectando…',
+    'Not checked': 'Sin comprobar',
+    'Favorites stay on this TV.': 'Los favoritos se guardan en esta TV.',
+    'Not synchronized': 'Sin sincronizar',
+    'Retry saving favorite': 'Reintentar',
+    'Live TV': 'TV en directo',
+    'TV service': 'Servicio de la app',
+    'Stored lists failed.': 'No se ha podido guardar la lista.',
+    'The source changed.': 'Tu lista ha cambiado.',
+    'Too little space for stored lists.': 'No hay espacio en la TV para guardar la lista.',
+    'The provider closed.': 'El proveedor cortó la conexión.',
+    'The request was cancelled.': 'Se ha cancelado.',
+    'Stored lists were deleted.': 'Se han borrado las listas guardadas.',
+    'Portal search is incomplete.': 'La búsqueda no se ha completado.',
+    'Series lookup is incomplete.': 'No se ha encontrado la serie completa.',
+    'Unsupported TV data version.': 'Datos guardados de otra versión.',
+    'Local TV data could not be read.': 'No se han podido leer los datos de la TV.',
+    'The save was refused.': 'No se ha podido guardar.',
+    'The save was aborted.': 'Se ha cancelado el guardado.',
+    'Load saved TV data before making changes.': 'Espera a que carguen los datos.',
+    'Check the TV settings fields.': 'Revisa los ajustes.',
+    'Enter a TMDB key on your phone or disable metadata.':
+        'Escribe una clave de TMDB o desactiva la información.',
+    'Close other IPTVnator TV windows to upgrade local storage.':
+        'Cierra otras ventanas de la app para actualizar los datos.',
+    'Stored lists are open in another window.': 'La lista está abierta en otra ventana.',
+    'Library & sync': 'Biblioteca',
     // Avisos y errores frecuentes
     Dismiss: 'Cerrar',
     'Edit sources': 'Mi cuenta',
@@ -480,6 +515,24 @@ export const EXACT: Record<string, string> = {
 
 const DAY: Record<string, string> = { today: 'hoy', yesterday: 'ayer' };
 
+/** "1 h 53 min" → segundos (para decir a qué hora acabas). */
+function spanSeconds(span: string): number {
+    if (/^</.test(span.trim())) return 30;
+    const h = /(\d+)\s*h/.exec(span);
+    const m = /(\d+)\s*min/.exec(span);
+    return (h ? Number(h[1]) * 3600 : 0) + (m ? Number(m[1]) * 60 : 0);
+}
+
+/** " · acabas a las 22:47" si se empieza a ver ahora. */
+function endsAt(span: string): string {
+    const seconds = spanSeconds(span);
+    if (!seconds) return '';
+    const end = new Date(Date.now() + seconds * 1000);
+    const hh = String(end.getHours()).padStart(2, '0');
+    const mm = String(end.getMinutes()).padStart(2, '0');
+    return ` · acabas a las ${hh}:${mm}`;
+}
+
 /** "11:10 PM" → "23:10" (si la TV está en inglés las horas llegan así). */
 function clock(text: string): string {
     const m = /^(\d{1,2}):(\d{2})\s*([AP])\.?\s*M\.?$/i.exec(text.trim());
@@ -523,8 +576,20 @@ export const PATTERNS: [RegExp, string | ((...m: string[]) => string)][] = [
         /^Playback did not start \((.+)\)\. Press Play to retry\..*$/,
         () => 'No se ha podido reproducir aquí. Se abre el reproductor de Android…',
     ],
-    [/^(\d+) min left$/, (_all, n) => `Quedan ${n} min`],
-    [/^(\d+) h left$/, (_all, n) => (n === '1' ? 'Queda 1 h' : `Quedan ${n} h`)],
+    [
+        /^(.+) watched · (.+) left$/,
+        (_a, w, l) => `${w} vistos · quedan ${l}${endsAt(l)}`,
+    ],
+    [/^(.+ (?:min|h)) watched$/, (_a, w) => `${w} vistos`],
+    [/^(.+ (?:min|h)) left$/, (_a, l) => `Quedan ${l}${endsAt(l)}`],
+    [/^Episode options · (.+)$/, (_a, rest) => `Opciones del episodio · ${rest}`],
+    [/^(.+): viewing progress$/, (_a, t) => `${t}: progreso`],
+    [/^Up next · (.+)$/, (_a, c) => `A continuación · ${c}`],
+    [/^TMDB key is valid\.(.*)$/, (_a, r) => `La clave de TMDB es válida.${r}`],
+    [
+        /^TMDB settings saved on this TV\. Metadata is (.+)\.$/,
+        (_a, st) => `Ajustes de TMDB guardados. Información ${st}.`,
+    ],
     [/^(\d+)h (\d+)m left$/, (_a, h, m) => `Quedan ${h} h ${m} min`],
     [/^(.+) MB of (.+) MB$/, (_a, a, b) => `${a} MB de ${b} MB`],
     [/^Searching this portal for “$/, () => 'Buscando «'],
