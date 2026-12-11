@@ -132,6 +132,8 @@ function installNativeFallback(): void {
                     : target.currentSrc || target.src;
             if (!video || !/^https?:\/\//i.test(url)) return;
             if (nativeFailed.has(url)) return;
+            // Solo a pantalla completa: un fallo en una vista previa no abre nada.
+            if (!video.closest('.native-player.fullscreen')) return;
             // Un mismo fallo puede llegar por <source> y por <video>.
             if (url === lastUrl && Date.now() - lastAt < 5000) return;
             lastUrl = url;
@@ -267,6 +269,7 @@ async function playLive(url: string): Promise<NativeResult | null> {
 function installNativePlayer(): void {
     let current: { kind: string; url: string } | null = null;
     shellWindow().__zenitPlayer = {
+        livePreview: false,
         current: (kind: string, url: string) => {
             current = { kind, url };
         },

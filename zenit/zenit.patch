@@ -262,15 +262,17 @@ index 89121af..9722fc9 100644
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
-index abf0b4c..4957494 100644
+index abf0b4c..58d11ac 100644
 --- a/libs/tv/data-access/src/player.ts
 +++ b/libs/tv/data-access/src/player.ts
-@@ -1,6 +1,22 @@
+@@ -1,6 +1,24 @@
  import { Media, Playback, Progress } from '@iptvnator/tv/util';
  import { tvLog } from './tv-log';
  
 +/** Zenit Play: puente con el reproductor nativo de Android (android-shell.ts). */
 +interface ZenitPlayer {
++    /** false: los canales en directo no se previsualizan en la página. */
++    livePreview?: boolean;
 +    current(kind: string, url: string): void;
 +    play(
 +        url: string,
@@ -288,7 +290,7 @@ index abf0b4c..4957494 100644
  /** The stream's file type from its path, never the address itself. */
  function mediaType(url: string) {
      try {
-@@ -139,6 +155,44 @@ export class NativePlayer {
+@@ -139,6 +157,50 @@ export class NativePlayer {
          this.revision = revision;
          this.lastPlayback = { sourceId: item.sourceId, url: playback.url };
          this.opened = Date.now();
@@ -297,6 +299,12 @@ index abf0b4c..4957494 100644
 +        const zenit = (window as unknown as { __zenitPlayer?: ZenitPlayer })
 +            .__zenitPlayer;
 +        zenit?.current(item.kind, playback.url);
++        if (zenit && item.kind === 'live' && zenit.livePreview === false) {
++            // El WebView no reproduce bien estos canales: sin vista previa;
++            // OK otra vez lo abre en el reproductor de Android.
++            this.changed();
++            return;
++        }
 +        if (zenit && item.kind !== 'live') {
 +            const result = await zenit.play(
 +                playback.url,
@@ -351,6 +359,20 @@ index f66a15a..c11035b 100644
      if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
      return undefined;
  }
+diff --git a/libs/tv/data-access/src/xtream-rows.ts b/libs/tv/data-access/src/xtream-rows.ts
+index 5f1de9b..2c1a2bf 100644
+--- a/libs/tv/data-access/src/xtream-rows.ts
++++ b/libs/tv/data-access/src/xtream-rows.ts
+@@ -32,6 +32,9 @@ const LIST_FIELDS = [
+     'genre',
+     'genres_str',
+     'country',
++    // Zenit Play: canales con "lo emitido" (catch-up)
++    'tv_archive',
++    'tv_archive_duration',
+ ] as const;
+ 
+ const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
 index efdee1c..189a9cc 100644
 --- a/libs/tv/feature/src/app.tsx
@@ -382,18 +404,51 @@ index efdee1c..189a9cc 100644
                  ) : r.view === 'settings' ? (
                      <Settings
                          tv={tv}
+diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
+index e412b98..618c32d 100644
+--- a/libs/tv/feature/src/live-channels.tsx
++++ b/libs/tv/feature/src/live-channels.tsx
+@@ -101,7 +101,21 @@ export function LiveChannels({
+                                 </span>
+                                 <ChannelLogo src={item.poster} />
+                                 <span>
+-                                    <strong>{item.title}</strong>
++                                    <strong>
++                                        {/* Zenit Play: reloj en canales con lo emitido */}
++                                        {Number(
++                                            (item.raw as Record<string, unknown> | undefined)
++                                                ?.tv_archive
++                                        ) === 1 ? (
++                                            <span
++                                                class="zenit-archive-mark"
++                                                aria-label="Con lo emitido"
++                                            >
++                                                🕘{' '}
++                                            </span>
++                                        ) : null}
++                                        {item.title}
++                                    </strong>
+                                     <small>
+                                         {tv.playing?.id === item.id
+                                             ? tv.player.current
 diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
-index 28e91b4..c447218 100644
+index 28e91b4..fbc959b 100644
 --- a/libs/tv/feature/src/live.tsx
 +++ b/libs/tv/feature/src/live.tsx
-@@ -84,6 +84,25 @@ export function Live({
+@@ -84,6 +84,31 @@ export function Live({
                                      : '♡ Save channel'}
                              </button>
                          ) : null}
 +                        {/* Zenit Play: lo ya emitido (catch-up) en Android TV. */}
 +                        {selected &&
 +                        (window as unknown as { __zenitCatchup?: unknown })
-+                            .__zenitCatchup ? (
++                            .__zenitCatchup &&
++                        ((selected.raw as Record<string, unknown> | undefined)
++                            ?.tv_archive === undefined ||
++                            Number(
++                                (selected.raw as Record<string, unknown>)
++                                    .tv_archive
++                            ) === 1) ? (
 +                            <button
 +                                data-focus="live-catchup"
 +                                onClick={() =>

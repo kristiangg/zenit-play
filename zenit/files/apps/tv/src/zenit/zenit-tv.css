@@ -172,3 +172,8 @@ aside {
     font-size: var(--tv-type-meta);
     color: var(--tv-live);
 }
+
+.zenit-archive-mark {
+    font-size: 0.85em;
+    opacity: 0.9;
+}
