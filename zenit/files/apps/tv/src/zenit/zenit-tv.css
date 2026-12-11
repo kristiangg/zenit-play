@@ -411,3 +411,38 @@ html.zenit-video-fs #zenit-osd {
     gap: 14px;
     margin-top: 18px;
 }
+
+/* ---- Grabaciones ---- */
+.zenit-recording-on {
+    color: #ff6b6b;
+}
+.zenit-recordings {
+    margin-top: 10px;
+}
+.zenit-download.recording .zenit-download-info span {
+    color: #ff8c8c;
+}
+.zenit-time-picker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 10px 0 14px;
+    font-size: 40px;
+}
+.zenit-time-picker .zenit-time-part {
+    font-size: 40px;
+    min-width: 110px;
+    padding: 14px 22px;
+    font-variant-numeric: tabular-nums;
+}
+.zenit-time-picker .zenit-time-part:first-child {
+    min-width: 230px;
+    font-size: 30px;
+    text-transform: capitalize;
+}
+.zenit-download {
+    flex-wrap: wrap;
+}
+.zenit-download-info {
+    min-width: 520px;
+}

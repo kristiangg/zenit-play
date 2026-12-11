@@ -73,6 +73,8 @@ final class ZenitDownloads {
     private Listener listener;
     private Entry active;
     private volatile boolean stopActive;
+    /** Mientras se graba, las descargas esperan (la cuenta suele tener una sola conexión). */
+    private volatile boolean held;
     private long lastNotify;
 
     private ZenitDownloads(Context context) {
@@ -115,6 +117,24 @@ final class ZenitDownloads {
             default:
                 break;
         }
+    }
+
+    /** ¿Hay una descarga en marcha? */
+    synchronized boolean busy() {
+        return active != null;
+    }
+
+    /** Las grabaciones paran (y luego reanudan) la descarga en curso. */
+    void hold(boolean value) {
+        synchronized (this) {
+            held = value;
+            if (value && active != null) {
+                active.status = "queued"; // vuelve a la cola y sigue donde iba
+                stopActive = true;
+            }
+        }
+        if (!value) worker.execute(this::runQueue);
+        notifyChanged(true);
     }
 
     /** Fichero local ya descargado de un título, o null. */
@@ -200,6 +220,10 @@ final class ZenitDownloads {
             Entry next;
             synchronized (this) {
                 if (active != null) return;
+                if (held) {
+                    ZenitDownloadService.release(context);
+                    return;
+                }
                 next = null;
                 for (int i = entries.size() - 1; i >= 0; i--) {
                     if ("queued".equals(entries.get(i).status)) {
@@ -208,7 +232,7 @@ final class ZenitDownloads {
                     }
                 }
                 if (next == null) {
-                    ZenitDownloadService.stop(context);
+                    ZenitDownloadService.release(context);
                     return;
                 }
                 active = next;
@@ -221,6 +245,10 @@ final class ZenitDownloads {
             synchronized (this) {
                 active = null;
                 save();
+                if (held) {
+                    ZenitDownloadService.release(context);
+                    return;
+                }
             }
             notifyChanged(true);
         }
@@ -366,6 +394,7 @@ final class ZenitDownloads {
                 items.add(m);
             }
             state.put("items", items);
+            state.put("held", held);
             state.put("volumes", volumes());
             json = Json.write(state);
         }

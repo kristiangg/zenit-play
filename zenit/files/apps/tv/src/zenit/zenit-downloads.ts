@@ -78,7 +78,7 @@ function displayTitle(item: MediaLike): string {
 
 // ---------------------------------------------------------------- diálogo
 
-function dialog(title: string): {
+export function dialog(title: string): {
     body: HTMLElement;
     close: () => void;
 } {
@@ -123,14 +123,14 @@ function dialog(title: string): {
     return { body, close };
 }
 
-function line(text: string, cls = 'muted'): HTMLElement {
+export function line(text: string, cls = 'muted'): HTMLElement {
     const p = document.createElement('p');
     p.className = cls;
     p.textContent = text;
     return p;
 }
 
-function button(text: string, onClick: () => void): HTMLButtonElement {
+export function button(text: string, onClick: () => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.className = 'zenit-catchup-item';
     b.textContent = text;

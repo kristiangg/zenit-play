@@ -615,12 +615,13 @@ index e412b98..c55a005 100644
                          {tv.catalogError}{' '}
                          <button onClick={tv.loadMore}>Retry loading</button>
 diff --git a/libs/tv/feature/src/live.tsx b/libs/tv/feature/src/live.tsx
-index 28e91b4..581fe4f 100644
+index 28e91b4..a0f9c62 100644
 --- a/libs/tv/feature/src/live.tsx
 +++ b/libs/tv/feature/src/live.tsx
-@@ -1,5 +1,10 @@
+@@ -1,5 +1,11 @@
  import { isBackKey } from '@iptvnator/tv/util';
  import { LiveChannels } from './live-channels';
++import { RecordButton } from './zenit-recordings-view';
 +import {
 +    LiveCategoryColumn,
 +    focusCategoryColumn,
@@ -629,7 +630,7 @@ index 28e91b4..581fe4f 100644
  import { useLiveBrowse } from './use-live-browse';
  import { useEffect, useRef } from 'preact/hooks';
  import { TvModel } from './use-tv';
-@@ -21,22 +26,79 @@ export function Live({
+@@ -21,22 +27,79 @@ export function Live({
          if (guide.current) guide.current.scrollTop = 0;
      }, [tv.selected?.id]);
      const selected = tv.selected;
@@ -717,10 +718,19 @@ index 28e91b4..581fe4f 100644
              <section class="live-information">
                  <div class="preview-placeholder">
                      {tv.playing ? (
-@@ -84,6 +146,31 @@ export function Live({
+@@ -84,6 +147,40 @@ export function Live({
                                      : '♡ Save channel'}
                              </button>
                          ) : null}
++                        {/* Zenit Play: grabar ahora o programar. */}
++                        <RecordButton
++                            channel={selected}
++                            epg={tv.epg.map((p) => ({
++                                start: Number(p.start),
++                                end: Number(p.end),
++                                title: p.title,
++                            }))}
++                        />
 +                        {/* Zenit Play: lo ya emitido (catch-up) en Android TV. */}
 +                        {selected &&
 +                        (window as unknown as { __zenitCatchup?: unknown })
@@ -749,7 +759,7 @@ index 28e91b4..581fe4f 100644
                      </div>
                  </div>
                  <div
-@@ -146,6 +233,11 @@ export function Live({
+@@ -146,6 +243,11 @@ export function Live({
                      ) : null}
                  </div>
              </section>
@@ -1091,10 +1101,10 @@ index 9e51ba8..9fff510 100644
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
-index 96cb60e..5303916 100644
+index 96cb60e..986421c 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
 +++ b/tv-shell/android/app/src/main/AndroidManifest.xml
-@@ -7,6 +7,11 @@
+@@ -7,6 +7,14 @@
      <uses-permission android:name="android.permission.INTERNET" />
      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
      <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -1103,10 +1113,13 @@ index 96cb60e..5303916 100644
 +    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 +    <!-- Zenit Play: actualizarse sola (Android pide permiso la primera vez) -->
 +    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
++    <!-- Zenit Play: grabaciones programadas (despertar a su hora y tras encender la tele) -->
++    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
++    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
  
      <!-- TV devices: no touch screen, Leanback optional (Fire TV uses the plain launcher). -->
      <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-@@ -76,6 +81,21 @@
+@@ -76,6 +84,30 @@
              </intent-filter>
          </activity>
  
@@ -1119,6 +1132,15 @@ index 96cb60e..5303916 100644
 +                android:name="android.support.FILE_PROVIDER_PATHS"
 +                android:resource="@xml/zenit_update_paths" />
 +        </provider>
++
++        <receiver
++            android:name=".ui.ZenitRecordingReceiver"
++            android:exported="false">
++            <intent-filter>
++                <action android:name="android.intent.action.BOOT_COMPLETED" />
++                <action android:name="org.tvshell.iptvnator.ZENIT_RECORDING" />
++            </intent-filter>
++        </receiver>
 +
 +        <service
 +            android:name=".ui.ZenitDownloadService"
@@ -1142,7 +1164,7 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..7717ca3 100644
+index daa7735..744680a 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 @@ -116,6 +116,8 @@ public class MainActivity extends ComponentActivity {
@@ -1154,7 +1176,7 @@ index daa7735..7717ca3 100644
      private TouchWindowInsets touchWindowInsets;
      private boolean tvDevice;
      private View splash;
-@@ -245,6 +247,10 @@ public class MainActivity extends ComponentActivity {
+@@ -245,6 +247,12 @@ public class MainActivity extends ComponentActivity {
          s.setJavaScriptCanOpenWindowsAutomatically(false);
          s.setUserAgentString(s.getUserAgentString() + " IPTVnator/" + versionName());
          webView.setBackgroundColor(Color.BLACK);
@@ -1162,10 +1184,12 @@ index daa7735..7717ca3 100644
 +        // Zenit Play: descargas → la página recibe el estado en window.__zenitDownloadsEvent.
 +        ZenitDownloads.get(this).setListener(json ->
 +            js("window.__zenitDownloadsEvent&&window.__zenitDownloadsEvent(" + json + ")"));
++        ZenitRecordings.get(this).setListener(json ->
++            js("window.__zenitRecordingsEvent&&window.__zenitRecordingsEvent(" + json + ")"));
          webView.setFocusable(true);
          webView.setFocusableInTouchMode(true);
          webView.setWebViewClient(new WebViewClient() {
-@@ -444,6 +450,7 @@ public class MainActivity extends ComponentActivity {
+@@ -444,6 +452,7 @@ public class MainActivity extends ComponentActivity {
      }
  
      private void load() {
@@ -1173,7 +1197,7 @@ index daa7735..7717ca3 100644
          if (webView == null) {
              recreate();
              return;
-@@ -969,6 +976,24 @@ public class MainActivity extends ComponentActivity {
+@@ -969,6 +978,29 @@ public class MainActivity extends ComponentActivity {
              + ";window.iptvnatorAndroidScopedCheckpoints=true;window.dispatchEvent(new Event('iptvnator:android-playback-availability'))");
      }
  
@@ -1183,6 +1207,11 @@ index daa7735..7717ca3 100644
 +    void zenitUpdate(String op, Object payload) {
 +        if (zenitUpdater == null) zenitUpdater = new ZenitUpdater(this, this::js);
 +        zenitUpdater.command(op, payload);
++    }
++
++    /** Zenit Play: órdenes de la página para las grabaciones. */
++    void zenitRecordings(String op, Object payload) {
++        ZenitRecordings.get(this).command(op, payload);
 +    }
 +
 +    /** Zenit Play: órdenes de la página para las descargas. */
@@ -1198,7 +1227,7 @@ index daa7735..7717ca3 100644
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1388,6 +1413,7 @@ public class MainActivity extends ComponentActivity {
+@@ -1388,6 +1420,7 @@ public class MainActivity extends ComponentActivity {
      @Override
      protected void onPause() {
          resumed = false;
@@ -1206,7 +1235,7 @@ index daa7735..7717ca3 100644
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
          if (webView != null) {
-@@ -1474,6 +1500,11 @@ public class MainActivity extends ComponentActivity {
+@@ -1474,6 +1507,12 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);
@@ -1215,19 +1244,23 @@ index daa7735..7717ca3 100644
 +            zenitVideo = null;
 +        }
 +        ZenitDownloads.get(this).setListener(null);
++        ZenitRecordings.get(this).setListener(null);
          if (webView != null) {
              webView.loadUrl("about:blank");
              root.removeView(webView); // destroy() must not run on an attached WebView
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-index 557d03e..8ce0cdd 100644
+index 557d03e..e919f38 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-@@ -73,6 +73,15 @@ final class TvShellBridge {
+@@ -73,6 +73,18 @@ final class TvShellBridge {
                  if (command.equals("openExternal")) activity.openExternal(url, title);
                  else activity.offerExternal(url, title, command.equals("onPlaybackError"));
                  break;
 +            case "zenitUpdate":
 +                activity.zenitUpdate(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
++                break;
++            case "zenitRecordings":
++                activity.zenitRecordings(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
 +                break;
 +            case "zenitDownloads":
 +                activity.zenitDownloads(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);

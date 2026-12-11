@@ -10,6 +10,7 @@
  */
 import { isAndroidShell, shellPost } from './android-shell';
 import { isDownloaded } from './zenit-downloads';
+import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordings';
 
 interface AudioTrack {
     group: number;
@@ -185,11 +186,20 @@ function adopt(el: HTMLVideoElement): void {
                     expected = 'local';
                     video('loadLocal', { id, startMs: 0 });
                 } else {
-                    expected = playableUrl(st.loadedUrl);
-                    video('load', {
-                        url: expected,
-                        live: isLive(st.loadedUrl),
-                        startMs: 0,
+                    // Mientras se graba: el mismo canal se ve desde la grabación
+                    // y para otra cosa se avisa antes (una sola conexión).
+                    const loaded = st.loadedUrl;
+                    const live = isLive(loaded);
+                    expected = playableUrl(loaded);
+                    void gatePlayback(id, expected).then((url) => {
+                        if (st.loadedUrl !== loaded) return; // ya se ha abierto otra cosa
+                        if (url === null) {
+                            st.sent = false;
+                            (window as unknown as { __tvShell?: { back(): void } }).__tvShell?.back();
+                            return;
+                        }
+                        expected = url;
+                        video('load', { url, live, startMs: 0 });
                     });
                 }
             } else video('play');
@@ -216,7 +226,7 @@ function onNative(state: NativeState): void {
         state.url &&
         (expected === 'local'
             ? !state.url.startsWith('file:')
-            : state.url !== playableUrl(st.loadedUrl))
+            : state.url !== expected)
     )
         return; // de otro vídeo
     if (typeof state.positionMs === 'number' && !st.seeking)
@@ -275,6 +285,47 @@ function onNative(state: NativeState): void {
     }
 }
 
+// ---------------------------------------------------------------- foco
+
+/**
+ * A pantalla completa la página está oculta (visibility) y no se le puede dar
+ * el foco: al volver, si el foco se ha quedado en el aire, se devuelve a donde
+ * estabas (el canal, la ficha…).
+ */
+let lastFocus: HTMLElement | null = null;
+document.addEventListener(
+    'focusin',
+    (event) => {
+        const el = event.target as HTMLElement;
+        if (el?.closest?.('.native-player, [data-tv-modal]')) return;
+        lastFocus = el;
+    },
+    true
+);
+
+function refocusAfterFullscreen(): void {
+    const attempt = (left: number) =>
+        requestAnimationFrame(() => {
+            const active = document.activeElement as HTMLElement | null;
+            const lost =
+                !active ||
+                active === document.body ||
+                !active.offsetWidth ||
+                !!active.closest('.native-player.fullscreen');
+            if (!lost) return;
+            const candidates = [
+                lastFocus,
+                document.querySelector<HTMLElement>('.channel-pane .channel[aria-pressed="true"]'),
+                document.querySelector<HTMLElement>('[data-focus="detail-play"]'),
+                document.querySelector<HTMLElement>('main button'),
+            ];
+            const target = candidates.find((c) => c?.isConnected && c.offsetWidth);
+            target?.focus();
+            if (document.activeElement !== target && left > 0) attempt(left - 1);
+        });
+    attempt(5);
+}
+
 // ---------------------------------------------------------------- el hueco
 
 let lastRect = '';
@@ -292,8 +343,10 @@ function sync(): void {
         rect.height > 0 &&
         getComputedStyle(frame).display !== 'none';
     const fullscreen = visible && !!frame?.classList.contains('fullscreen');
+    const wasFullscreen = root.classList.contains('zenit-video-fs');
     root.classList.toggle('zenit-video', visible);
     root.classList.toggle('zenit-video-fs', fullscreen);
+    if (wasFullscreen && !fullscreen) refocusAfterFullscreen();
     const key = visible
         ? [rect!.left, rect!.top, rect!.width, rect!.height, innerWidth]
               .map((n) => Math.round(n))
@@ -424,6 +477,16 @@ export function installNativeVideo(): boolean {
         __zenitAudio?: { open(): void };
     };
     w.__zenitVideoEvent = onNative;
+    // Si empiezas a grabar el canal que estás viendo, la imagen pasa a salir de
+    // la grabación: así no se usan dos conexiones a la vez.
+    subscribeRecordings(() => {
+        if (!st.sent || !st.loadedUrl || !isLive(st.loadedUrl)) return;
+        const rec = recordingOf(opening?.url === st.loadedUrl ? opening.id : undefined);
+        if (rec?.tail && expected !== rec.tail) {
+            expected = rec.tail;
+            video('load', { url: rec.tail, live: true, startMs: 0 });
+        }
+    });
     w.__zenitAudio = { open: openAudio };
     const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
         .__zenitPlayer;

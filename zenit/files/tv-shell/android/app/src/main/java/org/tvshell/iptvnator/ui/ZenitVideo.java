@@ -97,6 +97,7 @@ final class ZenitVideo {
             case "loadLocal": {
                 // Solo ficheros que ha descargado la propia app.
                 String file = ZenitDownloads.get(activity).localFile(string(data, "id"));
+                if (file == null) file = ZenitRecordings.get(activity).localFile(string(data, "id"));
                 if (file == null) sendError("No se encuentra la descarga");
                 else load(Uri.fromFile(new java.io.File(file)).toString(), false, number(data, "startMs"));
                 break;

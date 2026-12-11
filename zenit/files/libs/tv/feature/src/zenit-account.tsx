@@ -6,6 +6,7 @@
 import { useState } from 'preact/hooks';
 import type { TvModel } from './use-tv';
 import { DownloadsList } from './zenit-downloads-view';
+import { RecordingsList } from './zenit-recordings-view';
 
 function read(key: string): string {
     try {
@@ -67,6 +68,7 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
     return (
         <div class="zenit-account">
             <DownloadsList tv={tv} />
+            <RecordingsList />
             <h2>Mi cuenta</h2>
             <p class="muted">
                 Tu lista la gestiona Zenit Play: no hace falta configurar nada.

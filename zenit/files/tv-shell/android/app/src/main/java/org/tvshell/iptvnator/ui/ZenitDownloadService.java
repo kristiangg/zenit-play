@@ -33,6 +33,12 @@ public final class ZenitDownloadService extends Service {
         context.stopService(new Intent(context, ZenitDownloadService.class));
     }
 
+    /** Para el servicio solo si no queda ninguna descarga ni grabación en marcha. */
+    static void release(Context context) {
+        if (ZenitDownloads.get(context).busy() || ZenitRecordings.get(context).busy()) return;
+        stop(context);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Notification.Builder builder;
@@ -49,7 +55,7 @@ public final class ZenitDownloadService extends Service {
         Notification notification = builder
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Zenit Play")
-            .setContentText("Descargando…")
+            .setContentText("Descargando o grabando…")
             .setOngoing(true)
             .build();
         try {
