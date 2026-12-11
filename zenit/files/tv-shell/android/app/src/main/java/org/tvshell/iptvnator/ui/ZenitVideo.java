@@ -60,8 +60,11 @@ final class ZenitVideo {
     private long startMs;
     private boolean started;
     // Zenit Play: idioma y subtítulos (Ajustes → Audio y subtítulos).
-    private boolean prefAudioEs = true;
-    private boolean prefForced = true;
+    /** Idioma de audio preferido ("es", "en"…; vacío = el que traiga el vídeo). */
+    private String prefAudioLang = "es";
+    /** forced = forzados automáticos; always = siempre en prefSubLang; off = nunca. */
+    private String prefSubMode = "forced";
+    private String prefSubLang = "es";
     private float prefScale = 1.3f;
     private int prefColor = Color.WHITE;
     private boolean prefBox = false;
@@ -215,7 +218,7 @@ final class ZenitVideo {
         });
         subsDecided = false;
         TrackSelectionParameters.Builder prefs = player.getTrackSelectionParameters().buildUpon();
-        if (prefAudioEs) prefs.setPreferredAudioLanguages("es");
+        if (!prefAudioLang.isEmpty()) prefs.setPreferredAudioLanguages(prefAudioLang);
         // Los subtítulos los elige autoSubtitles() (forzados) o la persona.
         prefs.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
         player.setTrackSelectionParameters(prefs.build());
@@ -279,8 +282,11 @@ final class ZenitVideo {
     private void readPrefs(Object raw) {
         if (!(raw instanceof Map)) return;
         Map<?, ?> m = (Map<?, ?>) raw;
-        if (m.get("audioEs") instanceof Boolean) prefAudioEs = (Boolean) m.get("audioEs");
-        if (m.get("forced") instanceof Boolean) prefForced = (Boolean) m.get("forced");
+        if (m.get("audioLang") instanceof String) prefAudioLang = ((String) m.get("audioLang")).trim();
+        else if (m.get("audioEs") instanceof Boolean) prefAudioLang = (Boolean) m.get("audioEs") ? "es" : "";
+        if (m.get("subMode") instanceof String) prefSubMode = (String) m.get("subMode");
+        else if (m.get("forced") instanceof Boolean) prefSubMode = (Boolean) m.get("forced") ? "forced" : "off";
+        if (m.get("subLang") instanceof String) prefSubLang = ((String) m.get("subLang")).trim();
         if (m.get("scale") instanceof Number) {
             prefScale = Math.max(0.6f, Math.min(2.2f, ((Number) m.get("scale")).floatValue()));
         }
@@ -319,7 +325,9 @@ final class ZenitVideo {
     private void autoSubtitles(Tracks tracks) {
         if (player == null || subsDecided || !tracks.containsType(C.TRACK_TYPE_TEXT)) return;
         subsDecided = true;
-        if (!prefForced) return;
+        if ("off".equals(prefSubMode)) return;
+        boolean always = "always".equals(prefSubMode);
+        String wanted = norm(prefSubLang);
         String audioLang = null;
         for (Tracks.Group g : tracks.getGroups()) {
             if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
@@ -338,10 +346,19 @@ final class ZenitVideo {
                 String label = f.label == null ? "" : f.label.toLowerCase(java.util.Locale.ROOT);
                 boolean forced = (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0
                     || label.contains("forz") || label.contains("forced");
-                if (!forced) continue;
                 String lang = norm(f.language);
-                int score = lang != null && lang.equals(audioLang) ? 3
-                    : "es".equals(lang) ? 2 : lang == null ? 1 : 0;
+                int score;
+                if (always) {
+                    // Siempre en el idioma elegido: mejor los completos que los forzados.
+                    if (wanted == null || !wanted.equals(lang)) continue;
+                    score = forced ? 1 : 2;
+                } else {
+                    if (!forced) continue;
+                    String preferred = norm(prefAudioLang);
+                    score = lang != null && lang.equals(audioLang) ? 3
+                        : lang != null && lang.equals(preferred != null ? preferred : "es") ? 2
+                        : lang == null ? 1 : 0;
+                }
                 if (score > bestScore) {
                     best = g;
                     bestTrack = i;

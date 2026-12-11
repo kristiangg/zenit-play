@@ -1,9 +1,72 @@
+diff --git a/apps/electron-backend/src/app/events/settings.events.ts b/apps/electron-backend/src/app/events/settings.events.ts
+index abc753b..0595b34 100644
+--- a/apps/electron-backend/src/app/events/settings.events.ts
++++ b/apps/electron-backend/src/app/events/settings.events.ts
+@@ -89,6 +89,14 @@ ipcMain.handle('SETTINGS_UPDATE', (_event, arg) => {
+             normalizeEmbeddedMpvExtraOptions(arg.embeddedMpvExtraOptions)
+         );
+     }
++    // Zenit Play: idioma de audio y subtítulos (Ajustes → Reproducción).
++    const zenitLanguage = (arg as { zenitLanguage?: unknown }).zenitLanguage;
++    if (typeof zenitLanguage === 'string') {
++        (store as unknown as { set(key: string, value: unknown): void }).set(
++            'ZENIT_LANGUAGE',
++            zenitLanguage.slice(0, 500)
++        );
++    }
+     if (arg.embeddedMpvAutoReconnect !== undefined) {
+         store.set(
+             EMBEDDED_MPV_AUTO_RECONNECT,
 diff --git a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
-index 82c6fb8..f2d89f9 100644
+index 82c6fb8..49b7df9 100644
 --- a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
 +++ b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
-@@ -26,9 +26,16 @@ export interface EmbeddedMpvSessionOptions {
+@@ -24,11 +24,59 @@ export interface EmbeddedMpvSessionOptions {
+     autoReconnect: boolean;
+ }
  
++/** Códigos con los que suelen venir marcadas las pistas de cada idioma. */
++const ZENIT_LANG_CODES: Record<string, string> = {
++    es: 'es,spa,esp,spanish,cas',
++    en: 'en,eng,english',
++    fr: 'fr,fre,fra,french',
++    it: 'it,ita,italian',
++    pt: 'pt,por,portuguese',
++    de: 'de,ger,deu,german',
++    ca: 'ca,cat,catalan',
++};
++
++/**
++ * Zenit Play: idioma de audio y subtítulos elegido en Ajustes (por defecto,
++ * audio en español y subtítulos forzados automáticos). Las opciones que
++ * escriba el usuario van después y mandan.
++ */
++function zenitLanguageOptions(): string[] {
++    let prefs: { audioLang?: string; subMode?: string; subLang?: string } = {};
++    try {
++        const raw = (store as unknown as { get(key: string, fallback: string): string }).get(
++            'ZENIT_LANGUAGE',
++            ''
++        );
++        prefs = raw ? JSON.parse(raw) : {};
++    } catch {
++        prefs = {};
++    }
++    const audio = prefs.audioLang === undefined ? 'es' : prefs.audioLang;
++    const mode = prefs.subMode ?? 'forced';
++    const subs = ZENIT_LANG_CODES[prefs.subLang ?? 'es'] ?? ZENIT_LANG_CODES['es'];
++    const lines: string[] = [];
++    if (audio && ZENIT_LANG_CODES[audio]) lines.push(`alang=${ZENIT_LANG_CODES[audio]}`);
++    if (mode === 'always') {
++        lines.push(`slang=${subs}`, 'subs-with-matching-audio=yes', 'subs-fallback=yes');
++    } else if (mode === 'off') {
++        lines.push('sid=no', 'subs-fallback-forced=no');
++    } else {
++        lines.push('subs-fallback-forced=yes');
++    }
++    return lines;
++}
++
  export function readEmbeddedMpvSessionOptions(): EmbeddedMpvSessionOptions {
      return {
 -        extraOptions: resolveEmbeddedMpvSessionOptionArguments(
@@ -13,8 +76,7 @@ index 82c6fb8..f2d89f9 100644
 +        // idioma del audio (lo que se habla en otro idioma). Las opciones
 +        // del usuario van después y mandan.
 +        extraOptions: [
-+            'alang=es,spa,esp,spanish,cas',
-+            'subs-fallback-forced=yes',
++            ...zenitLanguageOptions(),
 +            ...resolveEmbeddedMpvSessionOptionArguments(
 +                store.get(EMBEDDED_MPV_EXTRA_OPTIONS, '')
 +            ),
@@ -101,8 +163,43 @@ index 5dfef7b..1861800 100644
  
          this.initSettings();
      }
+diff --git a/apps/web/src/app/settings/settings-playback-section.component.html b/apps/web/src/app/settings/settings-playback-section.component.html
+index 8c83224..d93ff2b 100644
+--- a/apps/web/src/app/settings/settings-playback-section.component.html
++++ b/apps/web/src/app/settings/settings-playback-section.component.html
+@@ -4,6 +4,11 @@
+         <p>{{ 'SETTINGS.PLAYBACK_SUBTITLE' | translate }}</p>
+     </header>
+ 
++    <!-- Zenit Play: idioma de audio y subtítulos (Mac y Windows). -->
++    @if (isDesktop()) {
++        <app-zenit-language-settings />
++    }
++
+     <section class="settings-section">
+         <div class="settings-section__header">
+             <h3>{{ 'SETTINGS.CARD_PLAYER' | translate }}</h3>
+diff --git a/apps/web/src/app/settings/settings-playback-section.component.ts b/apps/web/src/app/settings/settings-playback-section.component.ts
+index b83427d..073cca0 100644
+--- a/apps/web/src/app/settings/settings-playback-section.component.ts
++++ b/apps/web/src/app/settings/settings-playback-section.component.ts
+@@ -28,12 +28,14 @@ import { SettingsPlayerOption } from './settings.models';
+ import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
+ import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
+ import { merge } from 'rxjs';
++import { ZenitLanguageSettingsComponent } from './zenit-language-settings.component';
+ 
+ @Component({
+     selector: 'app-settings-playback-section',
+     providers: [provideFormFieldDefaults()],
+     imports: [
+         CommonModule,
++        ZenitLanguageSettingsComponent,
+         MatButtonModule,
+         MatFormFieldModule,
+         MatIconModule,
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..9d5dc68 100644
+index 4802425..71afe0f 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
@@ -129,7 +226,7 @@ index 4802425..9d5dc68 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +44,24 @@ Promise.all([
+@@ -27,9 +44,28 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -146,6 +243,10 @@ index 4802425..9d5dc68 100644
 +            import('./zenit-update')
 +                .then((m) => m.desktopUpdateCheck())
 +                .catch(() => undefined);
++        // Idioma de audio y subtítulos: el proceso principal lo usa en cada vídeo.
++        void import('./app/settings/zenit-language-settings.component').then((m) =>
++            m.pushZenitLanguage()
++        );
 +        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
 +        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
@@ -924,7 +1025,7 @@ index 272bdb4..69ac37e 100644
                          {current?.kind !== 'live' ? (
                              <label class="seek">
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..5722f27 100644
+index 984ca05..4de0d2d 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
 @@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -937,7 +1038,7 @@ index 984ca05..5722f27 100644
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
-+    ['subtitles', 'Audio y subtítulos', 'Español, forzados, tamaño y color'],
++    ['subtitles', 'Audio y subtítulos', 'Idioma, tamaño y color'],
      ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
      ['remote', 'Your remote', 'Buttons & navigation'],
      ['diagnostics', 'Diagnostics', 'Activity log'],

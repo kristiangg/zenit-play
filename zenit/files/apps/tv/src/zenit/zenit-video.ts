@@ -68,15 +68,19 @@ let element: HTMLVideoElement | null = null;
 
 /** Ajustes → Audio y subtítulos (los guarda zenit-subtitle-settings.tsx). */
 export interface SubsPrefs {
-    audioEs: boolean;
-    forced: boolean;
+    /** "es", "en"…; vacío = el audio que traiga el vídeo. */
+    audioLang: string;
+    /** forced = forzados automáticos; always = siempre en subLang; off = nunca. */
+    subMode: 'forced' | 'always' | 'off';
+    subLang: string;
     scale: number;
     color: string;
     box: boolean;
 }
 export const SUBS_DEFAULTS: SubsPrefs = {
-    audioEs: true,
-    forced: true,
+    audioLang: 'es',
+    subMode: 'forced',
+    subLang: 'es',
     scale: 1.3,
     color: '#FFFFFF',
     box: false,

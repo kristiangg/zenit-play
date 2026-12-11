@@ -6,14 +6,33 @@
 import { useState } from 'preact/hooks';
 
 interface Prefs {
-    audioEs: boolean;
-    forced: boolean;
+    audioLang: string;
+    subMode: 'forced' | 'always' | 'off';
+    subLang: string;
     scale: number;
     color: string;
     box: boolean;
 }
 
-const DEFAULTS: Prefs = { audioEs: true, forced: true, scale: 1.3, color: '#FFFFFF', box: false };
+const DEFAULTS: Prefs = {
+    audioLang: 'es',
+    subMode: 'forced',
+    subLang: 'es',
+    scale: 1.3,
+    color: '#FFFFFF',
+    box: false,
+};
+
+/** Mismos idiomas en la tele, el Mac y Windows. */
+const LANGS: [string, string][] = [
+    ['es', 'Español'],
+    ['en', 'Inglés'],
+    ['fr', 'Francés'],
+    ['it', 'Italiano'],
+    ['pt', 'Portugués'],
+    ['de', 'Alemán'],
+    ['ca', 'Catalán'],
+];
 
 const SIZES: [number, string][] = [
     [1, 'Pequeño'],
@@ -64,24 +83,50 @@ export function ZenitSubtitleSettings() {
         <div class="source-form zenit-subs-settings">
             <h2>Audio y subtítulos</h2>
             <p class="muted">
-                Se aplica a películas, series, lo emitido y grabaciones. Siempre puedes
-                cambiarlo en cada vídeo con «🔊 Audio» y «💬 Subtítulos».
+                Se aplica a películas, series, lo emitido y grabaciones (si el vídeo
+                trae ese idioma). Siempre puedes cambiarlo en cada vídeo con
+                «🔊 Audio» y «💬 Subtítulos».
             </p>
 
-            <h3>Idioma</h3>
+            <h3>Idioma del audio</h3>
             <div class="zenit-choice-row">
-                {choice(prefs.audioEs, 'Audio en español siempre que lo haya', 'subs:audio-es', () =>
-                    change({ audioEs: !prefs.audioEs })
+                {LANGS.map(([code, label]) =>
+                    choice(prefs.audioLang === code, label, `subs:audio:${code}`, () =>
+                        change({ audioLang: code })
+                    )
+                )}
+                {choice(prefs.audioLang === '', 'El que traiga el vídeo', 'subs:audio:none', () =>
+                    change({ audioLang: '' })
                 )}
             </div>
+
+            <h3>Subtítulos</h3>
             <div class="zenit-choice-row">
                 {choice(
-                    prefs.forced,
-                    'Subtítulos forzados automáticos (cuando hablan en otro idioma)',
-                    'subs:forced',
-                    () => change({ forced: !prefs.forced })
+                    prefs.subMode === 'forced',
+                    'Forzados automáticos (cuando hablan en otro idioma)',
+                    'subs:mode:forced',
+                    () => change({ subMode: 'forced' })
+                )}
+                {choice(prefs.subMode === 'always', 'Siempre', 'subs:mode:always', () =>
+                    change({ subMode: 'always' })
+                )}
+                {choice(prefs.subMode === 'off', 'Nunca', 'subs:mode:off', () =>
+                    change({ subMode: 'off' })
                 )}
             </div>
+            {prefs.subMode === 'always' ? (
+                <>
+                    <h3>Idioma de los subtítulos</h3>
+                    <div class="zenit-choice-row">
+                        {LANGS.map(([code, label]) =>
+                            choice(prefs.subLang === code, label, `subs:sub:${code}`, () =>
+                                change({ subLang: code })
+                            )
+                        )}
+                    </div>
+                </>
+            ) : null}
 
             <h3>Tamaño de los subtítulos</h3>
             <div class="zenit-choice-row">
