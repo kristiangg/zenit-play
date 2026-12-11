@@ -320,14 +320,23 @@ function installKeyboard(): void {
     );
 }
 
-export function installAndroidShell(): void {
+/**
+ * inlineVideo: el vídeo lo pinta el reproductor de Android incrustado detrás
+ * de la página (zenit-video.ts). Si no, películas y pantalla completa se abren
+ * en el reproductor de Android aparte (NativePlayerActivity).
+ */
+export function installAndroidShell(inlineVideo = false): void {
     if (!isAndroidShell()) return;
     const w = shellWindow();
     document.documentElement.classList.add('zenit-android');
     installDeviceService();
     installKeepScreenOn();
-    installNativeFallback();
-    installNativePlayer();
+    if (inlineVideo) {
+        shellWindow().__zenitPlayer = { inline: true, current: () => undefined };
+    } else {
+        installNativeFallback();
+        installNativePlayer();
+    }
     installKeyboard();
     // En la pantalla principal, Atrás cierra la app (como en LG).
     w.webOS = { ...(w.webOS ?? {}), platformBack: () => shellPost('exitApp') };

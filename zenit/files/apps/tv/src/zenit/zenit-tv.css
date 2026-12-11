@@ -177,3 +177,41 @@ aside {
     font-size: 0.85em;
     opacity: 0.9;
 }
+
+/* Reproductor de Android incrustado: el vídeo va DETRÁS de la página y aquí
+   se deja transparente su hueco. El fondo oscuro lo pinta #zenit-bg. */
+html.zenit-native-video {
+    background: transparent !important;
+}
+#zenit-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--tv-bg);
+    pointer-events: none;
+}
+html.zenit-video #zenit-bg {
+    -webkit-mask:
+        linear-gradient(#000 0 0) 0 0 / 100% 100% no-repeat,
+        linear-gradient(#000 0 0) var(--zx) var(--zy) / var(--zw) var(--zh) no-repeat;
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+}
+html.zenit-video .native-player,
+html.zenit-video .preview-placeholder {
+    background: transparent !important;
+}
+/* Pantalla completa: solo el reproductor y sus menús encima del vídeo. */
+html.zenit-video-fs body {
+    visibility: hidden;
+}
+html.zenit-video-fs #zenit-bg {
+    display: none;
+}
+html.zenit-video-fs .native-player.fullscreen,
+html.zenit-video-fs .live-overlay-shade,
+html.zenit-video-fs .live-overlay-panel,
+html.zenit-video-fs .tv-dialog-backdrop,
+html.zenit-video-fs [data-tv-modal] {
+    visibility: visible;
+}

@@ -262,19 +262,21 @@ index 89121af..9722fc9 100644
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
-index abf0b4c..58d11ac 100644
+index abf0b4c..0d3ae81 100644
 --- a/libs/tv/data-access/src/player.ts
 +++ b/libs/tv/data-access/src/player.ts
-@@ -1,6 +1,24 @@
+@@ -1,6 +1,26 @@
  import { Media, Playback, Progress } from '@iptvnator/tv/util';
  import { tvLog } from './tv-log';
  
 +/** Zenit Play: puente con el reproductor nativo de Android (android-shell.ts). */
 +interface ZenitPlayer {
++    /** true: el <video> ya lo maneja el reproductor de Android incrustado. */
++    inline?: boolean;
 +    /** false: los canales en directo no se previsualizan en la página. */
 +    livePreview?: boolean;
 +    current(kind: string, url: string): void;
-+    play(
++    play?(
 +        url: string,
 +        startSeconds: number
 +    ): Promise<{
@@ -284,13 +286,13 @@ index abf0b4c..58d11ac 100644
 +        ended: boolean;
 +        failed: boolean;
 +    } | null>;
-+    leave(): void;
++    leave?(): void;
 +}
 +
  /** The stream's file type from its path, never the address itself. */
  function mediaType(url: string) {
      try {
-@@ -139,6 +157,50 @@ export class NativePlayer {
+@@ -139,6 +159,55 @@ export class NativePlayer {
          this.revision = revision;
          this.lastPlayback = { sourceId: item.sourceId, url: playback.url };
          this.opened = Date.now();
@@ -299,13 +301,18 @@ index abf0b4c..58d11ac 100644
 +        const zenit = (window as unknown as { __zenitPlayer?: ZenitPlayer })
 +            .__zenitPlayer;
 +        zenit?.current(item.kind, playback.url);
-+        if (zenit && item.kind === 'live' && zenit.livePreview === false) {
++        if (
++            zenit &&
++            !zenit.inline &&
++            item.kind === 'live' &&
++            zenit.livePreview === false
++        ) {
 +            // El WebView no reproduce bien estos canales: sin vista previa;
 +            // OK otra vez lo abre en el reproductor de Android.
 +            this.changed();
 +            return;
 +        }
-+        if (zenit && item.kind !== 'live') {
++        if (zenit && !zenit.inline && zenit.play && item.kind !== 'live') {
 +            const result = await zenit.play(
 +                playback.url,
 +                Number.isFinite(resume) && resume > 0 ? resume : 0
@@ -332,7 +339,7 @@ index abf0b4c..58d11ac 100644
 +                    )
 +                );
 +                this.item = undefined;
-+                zenit.leave();
++                zenit.leave?.();
 +                this.changed();
 +                return;
 +            }
@@ -341,6 +348,18 @@ index abf0b4c..58d11ac 100644
          tvLog().info(
              'player',
              `Opening ${item.kind} (${mediaType(playback.url)})`
+@@ -163,6 +232,11 @@ export class NativePlayer {
+         this.changed();
+     }
+     private setSource(url: string) {
++        // Zenit Play: el reproductor de Android recibe la dirección tal cual.
++        if ((this.video as unknown as { __zenitNative?: boolean }).__zenitNative) {
++            this.video.src = url;
++            return;
++        }
+         let hls = false;
+         try {
+             hls = /\.m3u8$/i.test(new URL(url).pathname);
 diff --git a/libs/tv/data-access/src/provider-gateway.ts b/libs/tv/data-access/src/provider-gateway.ts
 index f66a15a..c11035b 100644
 --- a/libs/tv/data-access/src/provider-gateway.ts
@@ -467,6 +486,34 @@ index 28e91b4..fbc959b 100644
                      </div>
                  </div>
                  <div
+diff --git a/libs/tv/feature/src/native-player-view.tsx b/libs/tv/feature/src/native-player-view.tsx
+index 272bdb4..5c83a86 100644
+--- a/libs/tv/feature/src/native-player-view.tsx
++++ b/libs/tv/feature/src/native-player-view.tsx
+@@ -194,6 +194,23 @@ export function NativePlayerView({
+                                     Next episode · {episodeCode(vod.next)} →
+                                 </button>
+                             ) : null}
++                            {/* Zenit Play: elegir pista de audio (reproductor de Android). */}
++                            {(window as unknown as { __zenitAudio?: unknown })
++                                .__zenitAudio ? (
++                                <button
++                                    data-focus="player-audio"
++                                    onFocus={controls.reveal}
++                                    onClick={() =>
++                                        (
++                                            window as unknown as {
++                                                __zenitAudio: { open(): void };
++                                            }
++                                        ).__zenitAudio.open()
++                                    }
++                                >
++                                    🔊 Audio
++                                </button>
++                            ) : null}
+                             <button
+                                 data-focus="player-toggle"
+                                 class="primary"
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
 index 984ca05..a032823 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
@@ -713,6 +760,80 @@ index c62ed94..7424379 100644
      }
  
      public void setNativePlayback(boolean enabled) {
+diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
+index daa7735..d689dd9 100644
+--- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
++++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
+@@ -116,6 +116,8 @@ public class MainActivity extends ComponentActivity {
+     private final PairingAttempts connectionAttempts = new PairingAttempts();
+     private AlertDialog connectionDialog;
+     private FrameLayout root;
++    /** Zenit Play: reproductor de Android incrustado detrás de la interfaz. */
++    private ZenitVideo zenitVideo;
+     private TouchWindowInsets touchWindowInsets;
+     private boolean tvDevice;
+     private View splash;
+@@ -245,6 +247,7 @@ public class MainActivity extends ComponentActivity {
+         s.setJavaScriptCanOpenWindowsAutomatically(false);
+         s.setUserAgentString(s.getUserAgentString() + " IPTVnator/" + versionName());
+         webView.setBackgroundColor(Color.BLACK);
++        zenitVideo = new ZenitVideo(this, root, webView); // deja el WebView transparente
+         webView.setFocusable(true);
+         webView.setFocusableInTouchMode(true);
+         webView.setWebViewClient(new WebViewClient() {
+@@ -444,6 +447,7 @@ public class MainActivity extends ComponentActivity {
+     }
+ 
+     private void load() {
++        if (zenitVideo != null) zenitVideo.command("stop", null);
+         if (webView == null) {
+             recreate();
+             return;
+@@ -969,6 +973,11 @@ public class MainActivity extends ComponentActivity {
+             + ";window.iptvnatorAndroidScopedCheckpoints=true;window.dispatchEvent(new Event('iptvnator:android-playback-availability'))");
+     }
+ 
++    /** Zenit Play: órdenes de la página para el reproductor incrustado. */
++    void zenitVideo(String op, Object payload) {
++        if (zenitVideo != null) zenitVideo.command(op, payload);
++    }
++
+     void playNative(String id, Object payload) {
+         lastNativePlaybackRequestId = id;
+         Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
+@@ -1388,6 +1397,7 @@ public class MainActivity extends ComponentActivity {
+     @Override
+     protected void onPause() {
+         resumed = false;
++        if (zenitVideo != null) zenitVideo.onPause();
+         if (serverInspection != null) serverInspection.cancel();
+         handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
+         if (webView != null) {
+@@ -1474,6 +1484,10 @@ public class MainActivity extends ComponentActivity {
+         if (accessBridge != null) accessBridge.close();
+         handler.removeCallbacks(readyWatchdog);
+         handler.removeCallbacks(loadRetry);
++        if (zenitVideo != null) {
++            zenitVideo.release();
++            zenitVideo = null;
++        }
+         if (webView != null) {
+             webView.loadUrl("about:blank");
+             root.removeView(webView); // destroy() must not run on an attached WebView
+diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
+index 557d03e..0b14b71 100644
+--- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
++++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
+@@ -73,6 +73,9 @@ final class TvShellBridge {
+                 if (command.equals("openExternal")) activity.openExternal(url, title);
+                 else activity.offerExternal(url, title, command.equals("onPlaybackError"));
+                 break;
++            case "zenitVideo":
++                activity.zenitVideo(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
++                break;
+             case "setKeepScreenOn":
+                 if (args.size() > 1 && args.get(1) instanceof Boolean) {
+                     activity.setKeepScreenOn((Boolean) args.get(1));
 diff --git a/tv-shell/android/backend/src/main/java/org/tvshell/iptvnator/backend/ShellSite.java b/tv-shell/android/backend/src/main/java/org/tvshell/iptvnator/backend/ShellSite.java
 index 5d2b0a2..a24763b 100644
 --- a/tv-shell/android/backend/src/main/java/org/tvshell/iptvnator/backend/ShellSite.java

@@ -1,0 +1,321 @@
+package org.tvshell.iptvnator.ui;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.util.Log;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
+import androidx.media3.ui.PlayerView;
+
+import org.tvshell.iptvnator.backend.Json;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import okhttp3.HttpUrl;
+
+/**
+ * Zenit Play: reproductor de Android (ExoPlayer) incrustado en la interfaz de TV.
+ *
+ * El vídeo se pinta en una superficie DETRÁS del WebView. La página deja
+ * transparente el hueco del reproductor (vista previa o pantalla completa) y
+ * dibuja sus controles encima. La página lo maneja con mensajes
+ * ["zenitVideo", orden, datos] y recibe el estado en window.__zenitVideoEvent.
+ */
+final class ZenitVideo {
+    private static final long TICK_MS = 500;
+
+    private final Activity activity;
+    private final WebView webView;
+    private final PlayerView view;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private ExoPlayer player;
+    private String url;
+    private boolean live;
+    private long startMs;
+    private boolean started;
+    private boolean released;
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            send("timeupdate");
+            handler.postDelayed(this, TICK_MS);
+        }
+    };
+
+    ZenitVideo(Activity activity, FrameLayout root, WebView webView) {
+        this.activity = activity;
+        this.webView = webView;
+        view = new PlayerView(activity);
+        view.setUseController(false);
+        view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        view.setShutterBackgroundColor(Color.BLACK);
+        view.setKeepContentOnPlayerReset(false);
+        view.setFocusable(false);
+        view.setFocusableInTouchMode(false);
+        view.setClickable(false);
+        view.setVisibility(View.GONE);
+        // Detrás del WebView: la página dibuja sus controles encima del vídeo.
+        root.addView(view, 0, new FrameLayout.LayoutParams(1, 1));
+        webView.setBackgroundColor(Color.TRANSPARENT);
+    }
+
+    /** ["zenitVideo", orden, datos] desde la página. */
+    void command(String op, Object payload) {
+        if (released || op == null) return;
+        Map<?, ?> data = payload instanceof Map ? (Map<?, ?>) payload : null;
+        switch (op) {
+            case "load":
+                load(string(data, "url"), bool(data, "live"), number(data, "startMs"));
+                break;
+            case "play":
+                if (player != null) player.play();
+                break;
+            case "pause":
+                if (player != null) player.pause();
+                break;
+            case "seek":
+                if (player != null && !live) {
+                    player.seekTo(Math.max(0, number(data, "ms")));
+                    send("seeking");
+                }
+                break;
+            case "stop":
+                stop();
+                break;
+            case "rect":
+                place(number(data, "x"), number(data, "y"), number(data, "w"),
+                    number(data, "h"), number(data, "vw"));
+                break;
+            case "audio":
+                selectAudio((int) number(data, "group"), (int) number(data, "track"));
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void load(String target, boolean isLive, long start) {
+        if (target == null) return;
+        HttpUrl parsed = HttpUrl.parse(target);
+        if (parsed == null) {
+            sendError("Dirección no válida");
+            return;
+        }
+        stop();
+        url = target;
+        live = isLive;
+        startMs = Math.max(0, start);
+        started = false;
+        Log.setLogLevel(Log.LOG_LEVEL_OFF); // los registros de Media3 pueden llevar la URL
+        OkHttpDataSource.Factory dataSource =
+            new OkHttpDataSource.Factory(NativePlaybackRequest.client(parsed, null, null));
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true);
+        player = new ExoPlayer.Builder(activity, renderers)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(dataSource))
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setUsePlatformDiagnostics(false)
+            .build();
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                if (isPlaying) {
+                    started = true;
+                    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    send("playing");
+                } else {
+                    activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (player != null && !player.getPlayWhenReady()) send("pause");
+                    else send("waiting");
+                }
+            }
+
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_READY) send("ready");
+                else if (state == Player.STATE_BUFFERING) send("waiting");
+                else if (state == Player.STATE_ENDED) send("ended");
+            }
+
+            @Override
+            public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                    Player.PositionInfo newPosition, int reason) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) send("seeked");
+            }
+
+            @Override
+            public void onTracksChanged(Tracks tracks) {
+                send("tracks");
+            }
+
+            @Override
+            public void onPlayerError(PlaybackException error) {
+                sendError(error.getErrorCodeName());
+            }
+        });
+        view.setPlayer(player);
+        MediaItem.Builder item = new MediaItem.Builder().setUri(target);
+        if (live) {
+            item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(C.TIME_UNSET).build());
+        }
+        if (startMs > 0) player.setMediaItem(item.build(), startMs);
+        else player.setMediaItem(item.build());
+        player.setPlayWhenReady(true);
+        player.prepare();
+        handler.removeCallbacks(ticker);
+        handler.postDelayed(ticker, TICK_MS);
+    }
+
+    private void stop() {
+        handler.removeCallbacks(ticker);
+        if (player != null) {
+            view.setPlayer(null);
+            player.release();
+            player = null;
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        url = null;
+    }
+
+    /** Coloca el vídeo en el hueco de la página (px CSS; vw = ancho CSS de la ventana). */
+    private void place(long x, long y, long w, long h, long cssWidth) {
+        if (w <= 0 || h <= 0 || cssWidth <= 0 || webView.getWidth() <= 0) {
+            view.setVisibility(View.GONE);
+            return;
+        }
+        float scale = webView.getWidth() / (float) cssWidth;
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+        params.leftMargin = Math.round(x * scale);
+        params.topMargin = Math.round(y * scale);
+        view.setLayoutParams(params);
+        view.setVisibility(View.VISIBLE);
+    }
+
+    private void selectAudio(int group, int track) {
+        if (player == null) return;
+        Tracks tracks = player.getCurrentTracks();
+        int index = 0;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            if (index++ != group) continue;
+            if (track < 0 || track >= g.length) return;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters()
+                .buildUpon()
+                .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), track))
+                .build());
+            return;
+        }
+    }
+
+    void onPause() {
+        if (player != null) player.pause();
+    }
+
+    void release() {
+        released = true;
+        stop();
+        handler.removeCallbacksAndMessages(null);
+    }
+
+    // ------------------------------------------------------------------ estado → página
+
+    private void sendError(String message) {
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("message", message == null ? "error" : message);
+        send("error", extra);
+    }
+
+    private void send(String type) {
+        send(type, null);
+    }
+
+    private void send(String type, Map<String, Object> extra) {
+        if (released) return;
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("type", type);
+        state.put("url", url);
+        if (player != null) {
+            long duration = player.getDuration();
+            state.put("positionMs", Math.max(0, player.getCurrentPosition()));
+            state.put("durationMs", live || duration == C.TIME_UNSET ? -1 : duration);
+            state.put("playing", player.isPlaying());
+            state.put("playWhenReady", player.getPlayWhenReady());
+            state.put("state", player.getPlaybackState());
+            state.put("seekable", !live && player.isCurrentMediaItemSeekable());
+            state.put("started", started);
+            if ("tracks".equals(type) || "ready".equals(type)) state.put("audio", audioTracks());
+        }
+        if (extra != null) state.putAll(extra);
+        String script = "window.__zenitVideoEvent&&window.__zenitVideoEvent(" + Json.write(state) + ")";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private List<Object> audioTracks() {
+        List<Object> list = new ArrayList<>();
+        if (player == null) return list;
+        int group = 0;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            for (int i = 0; i < g.length; i++) {
+                Format f = g.getTrackFormat(i);
+                Map<String, Object> t = new LinkedHashMap<>();
+                t.put("group", group);
+                t.put("track", i);
+                t.put("label", f.label);
+                t.put("language", f.language);
+                t.put("channels", f.channelCount);
+                t.put("codec", f.sampleMimeType);
+                t.put("selected", g.isTrackSelected(i));
+                t.put("supported", g.isTrackSupported(i));
+                list.add(t);
+            }
+            group++;
+        }
+        return list;
+    }
+
+    // ------------------------------------------------------------------ utilidades
+
+    private static String string(Map<?, ?> data, String key) {
+        Object value = data == null ? null : data.get(key);
+        return value instanceof String ? (String) value : null;
+    }
+
+    private static boolean bool(Map<?, ?> data, String key) {
+        Object value = data == null ? null : data.get(key);
+        return value instanceof Boolean && (Boolean) value;
+    }
+
+    private static long number(Map<?, ?> data, String key) {
+        Object value = data == null ? null : data.get(key);
+        return value instanceof Number ? Math.round(((Number) value).doubleValue()) : 0;
+    }
+}

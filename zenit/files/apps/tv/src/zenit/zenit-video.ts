@@ -1,0 +1,433 @@
+/**
+ * Zenit Play: el <video> de la interfaz de TV, movido al reproductor de Android.
+ *
+ * La interfaz de TV maneja un único <video> (player.ts). En Android TV ese
+ * <video> no reproduce los canales del proveedor, así que aquí se le cambian
+ * las piezas que usa (src, play, pause, currentTime, duration, eventos…) por
+ * órdenes al reproductor de Android (ExoPlayer, ZenitVideo.java), que pinta el
+ * vídeo DETRÁS de la página. La página deja transparente ese hueco y dibuja
+ * sus controles encima, igual que con un <video> normal.
+ */
+import { isAndroidShell, shellPost } from './android-shell';
+
+interface AudioTrack {
+    group: number;
+    track: number;
+    label?: string | null;
+    language?: string | null;
+    channels?: number;
+    codec?: string | null;
+    selected: boolean;
+    supported: boolean;
+}
+
+interface NativeState {
+    type: string;
+    url?: string | null;
+    positionMs?: number;
+    durationMs?: number;
+    playing?: boolean;
+    playWhenReady?: boolean;
+    seekable?: boolean;
+    started?: boolean;
+    audio?: AudioTrack[];
+    message?: string;
+}
+
+const st = {
+    src: '',
+    loadedUrl: '',
+    sent: false,
+    paused: true,
+    ended: false,
+    time: 0,
+    duration: NaN,
+    readyState: 0,
+    seeking: false,
+    seekable: false,
+    error: null as null | { code: number; message: string },
+    audio: [] as AudioTrack[],
+};
+
+let element: HTMLVideoElement | null = null;
+
+function video(op: string, data?: Record<string, unknown>): void {
+    shellPost('zenitVideo', op, data ?? {});
+}
+
+function fire(name: string): void {
+    element?.dispatchEvent(new Event(name));
+}
+
+function isLive(url: string): boolean {
+    try {
+        return /\/live\//i.test(new URL(url).pathname);
+    } catch {
+        return false;
+    }
+}
+
+/** Canal en directo en .ts: ExoPlayer solo ve todas las pistas de audio así. */
+function playableUrl(url: string): string {
+    try {
+        const parsed = new URL(url);
+        if (/\/live\//i.test(parsed.pathname) && /\.m3u8$/i.test(parsed.pathname))
+            parsed.pathname = parsed.pathname.replace(/\.m3u8$/i, '.ts');
+        return parsed.toString();
+    } catch {
+        return url;
+    }
+}
+
+function resetState(): void {
+    st.paused = true;
+    st.ended = false;
+    st.time = 0;
+    st.duration = NaN;
+    st.readyState = 0;
+    st.seeking = false;
+    st.seekable = false;
+    st.error = null;
+    st.audio = [];
+}
+
+/** Cambia las piezas del <video> que usa la interfaz de TV. */
+function adopt(el: HTMLVideoElement): void {
+    if ((el as unknown as { __zenitNative?: boolean }).__zenitNative) return;
+    element = el;
+    const define = (name: string, descriptor: PropertyDescriptor) =>
+        Object.defineProperty(el, name, { configurable: true, ...descriptor });
+    define('__zenitNative', { value: true });
+    define('src', {
+        get: () => st.src,
+        set: (value: unknown) => {
+            st.src = value ? String(value) : '';
+        },
+    });
+    define('currentSrc', { get: () => st.loadedUrl });
+    define('paused', { get: () => st.paused });
+    define('ended', { get: () => st.ended });
+    define('readyState', { get: () => st.readyState });
+    define('seeking', { get: () => st.seeking });
+    define('error', { get: () => st.error });
+    define('duration', { get: () => st.duration });
+    define('seekable', {
+        get: () => {
+            const ok = st.seekable && Number.isFinite(st.duration) && st.duration > 0;
+            return {
+                length: ok ? 1 : 0,
+                start: () => 0,
+                end: () => st.duration,
+            };
+        },
+    });
+    define('currentTime', {
+        get: () => st.time,
+        set: (value: number) => {
+            if (!Number.isFinite(value) || !st.loadedUrl) return;
+            st.time = Math.max(0, value);
+            st.seeking = true;
+            video('seek', { ms: Math.round(st.time * 1000) });
+            fire('seeking');
+        },
+    });
+    const getAttribute = el.getAttribute.bind(el);
+    const removeAttribute = el.removeAttribute.bind(el);
+    define('getAttribute', {
+        value: (name: string) =>
+            name.toLowerCase() === 'src' ? st.src || null : getAttribute(name),
+    });
+    define('removeAttribute', {
+        value: (name: string) => {
+            if (name.toLowerCase() === 'src') st.src = '';
+            else removeAttribute(name);
+        },
+    });
+    define('load', {
+        value: () => {
+            resetState();
+            if (st.src) {
+                st.loadedUrl = st.src;
+                st.sent = false;
+            } else {
+                if (st.loadedUrl) video('stop');
+                st.loadedUrl = '';
+                st.sent = false;
+            }
+            sync();
+        },
+    });
+    define('play', {
+        value: () => {
+            if (!st.loadedUrl) return Promise.resolve();
+            st.paused = false;
+            st.ended = false;
+            fire('play');
+            if (!st.sent) {
+                st.sent = true;
+                video('load', {
+                    url: playableUrl(st.loadedUrl),
+                    live: isLive(st.loadedUrl),
+                    startMs: 0,
+                });
+            } else video('play');
+            sync();
+            return Promise.resolve();
+        },
+    });
+    define('pause', {
+        value: () => {
+            if (!st.loadedUrl) return;
+            if (st.sent) video('pause');
+            if (!st.paused) {
+                st.paused = true;
+                fire('pause');
+            }
+        },
+    });
+}
+
+/** Lo que cuenta el reproductor de Android. */
+function onNative(state: NativeState): void {
+    if (!element || !st.loadedUrl) return;
+    if (state.url && state.url !== playableUrl(st.loadedUrl)) return; // de otro vídeo
+    if (typeof state.positionMs === 'number' && !st.seeking)
+        st.time = state.positionMs / 1000;
+    if (typeof state.durationMs === 'number')
+        st.duration = state.durationMs > 0 ? state.durationMs / 1000 : NaN;
+    if (typeof state.seekable === 'boolean') st.seekable = state.seekable;
+    if (Array.isArray(state.audio)) {
+        st.audio = state.audio;
+        refreshAudioDialog();
+    }
+    switch (state.type) {
+        case 'ready':
+            if (st.readyState < 4) {
+                st.readyState = 4;
+                fire('loadedmetadata');
+                fire('durationchange');
+                fire('canplay');
+            }
+            break;
+        case 'playing':
+            st.readyState = 4;
+            st.paused = false;
+            st.ended = false;
+            fire('playing');
+            break;
+        case 'pause':
+            if (!st.paused) {
+                st.paused = true;
+                fire('pause');
+            }
+            break;
+        case 'waiting':
+            fire('waiting');
+            break;
+        case 'ended':
+            st.ended = true;
+            st.paused = true;
+            fire('ended');
+            break;
+        case 'seeked':
+            st.seeking = false;
+            if (typeof state.positionMs === 'number') st.time = state.positionMs / 1000;
+            fire('seeked');
+            fire('timeupdate');
+            break;
+        case 'timeupdate':
+            if (state.playing) fire('timeupdate');
+            break;
+        case 'error':
+            st.error = { code: 4, message: state.message ?? 'error' };
+            fire('error');
+            break;
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------------------- el hueco
+
+let lastRect = '';
+
+/** Coloca el vídeo de Android en el sitio del reproductor de la página. */
+function sync(): void {
+    const frame = document.querySelector<HTMLElement>('.native-player');
+    const root = document.documentElement;
+    const rect = frame?.getBoundingClientRect();
+    const visible =
+        !!st.loadedUrl &&
+        !!frame &&
+        !!rect &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        getComputedStyle(frame).display !== 'none';
+    const fullscreen = visible && !!frame?.classList.contains('fullscreen');
+    root.classList.toggle('zenit-video', visible);
+    root.classList.toggle('zenit-video-fs', fullscreen);
+    const key = visible
+        ? [rect!.left, rect!.top, rect!.width, rect!.height, innerWidth]
+              .map((n) => Math.round(n))
+              .join(',')
+        : 'hidden';
+    if (key === lastRect) return;
+    lastRect = key;
+    if (visible) {
+        root.style.setProperty('--zx', `${rect!.left}px`);
+        root.style.setProperty('--zy', `${rect!.top}px`);
+        root.style.setProperty('--zw', `${rect!.width}px`);
+        root.style.setProperty('--zh', `${rect!.height}px`);
+        video('rect', {
+            x: rect!.left,
+            y: rect!.top,
+            w: rect!.width,
+            h: rect!.height,
+            vw: innerWidth,
+        });
+    } else video('rect', { w: 0, h: 0 });
+}
+
+// ---------------------------------------------------------------- audio
+
+const LANGUAGES: Record<string, string> = {
+    spa: 'Español', es: 'Español', esp: 'Español', cat: 'Catalán', ca: 'Catalán',
+    glg: 'Gallego', eus: 'Euskera', baq: 'Euskera', eng: 'Inglés', en: 'Inglés',
+    fra: 'Francés', fre: 'Francés', fr: 'Francés', deu: 'Alemán', ger: 'Alemán',
+    de: 'Alemán', ita: 'Italiano', it: 'Italiano', por: 'Portugués', pt: 'Portugués',
+    und: 'Sin idioma', mul: 'Varios idiomas',
+};
+
+function audioName(t: AudioTrack, n: number): string {
+    const code = (t.language ?? '').trim();
+    const label = (t.label ?? '').trim();
+    let name: string;
+    if (label && !/^q[a-t][a-z]$/i.test(label)) name = label;
+    else if (/^q[a-t][a-z]$/i.test(code || label))
+        name = `Audio ${n} (${(code || label).toLowerCase()})`;
+    else name = LANGUAGES[code.toLowerCase()] ?? (code ? code : `Audio ${n}`);
+    const ch =
+        t.channels === 1 ? 'mono' : t.channels === 2 ? 'estéreo' : t.channels && t.channels >= 6 ? `${t.channels === 6 ? '5.1' : t.channels === 8 ? '7.1' : `${t.channels} canales`}` : '';
+    return ch ? `${name} · ${ch}` : name;
+}
+
+let audioDialog: { body: HTMLElement; close: () => void } | null = null;
+
+function refreshAudioDialog(): void {
+    if (!audioDialog) return;
+    const { body, close } = audioDialog;
+    body.replaceChildren();
+    const tracks = st.audio.filter((t) => t.supported !== false);
+    if (!tracks.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'Este canal no trae otras pistas de audio.';
+        body.append(p);
+        return;
+    }
+    const keep = document.activeElement?.getAttribute('data-zenit-track');
+    tracks.forEach((t, i) => {
+        const b = document.createElement('button');
+        b.className = 'zenit-catchup-item';
+        b.setAttribute('data-zenit-track', `${t.group}:${t.track}`);
+        b.textContent = `${t.selected ? '✓ ' : ''}${audioName(t, i + 1)}`;
+        b.addEventListener('click', () => {
+            video('audio', { group: t.group, track: t.track });
+            close();
+        });
+        body.append(b);
+        if (keep === `${t.group}:${t.track}` || (!keep && t.selected)) b.focus();
+    });
+    if (!body.contains(document.activeElement))
+        body.querySelector<HTMLElement>('button')?.focus();
+}
+
+export function openAudio(): void {
+    audioDialog?.close();
+    const previous = document.activeElement as HTMLElement | null;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'tv-dialog-backdrop zenit-catchup-backdrop';
+    const dialog = document.createElement('div');
+    dialog.className = 'tv-dialog zenit-catchup zenit-audio';
+    dialog.setAttribute('data-tv-modal', '');
+    dialog.setAttribute('role', 'dialog');
+    const header = document.createElement('div');
+    header.className = 'tv-dialog-header';
+    const h = document.createElement('h2');
+    h.textContent = 'Audio';
+    const closeButton = document.createElement('button');
+    closeButton.textContent = 'Cerrar';
+    header.append(h, closeButton);
+    const body = document.createElement('div');
+    body.className = 'zenit-catchup-list';
+    dialog.append(header, body);
+    backdrop.append(dialog);
+    document.body.append(backdrop);
+    const onKey = (event: KeyboardEvent) => {
+        const back =
+            event.keyCode === 461 ||
+            event.keyCode === 10009 ||
+            event.key === 'Escape' ||
+            event.key === 'BrowserBack';
+        if (!back) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        close();
+    };
+    const close = () => {
+        document.removeEventListener('keydown', onKey, true);
+        backdrop.remove();
+        audioDialog = null;
+        previous?.focus?.();
+    };
+    document.addEventListener('keydown', onKey, true);
+    closeButton.addEventListener('click', close);
+    audioDialog = { body, close };
+    refreshAudioDialog();
+    if (!body.contains(document.activeElement)) closeButton.focus();
+}
+
+// ---------------------------------------------------------------- arranque
+
+export function installNativeVideo(): boolean {
+    if (!isAndroidShell()) return false;
+    const w = window as unknown as {
+        __zenitVideoEvent?: (state: NativeState) => void;
+        __zenitAudio?: { open(): void };
+    };
+    w.__zenitVideoEvent = onNative;
+    w.__zenitAudio = { open: openAudio };
+    document.documentElement.classList.add('zenit-native-video');
+    const bg = document.createElement('div');
+    bg.id = 'zenit-bg';
+    const mount = () => {
+        if (!document.getElementById('zenit-bg')) document.body.prepend(bg);
+        const el = document.querySelector<HTMLVideoElement>('.native-player video');
+        if (el && el !== element) adopt(el);
+    };
+    let queued = false;
+    const queue = () => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+            queued = false;
+            mount();
+            sync();
+        });
+    };
+    const start = () => {
+        mount();
+        new MutationObserver(queue).observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['class', 'style'],
+        });
+        setInterval(queue, 400);
+        addEventListener('resize', queue);
+        document.addEventListener('scroll', queue, true);
+    };
+    if (document.body) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
+    return true;
+}
