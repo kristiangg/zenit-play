@@ -29,6 +29,7 @@ import { installSpanish } from './es';
 import { installCatchup } from './zenit-catchup';
 import { installNativeVideo } from './zenit-video';
 import { installDownloads } from './zenit-downloads';
+import { installUpdateCheck } from './zenit-update-tv';
 import { installRemote } from './zenit-remote';
 
 export const ZENIT_SOURCE_ID = 'zenit';
@@ -332,6 +333,7 @@ export async function zenitStart(): Promise<void> {
         const { fresh } = await ensureFamilySession();
         try {
             await syncSource(fresh);
+            installUpdateCheck();
             return;
         } catch (error) {
             if (error instanceof SessionExpired) {

@@ -242,6 +242,11 @@ async function handleApi(request, env, url) {
     return json({ token: await signToken(env, { role: "admin", exp: Date.now() + 12 * 3600e3 }) });
   }
 
+  // Última versión de cada app (no tiene nada secreto): las apps avisan si hay una nueva.
+  if (path === "/api/app-version" && method === "GET") {
+    return json((await env.USERS.get("appversion", "json")) || {});
+  }
+
   if (!path.startsWith("/api/admin/")) return json({ error: "No encontrado" }, 404);
   const adm = await verifyToken(env, tokenFrom(request));
   if (!adm || adm.role !== "admin") return json({ error: "No autorizado" }, 401);
@@ -282,6 +287,28 @@ async function handleApi(request, env, url) {
   }
 
   // Proveedores
+  if (path === "/api/admin/app-version" && method === "GET") {
+    return json((await env.USERS.get("appversion", "json")) || {});
+  }
+  if (path === "/api/admin/app-version" && method === "POST") {
+    const body = await request.json().catch(() => ({}));
+    const clean = {};
+    for (const p of ["android", "mac", "windows"]) {
+      const v = body[p] || {};
+      const build = Math.floor(Number(v.build));
+      if (!Number.isFinite(build) || build <= 0) continue;
+      const url = String(v.url || "").trim().slice(0, 500);
+      if (url && !/^https?:\/\//i.test(url)) return json({ error: "El enlace tiene que empezar por http:// o https://" }, 400);
+      clean[p] = {
+        build,
+        url: url || undefined,
+        code: String(v.code || "").trim().slice(0, 20) || undefined,
+        notes: String(v.notes || "").trim().slice(0, 300) || undefined,
+      };
+    }
+    await env.USERS.put("appversion", JSON.stringify(clean));
+    return json(clean);
+  }
   if (path === "/api/admin/providers" && method === "GET") {
     const users = await listPrefix(env, "u2:");
     const providers = (await listPrefix(env, "p2:")).map(([, p]) => ({
@@ -405,7 +432,7 @@ async function handleApi(request, env, url) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",

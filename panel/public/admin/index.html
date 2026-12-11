@@ -146,6 +146,22 @@
   </div>
 
   <div class="card">
+    <h2>Versiones de las apps</h2>
+    <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla. Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora».</p>
+    <form id="verForm">
+      <table>
+        <thead><tr><th>App</th><th style="width:110px">Compilación</th><th>Enlace de descarga</th><th style="width:130px">Código Downloader</th><th>Novedades (opcional)</th></tr></thead>
+        <tbody>
+          <tr data-p="android"><td>Android TV / Fire TV</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…/Zenit-Play-Android.apk"></td><td><input data-f="code" placeholder="ej. 123456"></td><td><input data-f="notes" maxlength="300"></td></tr>
+          <tr data-p="mac"><td>Mac</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
+          <tr data-p="windows"><td>Windows</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="300"></td></tr>
+        </tbody>
+      </table>
+      <div class="row-end" style="margin-top:12px"><button type="submit">Guardar versiones</button></div>
+    </form>
+  </div>
+
+  <div class="card">
     <h2>Nuevo usuario</h2>
     <p class="desc">Con «mismo usuario y contraseña que en el proveedor», la persona entra en Zenit Play con los datos de su línea.</p>
     <form id="newForm" class="grid">
@@ -346,6 +362,7 @@ $("#forgetKey").addEventListener("click", (e) => { e.preventDefault(); store.del
 /* ===================== Datos ===================== */
 async function load() {
   screen("app");
+  loadVersions();
   try {
     const [pr, us, legacy] = await Promise.all([api("/api/admin/providers"), api("/api/admin/users"), api("/api/admin/legacy")]);
     providers = await Promise.all(pr.providers.map(async (p) => ({ ...p, servers: (await open_(p.serversEnc))?.servers || [] })));
@@ -369,6 +386,31 @@ async function load() {
     renderProviders(); renderUsers();
   } catch (e) { show($("#msg"), e.message, "err"); }
 }
+
+/* --- versiones de las apps (aviso de actualización) --- */
+async function loadVersions() {
+  try {
+    const v = await api("/api/admin/app-version");
+    for (const row of document.querySelectorAll("#verForm tr[data-p]")) {
+      const d = v[row.dataset.p] || {};
+      for (const input of row.querySelectorAll("[data-f]")) input.value = d[input.dataset.f] ?? "";
+    }
+  } catch (e) { show($("#msg"), e.message, "err"); }
+}
+$("#verForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const body = {};
+  for (const row of document.querySelectorAll("#verForm tr[data-p]")) {
+    const d = {};
+    for (const input of row.querySelectorAll("[data-f]")) d[input.dataset.f] = input.value.trim();
+    body[row.dataset.p] = d;
+  }
+  try {
+    await api("/api/admin/app-version", { method: "POST", body });
+    show($("#msg"), "Versiones guardadas. Las apps avisarán al abrirse.", "ok");
+    loadVersions();
+  } catch (e) { show($("#msg"), e.message, "err"); }
+});
 
 /* --- bloque "lista" para crear y editar --- */
 function sourceBlock(container, user, onLinked) {

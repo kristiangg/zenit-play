@@ -130,6 +130,8 @@ jobs:
             exit 1
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
+          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
+          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
 
       - name: Compilar la interfaz
         run: pnpm nx build web --configuration=pwa --skip-nx-cache
@@ -242,6 +244,8 @@ jobs:
             exit 1
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
+          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
+          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
 
       # ---- MPV integrado: se compila una vez y se guarda en caché ----
       - name: Clave de caché de MPV
@@ -362,6 +366,8 @@ jobs:
             exit 1
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
+          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
+          printf "export const ZENIT_BUILD: number = %s;\n" "$GITHUB_RUN_NUMBER" > apps/web/src/zenit-build.ts
 
       # MPV integrado: IPTVnator usa un paquete ya compilado y verificado (versión fijada).
       - name: Localizar el MPV integrado para Windows

@@ -23,8 +23,22 @@ function remove(...keys: string[]): void {
     }
 }
 
+interface ZenitUpdateApi {
+    build: number;
+    check(): Promise<boolean>;
+}
+
 export function ZenitAccount({ tv }: { tv: TvModel }) {
     const [confirming, setConfirming] = useState(false);
+    const [checking, setChecking] = useState('');
+    const update = (window as unknown as { __zenitUpdate?: ZenitUpdateApi })
+        .__zenitUpdate;
+    const checkUpdate = async () => {
+        if (!update) return;
+        setChecking('Buscando…');
+        const found = await update.check().catch(() => false);
+        setChecking(found ? '' : 'Tienes la última versión.');
+    };
     const user = read('family.user');
     const source = tv.data.sources.find((s) => s.id === tv.data.activeId);
 
@@ -55,11 +69,21 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
                 <dd>{user || '—'}</dd>
                 <dt>Lista</dt>
                 <dd>{source?.name ?? 'Sin lista'}</dd>
+                <dt>Versión</dt>
+                <dd>
+                    {update?.build ? `Compilación ${update.build}` : 'De pruebas'}
+                    {checking ? ` · ${checking}` : ''}
+                </dd>
             </dl>
             <div class="zenit-account-actions">
                 <button data-focus="zenit:refresh" onClick={refresh}>
                     Volver a cargar mi lista
                 </button>
+                {update?.build ? (
+                    <button data-focus="zenit:update" onClick={checkUpdate}>
+                        Buscar actualizaciones
+                    </button>
+                ) : null}
                 {confirming ? (
                     <>
                         <button data-focus="zenit:logout-yes" onClick={logout}>

@@ -393,3 +393,21 @@ html.zenit-video-fs #zenit-osd {
     flex-wrap: wrap;
     gap: 10px;
 }
+
+/* ---- Aviso de versión nueva ---- */
+.zenit-update-dialog h2 {
+    color: var(--zenit-gold, #f5c451);
+    margin: 0 0 14px;
+}
+.zenit-update-dialog p {
+    margin: 0 0 12px;
+    font-size: 24px;
+}
+.zenit-update-status:empty {
+    display: none;
+}
+.zenit-update-actions {
+    display: flex;
+    gap: 14px;
+    margin-top: 18px;
+}
