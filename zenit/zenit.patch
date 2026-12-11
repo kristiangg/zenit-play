@@ -78,7 +78,7 @@ index 5dfef7b..1861800 100644
          this.initSettings();
      }
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..b475288 100644
+index 4802425..d409689 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
@@ -105,7 +105,7 @@ index 4802425..b475288 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +44,20 @@ Promise.all([
+@@ -27,9 +44,22 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -122,6 +122,8 @@ index 4802425..b475288 100644
 +            import('./zenit-update')
 +                .then((m) => m.desktopUpdateCheck())
 +                .catch(() => undefined);
++        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
++        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
 +        setTimeout(checkUpdate, 8000);
 +        setInterval(checkUpdate, 12 * 60 * 60 * 1000);
          // Splash is rendered eagerly by index.html so the user sees something
@@ -825,7 +827,7 @@ index 2fb657c..2c24642 100644
  
  export function subtitleTrackLabel(
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
-index 81510be..f0644d0 100644
+index 81510be..3bd8506 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.html
 @@ -110,6 +110,28 @@
@@ -857,11 +859,23 @@ index 81510be..f0644d0 100644
      @if (isFrameCopyEngine() && isSupported()) {
          <app-player-controls
              [controller]="sharedControls"
+@@ -288,6 +310,11 @@
+                     />
+                     <div class="embedded-mpv-player__time">
+                         <span>{{ formatTime(timelineValue()) }}</span>
++                        @if (zenitEndsAt(); as zenitEnds) {
++                            <span class="embedded-mpv-player__zenit-ends">{{
++                                zenitEnds
++                            }}</span>
++                        }
+                         @if (canSeek()) {
+                             <span>{{
+                                 formatTime(
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
-index 3cd9a4f..6c444eb 100644
+index 3cd9a4f..9179adb 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.scss
-@@ -605,3 +605,68 @@
+@@ -605,3 +605,75 @@
          width: 96px;
      }
  }
@@ -930,8 +944,15 @@ index 3cd9a4f..6c444eb 100644
 +        transform: translate(-50%, 6px);
 +    }
 +}
++
++/* Zenit Play: "Acabas a las…" entre el tiempo visto y la duración. */
++.embedded-mpv-player__zenit-ends {
++    color: var(--embedded-mpv-text, #fff);
++    font-weight: 600;
++    opacity: 0.9;
++}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..4898210 100644
+index 9e51ba8..9fff510 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 @@ -64,6 +64,10 @@ import {
@@ -958,7 +979,33 @@ index 9e51ba8..4898210 100644
      private readonly videoFitSessionId = computed(() =>
          this.controller.sessionId()
      );
-@@ -431,6 +441,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -232,6 +242,25 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+             this.session()?.status === 'ended'
+     );
+     readonly isPlaying = computed(() => this.session()?.status === 'playing');
++    /** Zenit Play: reloj de "Acabas a las…"; también corre con la peli en pausa. */
++    private readonly zenitClock = signal(Date.now());
++    private readonly zenitClockTimer = setInterval(
++        () => this.zenitClock.set(Date.now()),
++        15000
++    );
++    readonly zenitEndsAt = computed(() => {
++        this.zenitClock();
++        const session = this.session();
++        const duration = session?.durationSeconds ?? 0;
++        if (!session || !duration || !this.canSeek() || this.isLivePlayback())
++            return '';
++        const left = Math.max(0, duration - this.timelineValue());
++        const end = new Date(Date.now() + left * 1000);
++        const hhmm = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
++        return session.status === 'paused'
++            ? `En pausa · si sigues ahora, acabas a las ${hhmm}`
++            : `Acabas a las ${hhmm}`;
++    });
+     readonly isErrored = computed(() => this.session()?.status === 'error');
+     /**
+      * The main process is waiting to reload a dropped stream or has the
+@@ -431,6 +460,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -969,15 +1016,16 @@ index 9e51ba8..4898210 100644
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +719,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +738,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
++        clearInterval(this.zenitClockTimer);
 +        this.zenitAudio.dispose();
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1007,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1027,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
