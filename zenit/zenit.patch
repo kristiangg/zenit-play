@@ -1,3 +1,17 @@
+diff --git a/apps/electron-backend/src/app/app.ts b/apps/electron-backend/src/app/app.ts
+index 9d20f24..1b920da 100644
+--- a/apps/electron-backend/src/app/app.ts
++++ b/apps/electron-backend/src/app/app.ts
+@@ -139,6 +139,9 @@ export function getMainWindowWebPreferences(): Electron.BrowserWindowConstructor
+         // audible media and picture-in-picture running at full rate.
+         backgroundThrottling: true,
+         preload: join(__dirname, 'main.preload.js'),
++        // Zenit Play: sin herramientas de desarrollo en la app instalada
++        // (dejarían ver los datos de la lista).
++        devTools: !app.isPackaged,
+     };
+ }
+ 
 diff --git a/apps/electron-backend/src/app/events/settings.events.ts b/apps/electron-backend/src/app/events/settings.events.ts
 index abc753b..0595b34 100644
 --- a/apps/electron-backend/src/app/events/settings.events.ts
@@ -206,6 +220,43 @@ index deaf967..59274e8 100644
          }
      });
      if (unsubscribe) lifetime.onDestroy(unsubscribe);
+diff --git a/apps/web/src/app/settings/settings-backup.facade.ts b/apps/web/src/app/settings/settings-backup.facade.ts
+index 7473fc3..1035b67 100644
+--- a/apps/web/src/app/settings/settings-backup.facade.ts
++++ b/apps/web/src/app/settings/settings-backup.facade.ts
+@@ -42,7 +42,8 @@ export class SettingsBackupFacade {
+ 
+     readonly isExportingData = signal(false);
+     /** Android can pick a backup for import but has no save-file bridge. */
+-    readonly supportsExport = !isAndroidShellRuntime();
++    // Zenit Play: sin exportar copias (llevarían el servidor y la cuenta del proveedor).
++    readonly supportsExport = false && !isAndroidShellRuntime();
+     readonly isImportingData = signal(false);
+     private readonly isChoosingFile = signal(false);
+     readonly isBusy = computed(
+diff --git a/apps/web/src/app/settings/settings-options.ts b/apps/web/src/app/settings/settings-options.ts
+index c29fb24..94ef940 100644
+--- a/apps/web/src/app/settings/settings-options.ts
++++ b/apps/web/src/app/settings/settings-options.ts
+@@ -120,16 +120,8 @@ export const SETTINGS_UPDATE_CHANNEL_OPTIONS: UpdateChannelOption[] = [
+     },
+ ];
+ 
+-export const SETTINGS_OS_PLAYER_OPTIONS: SettingsPlayerOption[] = [
+-    {
+-        id: VideoPlayer.MPV,
+-        labelKey: 'SETTINGS.PLAYER_MPV',
+-    },
+-    {
+-        id: VideoPlayer.VLC,
+-        labelKey: 'SETTINGS.PLAYER_VLC',
+-    },
+-];
++// Zenit Play: sin reproductores externos (VLC/MPV enseñarían el enlace del proveedor).
++export const SETTINGS_OS_PLAYER_OPTIONS: SettingsPlayerOption[] = [];
+ 
+ export const SETTINGS_EMBEDDED_PLAYER_OPTIONS: SettingsPlayerOption[] = [
+     {
 diff --git a/apps/web/src/app/settings/settings-playback-section.component.html b/apps/web/src/app/settings/settings-playback-section.component.html
 index 8c83224..d93ff2b 100644
 --- a/apps/web/src/app/settings/settings-playback-section.component.html
@@ -320,10 +371,10 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..87311d5 100644
+index 4802425..6597b92 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,24 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -331,6 +382,10 @@ index 4802425..87311d5 100644
 +import { syncFamilyPlaylist } from './family-playlist-sync';
 +import { showFamilyLoading } from './family-ui';
 +import { ZENIT_TMDB } from './zenit-build';
++import { installClipboardGuard } from './zenit-guard';
++
++// Zenit Play: los enlaces del proveedor no se pueden copiar.
++installClipboardGuard();
 +
 +// Acceso familiar: nada arranca hasta que hay una sesión válida.
 +// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
@@ -348,7 +403,7 @@ index 4802425..87311d5 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +45,52 @@ Promise.all([
+@@ -27,9 +49,52 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -845,6 +900,42 @@ index 89121af..9722fc9 100644
          {
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
+diff --git a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts b/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts
+index bbb6061..e06543f 100644
+--- a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts
++++ b/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts
+@@ -100,7 +100,8 @@ export class VodDetailsMenuService {
+                 testId: 'vod-menu-external',
+             });
+         }
+-        if (item) {
++        // Zenit Play: sin "Copiar enlace" (lleva la cuenta del proveedor).
++        if (item && !item) {
+             sourceRows.push({
+                 id: VOD_MENU_ACTION.CopyUrl,
+                 labelKey: 'PORTALS.COPY_STREAM_URL',
+diff --git a/libs/services/src/lib/runtime-capabilities.service.ts b/libs/services/src/lib/runtime-capabilities.service.ts
+index 78c9fa4..6bf6187 100644
+--- a/libs/services/src/lib/runtime-capabilities.service.ts
++++ b/libs/services/src/lib/runtime-capabilities.service.ts
+@@ -1,6 +1,8 @@
+ import { Injectable } from '@angular/core';
+ import { ElectronBridgeApi } from '@iptvnator/shared/interfaces';
+ 
++const ZENIT_NO_EXTERNAL = true as boolean;
++
+ export type RuntimeEnvironment = 'electron' | 'pwa';
+ 
+ type RuntimeElectronBridge = Partial<ElectronBridgeApi>;
+@@ -391,6 +393,8 @@ export class RuntimeCapabilitiesService {
+     }
+ 
+     get supportsManagedExternalPlayers(): boolean {
++        // Zenit Play: nada de VLC/MPV externos (allí se vería el enlace del proveedor).
++        if (ZENIT_NO_EXTERNAL) return false;
+         return ['openInMpv', 'openInVlc'].every((methodName) =>
+             this.hasElectronMethod(methodName)
+         );
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
 index abf0b4c..94a1022 100644
 --- a/libs/tv/data-access/src/player.ts
@@ -2051,6 +2142,29 @@ index 139d0c7..9a666b4 100644
      // A shorter list, such as the first page of a replaced one, still renders
      // rows: measuring the window needs a rendered item.
      const row = Math.min(
+diff --git a/libs/tv/util/src/log-text.ts b/libs/tv/util/src/log-text.ts
+index f608f7a..518d022 100644
+--- a/libs/tv/util/src/log-text.ts
++++ b/libs/tv/util/src/log-text.ts
+@@ -5,6 +5,9 @@ const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"<>]+/gi;
+ const BEARER = /\bBearer\s+\S+/gi;
+ const SECRET_PAIR =
+     /\b(password|passwd|pwd|username|user|login|token|access_token|api_?key|key|auth|authorization|cookie|mac|mac_?address|serial|serial_?number|sn|device_?id[12]?|signature[12]?)(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&,;]+)/gi;
++// Zenit Play: también un servidor escrito sin "http://" (ej. "proveedor.com:8080").
++const HOST = /\b(?:[a-z0-9-]+\.)+(?:com|net|org|tv|xyz|top|live|me|io|cc|club|pro|site|online|info|biz|eu|es|uk|de|fr|nl|ru|co|to|in|ws|vip|link|stream|one)(?::\d+)?\b/gi;
++const IP = /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g;
+ const MAC = /\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi;
+ const LONG_TOKEN = /\b[0-9a-z_-]{32,}\b/gi;
+ /** Setting names the app's own notices ask a viewer to change. */
+@@ -18,6 +21,8 @@ const SETTING_NAMES = ['IPTVNATOR_MAX_PROVIDER_RESPONSE_MB'];
+ export function scrubLogText(text: string): string {
+     const clean = String(text)
+         .replace(ADDRESS, '[address]')
++        .replace(HOST, '[address]')
++        .replace(IP, '[address]')
+         .replace(BEARER, 'Bearer [hidden]')
+         .replace(
+             SECRET_PAIR,
 diff --git a/libs/tv/util/src/up-next.ts b/libs/tv/util/src/up-next.ts
 index 45db2ee..8508356 100644
 --- a/libs/tv/util/src/up-next.ts
@@ -2086,6 +2200,54 @@ index 45db2ee..8508356 100644
  }
  
  /** Share of the lead still to run, 1 → 0, for the countdown ring. */
+diff --git a/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html b/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html
+index e075468..86c6768 100644
+--- a/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html
++++ b/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html
+@@ -78,27 +78,11 @@
+                     <p class="channel-panel__eyebrow">
+                         {{ 'CHANNELS.DETAILS_DIALOG.SUMMARY' | translate }}
+                     </p>
+-                    <h3>
+-                        {{ 'CHANNELS.DETAILS_DIALOG.STREAM_URL' | translate }}
+-                    </h3>
+-                </div>
+ 
+-                <div class="channel-dialog__url-block">
+-                    <code>{{ channel.url }}</code>
+-                    <button
+-                        mat-icon-button
+-                        type="button"
+-                        class="channel-dialog__copy-btn"
+-                        [cdkCopyToClipboard]="channel.url"
+-                        [attr.aria-label]="
+-                            'CHANNELS.DETAILS_DIALOG.COPY_STREAM_URL'
+-                                | translate
+-                        "
+-                    >
+-                        <mat-icon>content_copy</mat-icon>
+-                    </button>
+                 </div>
+ 
++                <!-- Zenit Play: el enlace del canal no se enseña (lleva la cuenta del proveedor). -->
++
+                 <dl class="channel-detail-list">
+                     @for (field of streamFields; track field.labelKey) {
+                         <div class="channel-detail-row">
+diff --git a/libs/ui/components/src/lib/detail-ui/series-hero.state.ts b/libs/ui/components/src/lib/detail-ui/series-hero.state.ts
+index 1d9aa50..dd37440 100644
+--- a/libs/ui/components/src/lib/detail-ui/series-hero.state.ts
++++ b/libs/ui/components/src/lib/detail-ui/series-hero.state.ts
+@@ -278,7 +278,8 @@ export function buildSeriesMenuSections(
+             testId: 'vod-menu-external',
+         });
+     }
+-    if (input.copyUrlEpisodeCode) {
++    // Zenit Play: sin "Copiar enlace" (lleva la cuenta del proveedor).
++    if (input.copyUrlEpisodeCode && !input.copyUrlEpisodeCode) {
+         source.push({
+             id: SERIES_MENU_ACTION.CopyUrl,
+             labelKey: 'PORTALS.COPY_STREAM_URL',
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
 index 7359512..2c82c09 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
@@ -2372,6 +2534,29 @@ index 3e39174..5dd94ad 100644
                  <span
                      class="web-player-diagnostic__divider"
                      aria-hidden="true"
+diff --git a/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html b/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html
+index 94af7cf..9ce04d7 100644
+--- a/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html
++++ b/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html
+@@ -42,18 +42,6 @@
+                             "
+                         />
+                     }
+-                    <button
+-                        mat-icon-button
+-                        type="button"
+-                        [cdkCopyToClipboard]="streamUrl()"
+-                        [attr.aria-label]="
+-                            'PORTALS.COPY_STREAM_URL' | translate
+-                        "
+-                        [matTooltip]="'PORTALS.COPY_STREAM_URL' | translate"
+-                        (click)="onCopied()"
+-                    >
+-                        <mat-icon>content_copy</mat-icon>
+-                    </button>
+                     <button mat-flat-button type="button" (click)="onClose()">
+                         <mat-icon>close</mat-icon>
+                         {{ 'PORTALS.CLOSE_PLAYER' | translate }}
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
 index f833cf7..c500a70 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts

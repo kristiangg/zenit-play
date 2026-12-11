@@ -11,6 +11,7 @@
  * panel cambia algo (listVersion) o cada cierto tiempo.
  */
 import type { ApplicationRef, Injector } from '@angular/core';
+import { registerZenitSecrets } from './zenit-guard';
 import {
     PlaylistActions,
     selectPlaylistsLoadingFlag,
@@ -62,6 +63,7 @@ async function resolveSource(raw: PanelSource): Promise<FamilySource> {
     if (raw.url) {
         const data = await familyOpen<{ url: string }>(raw.url);
         if (!data?.url) throw new Error('No se han podido leer los datos de la lista');
+        registerZenitSecrets([data.url]);
         return { title, kind: 'm3u', urls: [data.url] };
     }
     const servers =
@@ -70,6 +72,7 @@ async function resolveSource(raw: PanelSource): Promise<FamilySource> {
     if (!servers.length || !cred) {
         throw new Error('No se han podido leer los datos del proveedor');
     }
+    registerZenitSecrets([...servers, cred.u, cred.p]);
     // El servidor preferido va primero; el resto, en su orden.
     const idx = raw.serverIndex;
     if (typeof idx === 'number' && idx > 0 && idx < servers.length) {
