@@ -1,0 +1,473 @@
+/**
+ * Zenit Play (Mac y Windows): favoritos, por dónde vas y el historial, los
+ * mismos que en los Android TV / Fire TV con el mismo usuario.
+ *
+ * Usa el mismo documento cifrado del panel que la app de la tele
+ * (apps/tv/src/zenit/zenit-sync.ts) y lo traduce a la base de datos de la app
+ * de escritorio. Cloudflare solo ve texto ilegible.
+ */
+import { familyApi } from './family-config';
+import { familyOpen, familySeal } from './family-crypto';
+import { getFamilyToken } from './family-gate';
+
+// ---------------------------------------------------------------- formato común (igual que la tele)
+
+interface Media {
+    id: string;
+    sourceId: string;
+    providerId: string;
+    kind: string;
+    title: string;
+    poster?: string;
+    parentId?: string;
+    seriesTitle?: string;
+    season?: number;
+    episode?: number;
+    raw: Record<string, unknown>;
+}
+
+interface Progress {
+    item: Media;
+    seconds: number;
+    duration: number;
+    updated: number;
+    watched?: boolean;
+    reset?: boolean;
+    revision?: number;
+}
+
+interface FavMark {
+    on: boolean;
+    at: number;
+    media?: Media;
+}
+
+interface SyncDoc {
+    v: 1;
+    favorites: Record<string, FavMark>;
+    positions: Record<string, Progress>;
+    history: Progress[];
+}
+
+const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
+const HISTORY_MAX = 120;
+const SYNC_EVERY = 5 * 60 * 1000;
+
+/** Mismo identificador que usa la tele: ["zenit","xtream",tipo,id]. */
+const tvId = (kind: string, id: string | number) =>
+    JSON.stringify(['zenit', 'xtream', kind, String(id)]);
+
+const newer = (a?: Progress, b?: Progress): boolean => {
+    if (!a) return false;
+    if (!b) return true;
+    const ra = a.revision ?? 0;
+    const rb = b.revision ?? 0;
+    return ra !== rb ? ra > rb : a.updated > b.updated;
+};
+
+function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
+    const favorites: Record<string, FavMark> = { ...a.favorites };
+    for (const [id, mark] of Object.entries(b.favorites ?? {})) {
+        const mine = favorites[id];
+        if (!mine || mark.at > mine.at) favorites[id] = mark;
+    }
+    const positions: Record<string, Progress> = { ...a.positions };
+    for (const [id, p] of Object.entries(b.positions ?? {}))
+        if (newer(p, positions[id])) positions[id] = p;
+    const history = new Map<string, Progress>();
+    for (const p of [...(a.history ?? []), ...(b.history ?? [])]) {
+        if (newer(p, history.get(p.item.id))) history.set(p.item.id, p);
+    }
+    return {
+        v: 1,
+        favorites,
+        positions,
+        history: [...history.values()]
+            .sort((x, y) => y.updated - x.updated)
+            .slice(0, HISTORY_MAX),
+    };
+}
+
+function fingerprint(doc: SyncDoc): string {
+    const fav = Object.entries(doc.favorites)
+        .map(([id, m]) => `${id}:${m.on ? 1 : 0}:${m.at}`)
+        .sort()
+        .join('|');
+    const pos = Object.entries(doc.positions)
+        .map(([id, p]) => `${id}:${p.revision ?? 0}:${p.updated}`)
+        .sort()
+        .join('|');
+    const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
+    return `${fav}#${pos}#${his}`;
+}
+
+// ---------------------------------------------------------------- base de datos del escritorio
+
+interface FavoriteRow {
+    favorite_id: number;
+    xtream_id: number;
+    type: 'live' | 'movie' | 'series';
+    title: string;
+    poster_url?: string | null;
+}
+
+interface RecentRow {
+    id: number;
+    xtream_id: number;
+    type: 'live' | 'movie' | 'series';
+    title: string;
+    poster_url?: string | null;
+    viewed_at?: string | null;
+}
+
+interface PositionRow {
+    contentXtreamId: number;
+    contentType: 'vod' | 'episode';
+    seriesXtreamId?: number | null;
+    seasonNumber?: number | null;
+    episodeNumber?: number | null;
+    positionSeconds: number;
+    durationSeconds?: number | null;
+    updatedAt?: string | null;
+}
+
+interface ContentRow {
+    id: number;
+    title?: string;
+    poster_url?: string | null;
+    posterUrl?: string | null;
+}
+
+interface DesktopDb {
+    dbGetFavorites(playlistId: string): Promise<FavoriteRow[]>;
+    dbAddFavorite(contentId: number, playlistId: string): Promise<unknown>;
+    dbRemoveFavorite(ref: { favoriteId: number }, playlistId: string): Promise<unknown>;
+    dbGetRecentItems(playlistId: string, options?: { all?: boolean }): Promise<RecentRow[]>;
+    dbAddRecentItem(contentId: number, playlistId: string, backdropUrl?: string, viewedAt?: string): Promise<unknown>;
+    dbGetAllPlaybackPositions(playlistId: string): Promise<PositionRow[]>;
+    dbSavePlaybackPosition(playlistId: string, data: Record<string, unknown>): Promise<unknown>;
+    dbGetContentByXtreamId(xtreamId: number, playlistId: string, type?: string): Promise<ContentRow | null>;
+}
+
+const db = (): DesktopDb | undefined =>
+    (window as unknown as { electron?: DesktopDb }).electron;
+
+function readJson<T>(key: string, fallback: T): T {
+    try {
+        return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+function writeJson(key: string, value: unknown): void {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        /* sin espacio */
+    }
+}
+
+const user = () => {
+    try {
+        return localStorage.getItem('family.user') ?? '';
+    } catch {
+        return '';
+    }
+};
+const playlistId = () => {
+    try {
+        return localStorage.getItem('family.playlistId') ?? '';
+    } catch {
+        return '';
+    }
+};
+
+/** Fecha de SQLite ("2026-12-11 14:03:00", UTC) o ISO → milisegundos. */
+function time(value: string | null | undefined): number {
+    if (!value) return 0;
+    const sqlite = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value);
+    const ms = Date.parse(sqlite ? value.replace(' ', 'T') + 'Z' : value);
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+/** Datos guardados para no confundir lo que vino de otro aparato con cambios de aquí. */
+interface PosMeta {
+    s: number; // segundos tal como se guardaron
+    u: number; // hora real del cambio
+    t?: string; // título
+    p?: string; // carátula
+    st?: string; // título de la serie
+}
+
+async function localDoc(api: DesktopDb, pid: string): Promise<{
+    doc: SyncDoc;
+    favorites: FavoriteRow[];
+    recent: RecentRow[];
+    positions: Map<string, PositionRow>;
+}> {
+    const k = user();
+    const favMetaKey = `zenit.dsync.fav:${k}`;
+    const posMetaKey = `zenit.dsync.pos:${k}`;
+    const firstRun = localStorage.getItem(favMetaKey) === null;
+    const favMeta = readJson<Record<string, { on: boolean; at: number }>>(favMetaKey, {});
+    const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
+    const now = Date.now();
+
+    const favorites = ((await api.dbGetFavorites(pid)) ?? []).filter((f) =>
+        ['live', 'movie', 'series'].includes(f.type)
+    );
+    const favIds = new Set<string>();
+    const doc = empty();
+    for (const f of favorites) {
+        const id = tvId(f.type, f.xtream_id);
+        favIds.add(id);
+        if (!favMeta[id]?.on) favMeta[id] = { on: true, at: firstRun ? 1 : now };
+        doc.favorites[id] = {
+            ...favMeta[id],
+            media: {
+                id,
+                sourceId: 'zenit',
+                providerId: String(f.xtream_id),
+                kind: f.type,
+                title: f.title,
+                poster: f.poster_url ?? undefined,
+                raw: {},
+            },
+        };
+    }
+    for (const [id, mark] of Object.entries(favMeta)) {
+        if (mark.on && !favIds.has(id)) favMeta[id] = { on: false, at: now };
+        if (!favMeta[id].on) doc.favorites[id] = { on: false, at: favMeta[id].at };
+    }
+    writeJson(favMetaKey, favMeta);
+
+    const positions = new Map<string, PositionRow>();
+    for (const row of (await api.dbGetAllPlaybackPositions(pid)) ?? []) {
+        const id =
+            row.contentType === 'vod'
+                ? tvId('movie', row.contentXtreamId)
+                : row.seriesXtreamId
+                  ? tvId('episode', `${row.seriesXtreamId}:${row.seasonNumber ?? 1}:${row.contentXtreamId}`)
+                  : '';
+        if (!id) continue;
+        positions.set(id, row);
+        const meta = posMeta[id];
+        const updated =
+            meta && meta.s === Math.round(row.positionSeconds) ? meta.u : time(row.updatedAt);
+        let title = meta?.t;
+        let poster = meta?.p;
+        let seriesTitle = meta?.st;
+        if (!title) {
+            // Título y carátula: del catálogo del escritorio (una vez).
+            const lookup = await api
+                .dbGetContentByXtreamId(
+                    row.contentType === 'vod' ? row.contentXtreamId : Number(row.seriesXtreamId),
+                    pid,
+                    row.contentType === 'vod' ? 'movie' : 'series'
+                )
+                .catch(() => null);
+            const name = lookup?.title ?? '';
+            poster = lookup?.poster_url ?? lookup?.posterUrl ?? undefined;
+            if (row.contentType === 'vod') title = name || 'Película';
+            else {
+                seriesTitle = name;
+                title = `Episodio ${row.episodeNumber ?? ''}`.trim();
+            }
+            posMeta[id] = { s: Math.round(row.positionSeconds), u: updated, t: title, p: poster, st: seriesTitle };
+        }
+        const item: Media =
+            row.contentType === 'vod'
+                ? { id, sourceId: 'zenit', providerId: String(row.contentXtreamId), kind: 'movie', title: title!, poster, raw: {} }
+                : {
+                      id,
+                      sourceId: 'zenit',
+                      providerId: String(row.contentXtreamId),
+                      kind: 'episode',
+                      title: title!,
+                      poster,
+                      parentId: tvId('series', row.seriesXtreamId!),
+                      seriesTitle,
+                      season: row.seasonNumber ?? undefined,
+                      episode: row.episodeNumber ?? undefined,
+                      raw: {},
+                  };
+        const duration = row.durationSeconds ?? 0;
+        doc.positions[id] = {
+            item,
+            seconds: row.positionSeconds,
+            duration,
+            updated,
+            ...(duration > 0 && row.positionSeconds / duration > 0.95 ? { watched: true } : {}),
+        };
+    }
+    writeJson(posMetaKey, posMeta);
+
+    const recent = ((await api.dbGetRecentItems(pid, { all: true })) ?? []).filter(
+        (r) => r.type === 'movie' || r.type === 'live'
+    );
+    for (const r of recent.slice(0, HISTORY_MAX)) {
+        const id = tvId(r.type, r.xtream_id);
+        const pos = doc.positions[id];
+        doc.history.push({
+            item: pos?.item ?? {
+                id,
+                sourceId: 'zenit',
+                providerId: String(r.xtream_id),
+                kind: r.type,
+                title: r.title,
+                poster: r.poster_url ?? undefined,
+                raw: {},
+            },
+            seconds: pos?.seconds ?? 0,
+            duration: pos?.duration ?? 0,
+            updated: time(r.viewed_at),
+        });
+    }
+    return { doc, favorites, recent, positions };
+}
+
+/** Lleva al escritorio lo que llega de otros aparatos. */
+async function applyToDesktop(
+    api: DesktopDb,
+    pid: string,
+    merged: SyncDoc,
+    local: Awaited<ReturnType<typeof localDoc>>
+): Promise<void> {
+    const k = user();
+    const favMeta: Record<string, { on: boolean; at: number }> = {};
+    const byId = new Map(local.favorites.map((f) => [tvId(f.type, f.xtream_id), f]));
+    for (const [id, mark] of Object.entries(merged.favorites)) {
+        const [, , kind, raw] = JSON.parse(id) as string[];
+        if (!['live', 'movie', 'series'].includes(kind)) continue;
+        const have = byId.get(id);
+        let ok = true;
+        if (mark.on && !have) {
+            ok = false;
+            const content = await api.dbGetContentByXtreamId(Number(raw), pid, kind).catch(() => null);
+            if (content?.id)
+                ok = await api
+                    .dbAddFavorite(content.id, pid)
+                    .then(() => true)
+                    .catch(() => false);
+        } else if (!mark.on && have) {
+            ok = await api
+                .dbRemoveFavorite({ favoriteId: have.favorite_id }, pid)
+                .then(() => true)
+                .catch(() => false);
+        }
+        // Lo que no se ha podido aplicar aquí no se apunta: así no se "deshace" en los demás.
+        if (ok) favMeta[id] = { on: mark.on, at: mark.at };
+    }
+    writeJson(`zenit.dsync.fav:${k}`, favMeta);
+
+    const posMetaKey = `zenit.dsync.pos:${k}`;
+    const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
+    for (const [id, p] of Object.entries(merged.positions)) {
+        if (!newer(p, local.doc.positions[id])) continue;
+        const [, , kind, raw] = JSON.parse(id) as string[];
+        const duration = Math.round(p.duration || 0);
+        const seconds = Math.round(p.reset ? 0 : p.watched && duration ? duration : p.seconds);
+        let data: Record<string, unknown> | null = null;
+        if (kind === 'movie')
+            data = { contentXtreamId: Number(raw), contentType: 'vod', positionSeconds: seconds, durationSeconds: duration || undefined };
+        if (kind === 'episode') {
+            const [series, season, episode] = raw.split(':');
+            if (series && episode)
+                data = {
+                    contentXtreamId: Number(episode),
+                    contentType: 'episode',
+                    seriesXtreamId: Number(series),
+                    seasonNumber: Number(season) || p.item.season,
+                    episodeNumber: p.item.episode,
+                    positionSeconds: seconds,
+                    durationSeconds: duration || undefined,
+                };
+        }
+        if (!data) continue;
+        await api.dbSavePlaybackPosition(pid, data).catch(() => undefined);
+        posMeta[id] = { s: seconds, u: p.updated, t: p.item.title, p: p.item.poster, st: p.item.seriesTitle };
+    }
+    writeJson(posMetaKey, posMeta);
+
+    const recentAt = new Map(local.recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
+    for (const h of merged.history.slice(0, 40)) {
+        const [, , kind, raw] = JSON.parse(h.item.id) as string[];
+        const type = kind === 'episode' ? 'series' : kind;
+        const xid = kind === 'episode' ? Number(raw.split(':')[0]) : Number(raw);
+        const key = tvId(type, xid);
+        if ((recentAt.get(key) ?? 0) >= h.updated) continue;
+        if (!['live', 'movie', 'series'].includes(type)) continue;
+        const content = await api.dbGetContentByXtreamId(xid, pid, type).catch(() => null);
+        if (content?.id)
+            await api
+                .dbAddRecentItem(content.id, pid, undefined, new Date(h.updated).toISOString())
+                .catch(() => undefined);
+        recentAt.set(key, h.updated);
+    }
+}
+
+// ---------------------------------------------------------------- panel
+
+async function request(method: 'GET' | 'POST', body?: unknown) {
+    const token = getFamilyToken();
+    if (!token) throw new Error('Sin sesión');
+    const res = await fetch(familyApi('api/sync'), {
+        method,
+        cache: 'no-store',
+        headers: {
+            authorization: `Bearer ${token}`,
+            ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = (await res.json().catch(() => ({}))) as { rev?: number; blob?: string; error?: string };
+    return { status: res.status, data };
+}
+
+let running: Promise<void> | null = null;
+
+async function syncOnce(): Promise<void> {
+    const api = db();
+    const pid = playlistId();
+    if (!api?.dbGetFavorites || !pid || !user()) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const remote = await request('GET');
+        if (remote.status !== 200) throw new Error(remote.data.error || `Error ${remote.status}`);
+        const rev = remote.data.rev ?? 0;
+        const remoteDoc = (await familyOpen<SyncDoc>(remote.data.blob)) ?? empty();
+        const lastUser = localStorage.getItem('zenit.dsync.user') ?? '';
+        const local = await localDoc(api, pid);
+        // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
+        const mine = lastUser && lastUser !== user() ? empty() : local.doc;
+        const merged = merge(mine, remoteDoc);
+        if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
+        localStorage.setItem('zenit.dsync.user', user());
+        if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
+        const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
+        if (sent.status === 200) return;
+        if (sent.status !== 409) throw new Error(sent.data.error || `Error ${sent.status}`);
+    }
+}
+
+export function syncDesktop(): Promise<void> {
+    running ??= syncOnce()
+        .catch((error: unknown) => console.warn('[zenit-sync]', error))
+        .finally(() => {
+            running = null;
+        });
+    return running;
+}
+
+/** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
+export function installDesktopSync(): void {
+    const w = window as Window & { electron?: unknown };
+    if (!w.electron) return;
+    setTimeout(() => void syncDesktop(), 4000);
+    setInterval(() => void syncDesktop(), SYNC_EVERY);
+    let lastFocus = 0;
+    window.addEventListener('focus', () => {
+        if (Date.now() - lastFocus < 60_000) return;
+        lastFocus = Date.now();
+        void syncDesktop();
+    });
+}

@@ -78,7 +78,7 @@ index 5dfef7b..1861800 100644
          this.initSettings();
      }
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..d409689 100644
+index 4802425..9d5dc68 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,23 @@ import { AppComponent } from './app/app.component';
@@ -105,7 +105,7 @@ index 4802425..d409689 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +44,22 @@ Promise.all([
+@@ -27,9 +44,24 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -122,6 +122,8 @@ index 4802425..d409689 100644
 +            import('./zenit-update')
 +                .then((m) => m.desktopUpdateCheck())
 +                .catch(() => undefined);
++        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
++        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
 +        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
 +        setTimeout(checkUpdate, 8000);
@@ -432,6 +434,49 @@ index 5f1de9b..2c1a2bf 100644
  ] as const;
  
  const own = Object.prototype.hasOwnProperty;
+diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
+index b75e1bd..44a3c79 100644
+--- a/libs/tv/data-access/src/xtream.ts
++++ b/libs/tv/data-access/src/xtream.ts
+@@ -267,14 +267,32 @@ export class XtreamProvider implements ProviderClient {
+                         : this.client.formats[0]
+                 ),
+             };
+-        if (item.kind === 'episode')
++        if (item.kind === 'episode') {
++            let extension = text(item.raw?.container_extension);
++            if (!extension) {
++                // Zenit Play: episodio que llega de otro aparato (Mac/Windows)
++                // sin su formato: se mira en la ficha de la serie.
++                try {
++                    const seriesId = String(
++                        (JSON.parse(item.id) as string[])[3] ?? ''
++                    ).split(':')[0];
++                    const info = (await this.client.request(
++                        'get_series_info',
++                        { series_id: seriesId },
++                        signal
++                    )) as { episodes?: Record<string, unknown> };
++                    for (const season of Object.values(info.episodes ?? {}))
++                        for (const r of rows(season))
++                            if (text(r.id) === item.providerId)
++                                extension = text(r.container_extension);
++                } catch {
++                    /* se intenta sin formato */
++                }
++            }
+             return {
+-                url: this.client.stream(
+-                    'series',
+-                    item.providerId,
+-                    text(item.raw.container_extension)
+-                ),
++                url: this.client.stream('series', item.providerId, extension),
+             };
++        }
+         let source =
+             resolveXtreamVodPlaybackSource(
+                 item.raw.details as XtreamVodDetails
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
 index efdee1c..5b8a095 100644
 --- a/libs/tv/feature/src/app.tsx
