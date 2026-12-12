@@ -100,26 +100,39 @@ Java de la tele: copiar a un proyecto Android ya generado y
 | Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
 | Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
 | Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |
+| Deportes hoy (agenda, emparejar canales, elegidos a mano) | `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
+| Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
+| Canal anterior | botón ≡ del mando (`android-shell.ts` → `__zenitTv.previousChannel`) + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
+| Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
+| Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
-Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). La sincronización
+Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). Avisos en KV `notices`
+(texto cifrado; `to` = "all" o ids). Agenda: `/api/agenda` pide `<URL del Worker>/events` (la URL se pone en
+el admin, «Agenda deportiva», KV `meta:agendaurl`, o la variable `AGENDA_URL`), la deja en formato corto con
+`start` en ms (hora de Madrid) y la guarda 15 min en la caché de Cloudflare (respaldo del día en KV `agenda:last`).
+Los canales elegidos a mano van en el documento sincronizado (`sports`, gana el más reciente). La sincronización
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
 
-## Pendiente (pedido el 12-12-2026)
+## Pendiente
 
-1. **Deportes hoy** en Inicio: agenda de todos los deportes (la que ya saca su Worker de
-   futbolenlatv.es para Telegram), con selector de deporte y, con OK, al canal de su lista que lo emite.
-   El panel haría de intermediario (`/api/agenda`, con caché) para que las apps no llamen a otro
-   dominio. Los canales de la agenda se emparejan con los de la lista en el propio aparato; si no se
-   encuentra uno, se elige a mano una vez y se guarda en la cuenta.
-2. **Recordatorios** desde la guía de programación: aviso al empezar y OK para cambiar de canal.
-3. **Canal anterior**: saltar entre los dos últimos canales.
-4. **Avisos desde el panel**: mensaje para todos o para usuarios elegidos, que sale en la app.
-5. ~~Caducidad de la línea~~ HECHO (`apps/web/src/zenit-expiry.ts`): fecha del proveedor, aviso 3 días
-   antes, en Ajustes, y cifrada en el panel (`/api/account-info`, columna Lista del admin).
-6. **Tiempo límite en el modo peques** (p. ej. 2 h al día; después pide el PIN).
+Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
+anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
+tele, Mac y Windows, y en la guía. Para que salga «Deportes hoy» hay que poner la dirección del Worker de la
+agenda en el admin del panel (tarjeta «Agenda deportiva», «Guardar y probar»).
+
+Limitaciones conocidas:
+- Deportes hoy en Mac/Windows solo abre el canal con listas Xtream (con «URL completa» M3U enseña la agenda
+  pero no encuentra los canales). En la tele vale para las dos.
+- Recordatorios: solo avisan con la app abierta en ese aparato (se guardan en cada aparato, no en la cuenta).
+- Canal anterior en el escritorio usa los «vistos recientemente» de IPTVnator (se apuntan al confirmar que el
+  canal se ve, así que tarda unos segundos en contar el canal nuevo).
+- Tiempo del modo peques: cuenta el tiempo con la app a la vista en modo peques (no solo con vídeo).
 
 Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
-simulador de la tele y con Video.js; MPV integrado sin probar) y el modo peques en Mac/Windows.
+simulador de la tele y con Video.js; MPV integrado sin probar), el modo peques en Mac/Windows y todo lo del
+12-12-2026 (Deportes hoy, avisos y tiempo del modo peques probados en la interfaz de la tele en Chrome con un
+panel falso; en el escritorio, los módulos con esbuild y un `window.electron` falso; recordatorios y el botón ≡
+sin probar en aparato).
 
 Agenda deportiva (Worker de Telegram en otra cuenta de Cloudflare, fuera de este repo; código copiado en
 `~/Downloads/panel-reproductor/agenda-worker.js` del Mac, v58.6, ~6000 líneas; el dueño lo pega y despliega

@@ -9,12 +9,15 @@ const guideUrl = () =>
     (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl ?? '';
 
 const TIPS: [string, string][] = [
+    ['🏟', 'En Inicio, «Deportes hoy»: elige el deporte y pulsa OK en un evento para ir a su canal.'],
+    ['≡', 'Viendo un canal, el botón ≡ del mando salta al canal anterior (y vuelve).'],
+    ['🔔', 'En la guía de programación, «Recordar» te avisa cuando empieza un programa y te cambia de canal.'],
     ['♥', 'Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).'],
     ['◀', 'Desde el borde izquierdo, ◀ abre el menú. Atrás vuelve a lo anterior.'],
     ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
     ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
-    ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y el modo peques.'],
+    ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN, el modo peques y su tiempo al día.'],
     ['🗑', 'En Historial puedes borrar una cosa, varias o todo.'],
 ];
 

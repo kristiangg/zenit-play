@@ -1,0 +1,299 @@
+/**
+ * Zenit Play (Mac y Windows): «Deportes hoy» arriba del todo en Inicio.
+ *
+ * Misma agenda y mismos canales elegidos a mano que en la tele
+ * (zenit-sports.ts). Al pulsar un evento se abre su canal en TV en directo.
+ */
+import type { ApplicationRef } from '@angular/core';
+import { Router } from '@angular/router';
+import { buildXtreamNavigationTarget } from '@iptvnator/portal/shared/util';
+import { kidsOnDesktop } from './zenit-kids-desktop';
+import {
+    agendaChannelNames,
+    channelForEvent,
+    choiceFor,
+    isLive,
+    loadAgenda,
+    readSportFilter,
+    saveChoice,
+    similarChannels,
+    upcoming,
+    whenText,
+    writeSportFilter,
+    type SportsAgenda,
+    type SportsEvent,
+} from './zenit-sports';
+
+interface Channel {
+    key: string;
+    title: string;
+    xtreamId: number;
+    poster?: string | null;
+}
+
+interface ContentRow {
+    xtream_id: number;
+    title: string;
+    poster_url?: string | null;
+}
+
+const HOST = 'lib-workspace-dashboard-rails';
+const BOX = 'zenit-sports-box';
+const LIST_FRESH = 30 * 60 * 1000;
+
+const playlistId = () => {
+    try {
+        return localStorage.getItem('family.playlistId') ?? '';
+    } catch {
+        return '';
+    }
+};
+
+let cached: { at: number; pid: string; list: Channel[] } | null = null;
+async function channels(): Promise<Channel[]> {
+    const pid = playlistId();
+    if (cached && cached.pid === pid && Date.now() - cached.at < LIST_FRESH) return cached.list;
+    const api = (window as unknown as {
+        electron?: { dbGetContent?(id: string, type: string): Promise<ContentRow[]> };
+    }).electron;
+    const rows = (pid && (await api?.dbGetContent?.(pid, 'live').catch(() => []))) || [];
+    const list = rows.map((r) => ({
+        key: `live:${r.xtream_id}`,
+        title: r.title,
+        xtreamId: Number(r.xtream_id),
+        poster: r.poster_url,
+    }));
+    if (list.length) cached = { at: Date.now(), pid, list };
+    return list;
+}
+
+function esc(text: string): string {
+    return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function toast(text: string): void {
+    const el = document.createElement('div');
+    el.className = 'zenit-sports-toast';
+    el.textContent = text;
+    document.body.append(el);
+    setTimeout(() => el.remove(), 4000);
+}
+
+// ---------------------------------------------------------------- elegir canal
+
+function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | null> {
+    return new Promise((resolve) => {
+        const back = document.createElement('div');
+        back.className = 'zenit-sports-modal';
+        back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
+            <h3>Canal para «${esc(agendaName)}»</h3>
+            <p>¿Qué canal de tu lista es? Se guarda en tu cuenta (también para la tele).</p>
+            <input type="search" placeholder="Buscar canal…">
+            <div class="zenit-sports-options"></div>
+            <div class="zenit-sports-actions">
+                ${choiceFor(agendaName) ? '<button data-act="auto">Volver a buscarlo solo</button>' : ''}
+                <button data-act="close">Cancelar</button>
+            </div></div>`;
+        const input = back.querySelector('input')!;
+        const box = back.querySelector('.zenit-sports-options')!;
+        let shown: Channel[] = [];
+        const render = () => {
+            const q = input.value.trim().toLowerCase();
+            shown = q
+                ? list.filter((c) => c.title.toLowerCase().includes(q)).slice(0, 60)
+                : similarChannels(agendaName, list, 40);
+            const current = choiceFor(agendaName)?.key;
+            box.innerHTML =
+                shown
+                    .map((c, i) => `<button data-i="${i}">${current === c.key ? '✓ ' : ''}${esc(c.title)}</button>`)
+                    .join('') || '<p>No hay canales con ese nombre.</p>';
+        };
+        const finish = (c: Channel | null) => {
+            back.remove();
+            resolve(c);
+        };
+        back.addEventListener('click', (ev) => {
+            const t = ev.target as HTMLElement;
+            if (t === back) return finish(null);
+            const btn = t.closest('button');
+            if (!btn) return;
+            if (btn.dataset['act'] === 'close') return finish(null);
+            if (btn.dataset['act'] === 'auto') {
+                saveChoice(agendaName, null);
+                return finish(null);
+            }
+            const c = shown[Number(btn.dataset['i'])];
+            if (c) {
+                saveChoice(agendaName, c);
+                finish(c);
+            }
+        });
+        back.addEventListener('keydown', (ev) => ev.key === 'Escape' && finish(null));
+        input.addEventListener('input', render);
+        document.body.append(back);
+        render();
+        input.focus();
+    });
+}
+
+// ---------------------------------------------------------------- abrir
+
+async function openEvent(router: Router, event: SportsEvent): Promise<void> {
+    const list = await channels();
+    if (!list.length) {
+        toast('No encuentro los canales de tu lista. Abre TV en directo una vez y vuelve a probar.');
+        return;
+    }
+    const found = channelForEvent(event, list);
+    const channel = found?.channel ?? (await pickChannel(event.canales[0] ?? event.titulo, list));
+    if (!channel) return;
+    const target = buildXtreamNavigationTarget({
+        playlistId: playlistId(),
+        type: 'live',
+        itemId: channel.xtreamId,
+        title: channel.title,
+        imageUrl: channel.poster ?? null,
+    });
+    await router.navigate(target.link, { state: target.state });
+}
+
+async function manageChannels(events: SportsEvent[]): Promise<void> {
+    const list = await channels();
+    if (!list.length) return toast('No encuentro los canales de tu lista.');
+    const names = agendaChannelNames(events);
+    const back = document.createElement('div');
+    back.className = 'zenit-sports-modal';
+    const draw = () => {
+        back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
+            <h3>Canales de la agenda</h3>
+            <p>Pulsa uno para cambiar a qué canal de tu lista lleva. ✓ = elegido a mano.</p>
+            <div class="zenit-sports-options">${names
+                .map((name, i) => {
+                    const chosen = choiceFor(name);
+                    const hit = channelForEvent({ canales: [name] } as SportsEvent, list)?.channel;
+                    return `<button data-n="${i}"><b>${esc(name)}</b> → ${esc(hit?.title ?? '(sin encontrar)')}${chosen ? ' ✓' : ''}</button>`;
+                })
+                .join('')}</div>
+            <div class="zenit-sports-actions"><button data-act="close">Cerrar</button></div></div>`;
+    };
+    draw();
+    back.addEventListener('click', async (ev) => {
+        const t = ev.target as HTMLElement;
+        const btn = t.closest('button');
+        if (t === back || btn?.dataset['act'] === 'close') return back.remove();
+        if (!btn?.dataset['n']) return;
+        back.style.display = 'none';
+        await pickChannel(names[Number(btn.dataset['n'])], list);
+        back.style.display = '';
+        draw();
+    });
+    document.body.append(back);
+}
+
+// ---------------------------------------------------------------- pintar
+
+let agenda: SportsAgenda | null = null;
+
+function render(router: Router): void {
+    const host = document.querySelector(HOST);
+    const old = document.querySelector(`.${BOX}`);
+    const pending = agenda ? upcoming(agenda.events) : [];
+    if (!host || kidsOnDesktop() || !pending.length) {
+        old?.remove();
+        return;
+    }
+    const names = new Set(pending.map((e) => e.deporte));
+    const saved = readSportFilter();
+    const active = saved && names.has(saved) ? saved : '';
+    const shown = (active ? pending.filter((e) => e.deporte === active) : pending).slice(0, 60);
+    const chips = agenda!.sports.filter((s) => names.has(s.name));
+    const html = `<h2>Deportes hoy${agenda!.stale ? ' · sin actualizar' : ''}</h2>
+        <div class="zenit-sports-chips">
+            <button data-sport="" class="${active ? '' : 'on'}">Todos (${pending.length})</button>
+            ${chips.map((s) => `<button data-sport="${esc(s.name)}" class="${active === s.name ? 'on' : ''}">${s.emoji} ${esc(s.name)}</button>`).join('')}
+            <button data-act="channels" title="Elegir a qué canal de tu lista lleva cada nombre de la agenda">📺 Canales</button>
+        </div>
+        <div class="zenit-sports-row">${shown
+            .map(
+                (e, i) => `<button class="zenit-sport-card${isLive(e) ? ' live' : ''}" data-ev="${i}">
+                <span class="when">${e.emoji} ${esc(whenText(e))}</span>
+                <strong>${esc(e.titulo)}</strong>
+                ${e.competicion ? `<small>${esc(e.competicion)}</small>` : ''}
+                <small class="ch">📺 ${esc(e.canales.join(' · '))}</small></button>`
+            )
+            .join('')}</div>`;
+    let box = old as HTMLElement | null;
+    if (!box || box.parentElement !== host) {
+        old?.remove();
+        box = document.createElement('section');
+        box.className = BOX;
+        host.prepend(box);
+        box.addEventListener('click', (ev) => {
+            const btn = (ev.target as HTMLElement).closest('button');
+            if (!btn || !agenda) return;
+            const list = upcoming(agenda.events);
+            if (btn.dataset['act'] === 'channels') return void manageChannels(list);
+            if (btn.dataset['sport'] !== undefined) {
+                writeSportFilter(btn.dataset['sport']);
+                return render(router);
+            }
+            const ev2 = shownEvents[Number(btn.dataset['ev'])];
+            if (ev2) void openEvent(router, ev2);
+        });
+    }
+    shownEvents = shown;
+    if (box.dataset['html'] !== html) {
+        box.innerHTML = html;
+        box.dataset['html'] = html;
+    }
+}
+let shownEvents: SportsEvent[] = [];
+
+const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
+.${BOX} h2{font-size:20px;margin:0 0 10px;font-weight:600}
+.zenit-sports-chips,.zenit-sports-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.zenit-sports-chips button{flex:0 0 auto;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.12);color:inherit;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+.zenit-sports-chips button.on{background:#6d5dfc;border-color:#6d5dfc;color:#fff}
+.zenit-sports-row{margin-top:8px}
+.zenit-sport-card{flex:0 0 250px;display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid rgba(127,127,127,.3);background:rgba(127,127,127,.1);color:inherit;border-radius:12px;padding:12px;font:inherit;cursor:pointer}
+.zenit-sport-card:hover,.zenit-sport-card:focus-visible{border-color:#6d5dfc;outline:none;background:rgba(109,93,252,.15)}
+.zenit-sport-card .when{font-weight:700;font-size:13px;color:#8f84ff}
+.zenit-sport-card.live .when{color:#e5484d}
+.zenit-sport-card strong{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.zenit-sport-card small{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zenit-sports-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+.zenit-sports-dialog{background:#1b1d26;color:#eee;border-radius:14px;padding:20px;width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+.zenit-sports-dialog h3{margin:0;font-size:17px}.zenit-sports-dialog p{margin:0;opacity:.75}
+.zenit-sports-dialog input{padding:8px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#eee;font:inherit}
+.zenit-sports-options{overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.zenit-sports-options button,.zenit-sports-actions button{text-align:left;padding:8px 10px;border-radius:8px;border:1px solid #333;background:#23262f;color:#eee;font:inherit;cursor:pointer}
+.zenit-sports-options button:hover{border-color:#6d5dfc}
+.zenit-sports-actions{display:flex;justify-content:flex-end;gap:8px}
+.zenit-sports-toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);z-index:10001;background:rgba(20,16,40,.92);color:#fff;padding:10px 20px;border-radius:999px;font:14px system-ui,sans-serif}`;
+
+export function installSportsDesktop(appRef: ApplicationRef): void {
+    if (!(window as Window & { electron?: unknown }).electron) return;
+    const router = appRef.injector.get(Router);
+    const style = document.createElement('style');
+    style.textContent = STYLE;
+    document.head.append(style);
+    const load = (force = false) =>
+        loadAgenda(force)
+            .then((a) => {
+                agenda = a;
+                render(router);
+            })
+            .catch(() => undefined);
+    void load();
+    setInterval(() => void load(), 10 * 60 * 1000);
+    // Inicio se vuelve a crear al entrar: se mira cada segundo si hay que ponerlo.
+    setInterval(() => {
+        const host = document.querySelector(HOST);
+        const box = document.querySelector(`.${BOX}`);
+        if (host && (!box || box.parentElement !== host)) render(router);
+        else if (!host && box) box.remove();
+    }, 1000);
+    // Cada minuto, para que «En directo» esté al día.
+    setInterval(() => render(router), 60_000);
+    window.addEventListener('zenit-sports-changed', () => render(router));
+}

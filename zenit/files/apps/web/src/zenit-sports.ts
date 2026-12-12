@@ -1,0 +1,303 @@
+/**
+ * Zenit Play: «Deportes hoy» (tele, Mac y Windows).
+ *
+ * - La agenda la da el panel (/api/agenda), que la saca del Worker de la agenda
+ *   deportiva: las apps no llaman a ningún otro dominio.
+ * - Los canales de la agenda («M+ LaLiga», «DAZN 1»…) se buscan en la lista de
+ *   cada uno dentro del propio aparato: el panel no sabe qué canales tiene nadie.
+ * - Si no se encuentra uno, se elige a mano una vez y se guarda en la cuenta
+ *   (cifrado, con la sincronización de favoritos), así vale en todos sus aparatos.
+ */
+import { familyApi } from './family-config';
+import { getFamilyToken } from './family-gate';
+import { withAppId } from './zenit-app-id';
+
+export interface SportsEvent {
+    id: string;
+    fecha: string;
+    hora: string;
+    /** Hora de inicio en milisegundos (puede faltar). */
+    start: number | null;
+    deporte: string;
+    emoji: string;
+    titulo: string;
+    competicion: string;
+    canales: string[];
+}
+
+export interface SportsAgenda {
+    fecha: string;
+    at: number;
+    stale?: boolean;
+    sports: { name: string; emoji: string; count: number }[];
+    events: SportsEvent[];
+}
+
+/** Un canal de la lista: clave "live:<id>" (la misma en la tele y en el escritorio). */
+export interface ChannelRef {
+    key: string;
+    title: string;
+}
+
+/** Canales elegidos a mano: nombre de la agenda (normalizado) → canal de la lista. */
+export interface SportsChoices {
+    at: number;
+    map: Record<string, ChannelRef>;
+}
+
+const user = (): string => {
+    try {
+        return localStorage.getItem('family.user') ?? '';
+    } catch {
+        return '';
+    }
+};
+
+// ---------------------------------------------------------------- agenda
+
+const AGENDA_FRESH = 10 * 60 * 1000;
+let memory: { at: number; user: string; data: SportsAgenda } | null = null;
+let loading: Promise<SportsAgenda | null> | null = null;
+
+export class SportsUnavailable extends Error {}
+
+/** Agenda de hoy (como mucho una petición cada 10 minutos). */
+export function loadAgenda(force = false): Promise<SportsAgenda | null> {
+    if (!force && memory && memory.user === user() && Date.now() - memory.at < AGENDA_FRESH)
+        return Promise.resolve(memory.data);
+    loading ??= (async () => {
+        const token = getFamilyToken();
+        if (!token) return null;
+        const res = await fetch(withAppId(familyApi('api/agenda')), {
+            cache: 'no-store',
+            headers: { authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<SportsAgenda> & {
+            error?: string;
+        };
+        // Sin agenda configurada en el panel: no se enseña nada.
+        if (res.status === 503) throw new SportsUnavailable(body.error || '');
+        if (!res.ok || !Array.isArray(body.events))
+            throw new Error(body.error || `Error ${res.status}`);
+        const data = body as SportsAgenda;
+        memory = { at: Date.now(), user: user(), data };
+        return data;
+    })().finally(() => {
+        loading = null;
+    });
+    return loading;
+}
+
+/** Lo que aún interesa: lo que no ha empezado y lo que empezó hace menos de 2 h 30. */
+export function upcoming(events: SportsEvent[], now = Date.now()): SportsEvent[] {
+    return events.filter((e) => e.start == null || e.start > now - 150 * 60 * 1000);
+}
+
+export function isLive(e: SportsEvent, now = Date.now()): boolean {
+    return e.start != null && e.start <= now && e.start > now - 150 * 60 * 1000;
+}
+
+/** «21:00», «En directo · 21:00» o «Mañana 00:30». */
+export function whenText(e: SportsEvent, now = Date.now()): string {
+    if (isLive(e, now)) return `En directo · ${e.hora}`;
+    if (e.start != null) {
+        const day = (ms: number) => new Date(ms).toDateString();
+        if (day(e.start) !== day(now)) return `Mañana ${e.hora}`;
+    }
+    return e.hora;
+}
+
+// ---------------------------------------------------------------- canales
+
+const QUALITY = /\b(?:fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|1080p?|720p?|2160p?|50fps|60fps|vip|plus\+?|backup|alt|raw|multi|multiaudio|live|directo|tv)\b/g;
+const OTHER_COUNTRIES = /^(?:uk|gb|us|usa|fr|de|it|pt|nl|be|pl|tr|ar|mx|co|cl|br|ca|au|ru|ro|gr|al|se|dk|no|fi|ch|at|ie|ex?yu|arab|ar?ab|latam|lat)$/;
+
+/** Nombre de canal comparable: sin tildes, sin calidad, «M+» = «Movistar»… */
+export function channelWords(name: string): string[] {
+    let t = String(name ?? '')
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .toLowerCase()
+        .replace(/[\u{1F000}-\u{1FFFF}☀-➿]/gu, ' ')
+        .replace(/[«»"'`´]/g, '');
+    // «ES:», «ES |», «[ES]» delante: es el país, no el nombre.
+    t = t.replace(/^\s*[[(]?\s*([a-z]{2,4})\s*[\])|:\-]+\s*/, (all, c: string) =>
+        OTHER_COUNTRIES.test(c) ? ` zz${c} ` : c === 'es' || c === 'esp' || c === 'spain' ? ' ' : all
+    );
+    t = t
+        .replace(/\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g, ' movistar ')
+        .replace(/\blaliga\b/g, ' la liga ')
+        .replace(/\bliga de campeones\b|\bchampions league\b|\bchampions\b/g, ' campeones ')
+        .replace(/\bhypermotion\b/g, ' hypermotion ')
+        .replace(/\bgol\s*play\b/g, ' gol ')
+        .replace(/\bvamos\b/g, ' vamos ')
+        .replace(/\bea\s*sports?\b/g, ' ')
+        .replace(/\bdeportes\b/g, ' deportes ')
+        .replace(QUALITY, ' ')
+        .replace(/[^a-z0-9z]+/g, ' ');
+    return t
+        .split(' ')
+        .map((w) => w.trim())
+        .filter((w) => w && !['de', 'del', 'el', 'en', 'y', 'the'].includes(w));
+}
+
+export const choiceKey = (agendaChannel: string): string => channelWords(agendaChannel).join(' ');
+
+/**
+ * Qué tal encaja un canal de la lista con un nombre de la agenda: 0 = nada.
+ * Tienen que estar todas las palabras de la agenda (los números, exactos) y se
+ * prefiere el que tiene menos palabras de más y no es de otro país.
+ */
+export function channelScore(agendaChannel: string, listTitle: string): number {
+    const want = channelWords(agendaChannel);
+    if (!want.length) return 0;
+    const have = channelWords(listTitle);
+    if (!have.length) return 0;
+    const set = new Set(have);
+    for (const w of want) if (!set.has(w)) return 0;
+    // «DAZN 1» no puede ser «DAZN 10», ni «La 1» ser «La 2»: números de más, fuera.
+    const isNum = (w: string) => /^\d+$/.test(w);
+    const nums = have.filter((w) => isNum(w) && !want.includes(w));
+    if (nums.length && want.some(isNum)) return 0;
+    const extraWords = have.filter((w) => !isNum(w) && !w.startsWith('zz') && !want.includes(w));
+    // Un nombre de una palabra («Eurosport», «Movistar Plus+») no vale para
+    // «Eurosport Golf» ni «M+ Liga de Campeones»; sí para «Eurosport 1».
+    if (want.length === 1 && extraWords.length) return 0;
+    let score = 100 - extraWords.length * 8 - nums.length * 15 - (nums[0] === '1' ? 0 : nums.length * 2);
+    if (have.some((w) => w.startsWith('zz'))) score -= 60;
+    return Math.max(1, score);
+}
+
+/** El mejor canal de la lista para un nombre de la agenda, o nada. */
+export function bestChannel<T extends { title: string }>(agendaChannel: string, list: T[]): T | undefined {
+    let best: T | undefined;
+    let top = 0;
+    for (const item of list) {
+        const s = channelScore(agendaChannel, item.title);
+        if (s > top) {
+            top = s;
+            best = item;
+        }
+    }
+    return best;
+}
+
+/** Canales parecidos para elegir a mano (los más parecidos primero). */
+export function similarChannels<T extends { title: string }>(
+    agendaChannel: string,
+    list: T[],
+    max = 30
+): T[] {
+    const want = channelWords(agendaChannel);
+    const scored = list
+        .map((item) => {
+            const have = new Set(channelWords(item.title));
+            const hits = want.filter((w) => have.has(w)).length;
+            return { item, hits, extra: have.size - hits };
+        })
+        .filter((x) => x.hits > 0)
+        .sort((a, b) => b.hits - a.hits || a.extra - b.extra || a.item.title.localeCompare(b.item.title));
+    return scored.slice(0, max).map((x) => x.item);
+}
+
+// ---------------------------------------------------------------- elegidos a mano
+
+const choicesKey = () => `zenit.sports:${user()}`;
+
+export function readChoices(): SportsChoices {
+    try {
+        const v = JSON.parse(localStorage.getItem(choicesKey()) || 'null') as SportsChoices | null;
+        if (v && typeof v.at === 'number' && v.map && typeof v.map === 'object') return v;
+    } catch {
+        /* nada */
+    }
+    return { at: 0, map: {} };
+}
+
+function writeChoices(c: SportsChoices): void {
+    try {
+        localStorage.setItem(choicesKey(), JSON.stringify(c));
+    } catch {
+        /* sin espacio */
+    }
+}
+
+/** Guarda el canal elegido para un nombre de la agenda (y avisa para sincronizar). */
+export function saveChoice(agendaChannel: string, channel: ChannelRef | null): void {
+    const c = readChoices();
+    const k = choiceKey(agendaChannel);
+    if (channel) c.map[k] = { key: channel.key, title: channel.title };
+    else delete c.map[k];
+    c.at = Date.now();
+    writeChoices(c);
+    window.dispatchEvent(new Event('zenit-sports-changed'));
+}
+
+export function choiceFor(agendaChannel: string): ChannelRef | undefined {
+    return readChoices().map[choiceKey(agendaChannel)];
+}
+
+/** Lo que llega de otro aparato: gana lo más reciente. */
+export function applyRemoteChoices(remote: SportsChoices | undefined): boolean {
+    if (!remote || typeof remote.at !== 'number') return false;
+    if (remote.at <= readChoices().at) return false;
+    writeChoices({ at: remote.at, map: { ...(remote.map ?? {}) } });
+    return true;
+}
+
+export const newerChoices = (
+    a: SportsChoices | undefined,
+    b: SportsChoices | undefined
+): SportsChoices | undefined => ((b?.at ?? 0) > (a?.at ?? 0) ? b : a);
+
+/** Para el documento sincronizado: solo si hay algo. */
+export function localChoices(): SportsChoices | undefined {
+    const c = readChoices();
+    return c.at ? c : undefined;
+}
+
+/**
+ * Canal de la lista para un evento: primero lo elegido a mano, después el que
+ * mejor encaja, mirando sus canales en orden. `find` busca una clave en la lista.
+ */
+export function channelForEvent<T extends { key: string; title: string }>(
+    event: SportsEvent,
+    list: T[]
+): { channel: T; agendaChannel: string } | undefined {
+    const byKey = new Map(list.map((c) => [c.key, c]));
+    for (const name of event.canales) {
+        const chosen = choiceFor(name);
+        const hit = chosen && byKey.get(chosen.key);
+        if (hit) return { channel: hit, agendaChannel: name };
+    }
+    for (const name of event.canales) {
+        const hit = bestChannel(name, list);
+        if (hit) return { channel: hit, agendaChannel: name };
+    }
+    return undefined;
+}
+
+/** Deporte elegido en el selector (en este aparato). */
+const sportKey = () => `zenit.sports.filter:${user()}`;
+export function readSportFilter(): string {
+    try {
+        return localStorage.getItem(sportKey()) ?? '';
+    } catch {
+        return '';
+    }
+}
+export function writeSportFilter(name: string): void {
+    try {
+        if (name) localStorage.setItem(sportKey(), name);
+        else localStorage.removeItem(sportKey());
+    } catch {
+        /* nada */
+    }
+}
+
+/** Nombres de canal de la agenda, sin repetir y por orden alfabético. */
+export function agendaChannelNames(events: SportsEvent[]): string[] {
+    const all: string[] = [];
+    for (const e of events) all.push(...e.canales);
+    return Array.from(new Set(all)).sort((a, b) => a.localeCompare(b, 'es'));
+}

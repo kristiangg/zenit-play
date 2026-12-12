@@ -46,6 +46,9 @@ import { expiry, expiryText, expiryWarning, noteExpiry, reportExpiry } from '../
 import { button, dialog, line } from './zenit-downloads';
 import { installOrg } from './zenit-org';
 import { installRemote } from './zenit-remote';
+import { installSportsTv } from './zenit-sports-tv';
+import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
+import { installKidsTimeTv } from './zenit-kids-time-tv';
 
 export const ZENIT_SOURCE_ID = 'zenit';
 const SYNCED_VERSION_KEY = 'zenit.tv.syncedVersion';
@@ -418,6 +421,10 @@ export async function zenitStart(): Promise<void> {
             installOrg();
             installUpdateCheck();
             installSync();
+            installSportsTv();
+            installRemindersTv();
+            installNoticesTv();
+            installKidsTimeTv();
             showExpiryWarning();
             void reportExpiry(getFamilyToken()).catch(() => undefined);
             return;

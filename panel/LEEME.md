@@ -45,3 +45,10 @@ guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincr
 - Sí: el nombre que pongas a cada proveedor, su tipo y número de servidores, cuándo entra cada usuario y su IP.
 - No: servidores, usuarios ni contraseñas de los proveedores, nombres de usuario de Zenit Play, notas.
   La contraseña de login llega transformada desde la app.
+
+## Agenda deportiva y avisos
+
+- **Deportes hoy** (Inicio de las apps): en el admin, tarjeta «Agenda deportiva», pega la dirección de tu
+  Worker de la agenda (la de `workers.dev`, sin `/events`) y pulsa «Guardar y probar». El panel la pide
+  como mucho cada 15 minutos. Sin dirección, las apps no enseñan «Deportes hoy».
+- **Avisos**: tarjeta «Avisos para los usuarios». Para todos o para los usuarios que marques en la lista.

@@ -20,6 +20,12 @@ import {
     mergeTombs,
     type HistoryTombs,
 } from '../../../web/src/zenit-history';
+import {
+    applyRemoteChoices,
+    localChoices,
+    newerChoices,
+    type SportsChoices,
+} from '../../../web/src/zenit-sports';
 
 interface Repo {
     data: UserData;
@@ -41,6 +47,8 @@ interface SyncDoc {
     org?: Org;
     /** Lo borrado del historial (para que no vuelva desde otro aparato). */
     tombs?: HistoryTombs;
+    /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
+    sports?: SportsChoices;
 }
 
 const PULL_EVERY = 10 * 60 * 1000;
@@ -185,6 +193,7 @@ function localDoc(data: UserData): SyncDoc {
     for (const p of recent) positions[p.item.id] = slimProgress(p);
     const org = currentOrg();
     const tombs = readTombs();
+    const sports = localChoices();
     return {
         v: 1,
         favorites,
@@ -195,6 +204,7 @@ function localDoc(data: UserData): SyncDoc {
             .map(slimProgress),
         ...(org.at ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
+        ...(sports ? { sports } : {}),
     };
 }
 
@@ -214,6 +224,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     }
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     const tombs = mergeTombs(a.tombs, b.tombs);
+    const sports = newerChoices(a.sports, b.sports);
     for (const [id, p] of Object.entries(positions))
         if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
@@ -226,6 +237,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
+        ...(sports ? { sports } : {}),
     };
 }
 
@@ -243,7 +255,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}`;
 }
 
 /** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
@@ -329,6 +341,7 @@ async function syncOnce(): Promise<void> {
             : localDoc(repo.data);
         const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
+        applyRemoteChoices(merged.sports);
         if (replace || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
@@ -414,6 +427,10 @@ export function installSync(): void {
         dirty = true;
         schedulePush();
     };
+    window.addEventListener('zenit-sports-changed', () => {
+        dirty = true;
+        schedulePush();
+    });
     w.__zenitSync = {
         get last() {
             return status.last;

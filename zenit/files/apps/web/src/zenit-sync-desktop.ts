@@ -18,6 +18,12 @@ import {
 import { familyOpen, familySeal } from './family-crypto';
 import { getFamilyToken } from './family-gate';
 import { applyOrg, localOrg, type Org } from './zenit-org-desktop';
+import {
+    applyRemoteChoices,
+    localChoices,
+    newerChoices,
+    type SportsChoices,
+} from './zenit-sports';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -60,6 +66,8 @@ interface SyncDoc {
     org?: Org;
     /** Lo borrado del historial (para que no vuelva desde otro aparato). */
     tombs?: HistoryTombs;
+    /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
+    sports?: SportsChoices;
 }
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
@@ -94,6 +102,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     }
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     const tombs = mergeTombs(a.tombs, b.tombs);
+    const sports = newerChoices(a.sports, b.sports);
     for (const [id, p] of Object.entries(positions))
         if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
@@ -106,6 +115,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
+        ...(sports ? { sports } : {}),
     };
 }
 
@@ -122,7 +132,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}`;
 }
 
 // ---------------------------------------------------------------- base de datos del escritorio
@@ -512,11 +522,14 @@ async function syncOnce(): Promise<void> {
         const local = await localDoc(api, pid);
         const org = await localOrg(pid).catch(() => undefined);
         if (org?.at) local.doc.org = org;
+        const sports = localChoices();
+        if (sports) local.doc.sports = sports;
         // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
         const mine = lastUser && lastUser !== user() ? empty() : local.doc;
         const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (local.doc.org?.at ?? 0))
             await applyOrg(pid, merged.org).catch((e) => console.warn('[zenit-org]', e));
+        applyRemoteChoices(merged.sports);
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', user());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
@@ -542,6 +555,10 @@ export function installDesktopSync(): void {
     setTimeout(() => void syncDesktop(), 4000);
     let orgTimer: ReturnType<typeof setTimeout> | undefined;
     window.addEventListener('zenit-desktop-org-changed', () => {
+        clearTimeout(orgTimer);
+        orgTimer = setTimeout(() => void syncDesktop(), 20_000);
+    });
+    window.addEventListener('zenit-sports-changed', () => {
         clearTimeout(orgTimer);
         orgTimer = setTimeout(() => void syncDesktop(), 20_000);
     });

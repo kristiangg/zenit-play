@@ -35,6 +35,8 @@ export interface Org {
     mine: MineCategory[];
     /** Categorías que se ven en "Modo peques". */
     kidsCats?: Record<string, string>;
+    /** Modo peques: minutos al día (0 o nada = sin límite). */
+    kidsLimit?: number;
 }
 
 type Row = Record<string, unknown>;
@@ -92,6 +94,14 @@ export async function setKids(on: boolean): Promise<boolean> {
     applyKidsClass();
     notify();
     return true;
+}
+/** Tiempo al día en modo peques (pide el PIN si ya hay uno). */
+export async function setKidsLimit(minutes: number): Promise<void> {
+    if (org.pin && !(await askPin('Introduce el PIN para cambiar el tiempo'))) return;
+    saveOrg((o) => {
+        if (minutes > 0) o.kidsLimit = minutes;
+        else delete o.kidsLimit;
+    });
 }
 export async function toggleKidsCat(kind: string, id: string, name: string): Promise<void> {
     if (!(await askPin('Introduce el PIN para cambiar la lista'))) return;
@@ -477,6 +487,7 @@ export function installOrg(): void {
         kidsOn,
         setKids,
         toggleKidsCat,
+        setKidsLimit,
     };
     applyKidsClass();
     // Al salir de la app, lo bloqueado se vuelve a bloquear.
@@ -536,7 +547,7 @@ export function promptText(title: string, initial = ''): Promise<string | null> 
     });
 }
 
-function choose(title: string, options: string[], intro = ''): Promise<number> {
+export function choose(title: string, options: string[], intro = ''): Promise<number> {
     return new Promise((resolve) => {
         const { body, close } = dialog(title);
         let settled = false;

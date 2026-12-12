@@ -296,8 +296,140 @@ async function applySource(env, d, b) {
   return "Tipo de lista no válido";
 }
 
+
+// ---------- agenda deportiva (Deportes hoy) ----------
+// La agenda la saca el Worker de Telegram (otra cuenta de Cloudflare). El panel
+// hace de intermediario para que las apps no llamen a otro dominio: la pide, la
+// deja en un formato pequeño y la guarda 15 minutos. No tiene nada del proveedor:
+// los canales se buscan en la lista dentro de cada aparato.
+const SPORT_EMOJI = {
+  "Fútbol": "⚽", "Fútbol americano": "🏈", "Tenis": "🎾", "Pádel": "🏓", "Ciclismo": "🚴",
+  "Deportes urbanos": "🛹", "Motor": "🏎️", "Baloncesto": "🏀", "Boxeo": "🥊", "MMA": "🥋",
+  "Golf": "⛳", "Balonmano": "🤾", "Vóley playa": "🏐", "Voleibol": "🏐", "Rugby": "🏉",
+  "Fútbol sala": "⚽", "Piragüismo": "🚣", "Waterpolo": "🤽", "Natación": "🏊", "Atletismo": "🏃",
+  "Gimnasia": "🤸", "Hockey hierba": "🏑", "Hockey": "🏒", "Triatlón": "🏊", "Pentatlón moderno": "🏅",
+  "Remo": "🚣", "Vela": "⛵", "Surf": "🏄", "Hípica": "🏇", "Snooker": "🎱", "Tauromaquia": "🐂",
+  "Deportes de invierno": "⛷️", "Esquí": "⛷️", "Otros": "🏆",
+};
+const AGENDA_TTL = 15 * 60;
+const clean = (v, max = 160) => String(v ?? "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Diferencia de Madrid con UTC (en minutos) en una fecha dada. */
+function madridOffset(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Madrid", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }).formatToParts(date);
+  const g = (t) => Number(parts.find((p) => p.type === t)?.value);
+  return (Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute")) - Math.floor(date.getTime() / 60000) * 60000) / 60000;
+}
+function madridToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
+}
+/** "2026-12-12" + "21:00" (hora de Madrid) → milisegundos. */
+function madridTime(fecha, hora) {
+  const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(fecha || "");
+  const h = /^(\d{1,2})[:.](\d\d)/.exec(hora || "");
+  if (!d || !h) return null;
+  const guess = Date.UTC(+d[1], +d[2] - 1, +d[3], +h[1], +h[2]);
+  return guess - madridOffset(new Date(guess)) * 60000;
+}
+
+function agendaFrom(raw) {
+  const today = madridToday();
+  const seen = new Set();
+  const events = [];
+  for (const e of Array.isArray(raw?.eventos) ? raw.eventos : []) {
+    const canales = (Array.isArray(e.canales) ? e.canales : []).map((c) => clean(c, 60)).filter(Boolean).slice(0, 6);
+    const hora = clean(e.hora, 5);
+    if (!canales.length || !/^\d{1,2}[:.]\d\d$/.test(hora)) continue;
+    const fecha = /^\d{4}-\d\d-\d\d$/.test(e.fecha || "") ? e.fecha : today;
+    const deporte = clean(e.deporte, 40) || "Otros";
+    const local = clean(e.local, 60).replace(/\s*\((?:M|F)\)\s*$/i, "");
+    const visitante = clean(e.visitante, 60).replace(/\s*\((?:M|F)\)\s*$/i, "");
+    const competicion = clean(e.competicion || e.detalles, 100);
+    let titulo = local && visitante ? `${local} - ${visitante}` : "";
+    if (!titulo) titulo = [clean(e.nombreEvento, 80), clean(e.fase, 60)].filter(Boolean).join(" · ");
+    if (!titulo && e.participantes) titulo = clean(e.participantes, 120);
+    if (!titulo) titulo = competicion || deporte;
+    const sub = titulo === competicion ? "" : competicion;
+    const start = madridTime(fecha, hora.replace(".", ":"));
+    const id = `${fecha}|${hora}|${titulo}`.toLowerCase();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    events.push({ id, fecha, hora: hora.replace(".", ":").padStart(5, "0"), start, deporte, emoji: SPORT_EMOJI[deporte] || "🏆", titulo, competicion: sub, canales });
+  }
+  events.sort((a, b) => (a.start ?? 0) - (b.start ?? 0) || a.titulo.localeCompare(b.titulo));
+  const sports = [...new Set(events.map((e) => e.deporte))].map((name) => ({
+    name, emoji: SPORT_EMOJI[name] || "🏆", count: events.filter((e) => e.deporte === name).length,
+  }));
+  sports.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
+  return { fecha: today, at: Date.now(), sports, events };
+}
+
+async function agendaUrl(env) {
+  return (await env.USERS.get("meta:agendaurl")) || env.AGENDA_URL || "";
+}
+
+async function fetchAgenda(env, base) {
+  const url = base.replace(/\/+$/, "").replace(/\/events$/, "") + "/events";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { accept: "application/json" } });
+    const raw = await res.json().catch(() => null);
+    if (!res.ok || !raw || raw.correcto === false) throw new Error(raw?.error || `La agenda respondió ${res.status}`);
+    return agendaFrom(raw);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Agenda de hoy: caché de 15 min; si la agenda falla, la última buena del día. */
+async function getAgenda(env, ctx, refresh = false) {
+  const base = await agendaUrl(env);
+  if (!base) return { error: "La agenda deportiva no está configurada en el panel", status: 503 };
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = new Request("https://zenit-agenda.local/v1?" + encodeURIComponent(base));
+  if (cache && !refresh) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return { data: await hit.json() };
+  }
+  try {
+    const data = await fetchAgenda(env, base);
+    if (cache) {
+      const put = cache.put(cacheKey, new Response(JSON.stringify(data), { headers: { "cache-control": `max-age=${AGENDA_TTL}` } }));
+      ctx?.waitUntil ? ctx.waitUntil(put) : await put;
+    }
+    // Copia de respaldo (como mucho cada 30 min: KV gratis tiene pocas escrituras).
+    const last = await env.USERS.get("agenda:last", "json").catch(() => null);
+    if (!last || last.fecha !== data.fecha || Date.now() - (last.at || 0) > 30 * 60000)
+      await env.USERS.put("agenda:last", JSON.stringify(data), { expirationTtl: 2 * 86400 });
+    return { data };
+  } catch (e) {
+    const last = await env.USERS.get("agenda:last", "json").catch(() => null);
+    if (last && last.fecha === madridToday()) return { data: { ...last, stale: true } };
+    return { error: `No se ha podido leer la agenda: ${e.message || e}`, status: 502 };
+  }
+}
+
+// ---------- avisos del administrador ----------
+// El texto va cifrado (lo cifra el navegador del administrador y lo abren las apps).
+// "to" es "all" o la lista de ids de usuario (HMAC del nombre, como siempre).
+const getNotices = async (env) => (await env.USERS.get("notices", "json")) || [];
+const noticesFor = (list, id) =>
+  list.filter((n) => (n.to === "all" || (Array.isArray(n.to) && n.to.includes(id))) && (!n.until || Date.parse(n.until) > Date.now()));
+
+async function userFromToken(env, request) {
+  const p = await verifyToken(env, tokenFrom(request));
+  if (!p || p.role !== "user") return null;
+  const data = await getUser(env, p.u);
+  if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return null;
+  return { id: p.u, data };
+}
+
 // ---------- rutas ----------
-async function handleApi(request, env, url) {
+async function handleApi(request, env, url, ctx) {
   const path = url.pathname;
   const method = request.method;
   const ip = request.headers.get("cf-connecting-ip") || "local";
@@ -369,6 +501,22 @@ async function handleApi(request, env, url) {
     return json({ rev: next.rev, at: next.at });
   }
 
+  // Deportes hoy: agenda de todos los deportes para la pantalla de Inicio.
+  if (path === "/api/agenda" && method === "GET") {
+    const who = await userFromToken(env, request);
+    if (!who) return json({ error: "Sesión no válida" }, 401);
+    const r = await getAgenda(env, ctx);
+    return r.error ? json({ error: r.error }, r.status) : json(r.data);
+  }
+
+  // Avisos del administrador para este usuario (cifrados).
+  if (path === "/api/notices" && method === "GET") {
+    const who = await userFromToken(env, request);
+    if (!who) return json({ error: "Sesión no válida" }, 401);
+    const list = noticesFor(await getNotices(env), who.id).map(({ id, textEnc, at, until }) => ({ id, textEnc, at, until: until || null }));
+    return json({ notices: list });
+  }
+
   if (path === "/api/playlist") {
     return json({ error: "La versión web no está disponible. Usa la app Zenit Play en tu Mac, Android TV o Fire TV." }, 403);
   }
@@ -428,6 +576,45 @@ async function handleApi(request, env, url) {
       for (const k of keys) await env.USERS.delete(k);
       return json({ deleted: keys.length });
     }
+  }
+
+  // Agenda deportiva: dirección del Worker de la agenda.
+  if (path === "/api/admin/agenda" && method === "GET") {
+    return json({ url: await agendaUrl(env) });
+  }
+  if (path === "/api/admin/agenda" && method === "POST") {
+    const b = await readJson(request);
+    const u = String(b.url || "").trim().slice(0, 300);
+    if (u && !/^https:\/\/[^\s/]+/i.test(u)) return json({ error: "La dirección tiene que empezar por https://" }, 400);
+    if (u) await env.USERS.put("meta:agendaurl", u.replace(/\/+$/, "").replace(/\/events$/, ""));
+    else await env.USERS.delete("meta:agendaurl");
+    if (!u) return json({ ok: true, url: "" });
+    const r = await getAgenda(env, ctx, true);
+    if (r.error) return json({ error: r.error }, r.status);
+    return json({ ok: true, url: await agendaUrl(env), events: r.data.events.length, sports: r.data.sports.length });
+  }
+
+  // Avisos
+  if (path === "/api/admin/notices" && method === "GET") {
+    return json({ notices: await getNotices(env) });
+  }
+  if (path === "/api/admin/notices" && method === "POST") {
+    const b = await readJson(request);
+    if (!isBlob(b.textEnc)) return json({ error: "Escribe el aviso" }, 400);
+    const to = b.to === "all" ? "all" : Array.isArray(b.to) ? b.to.filter((x) => ID_RE.test(String(x))).slice(0, 500) : [];
+    if (to !== "all" && !to.length) return json({ error: "Elige a quién va el aviso" }, 400);
+    const days = Math.min(60, Math.max(1, Math.floor(Number(b.days) || 7)));
+    const notice = { id: crypto.randomUUID().slice(0, 12), textEnc: b.textEnc, to, at: now(), until: new Date(Date.now() + days * 864e5).toISOString() };
+    const list = (await getNotices(env)).filter((n) => !n.until || Date.parse(n.until) > Date.now());
+    list.unshift(notice);
+    await env.USERS.put("notices", JSON.stringify(list.slice(0, 50)));
+    return json({ notice }, 201);
+  }
+  const nm = path.match(/^\/api\/admin\/notices\/([\w-]+)$/);
+  if (nm && method === "DELETE") {
+    const list = (await getNotices(env)).filter((n) => n.id !== nm[1]);
+    await env.USERS.put("notices", JSON.stringify(list));
+    return json({ ok: true });
   }
 
   // Proveedores
@@ -578,7 +765,7 @@ async function handleApi(request, env, url) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/notices"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
@@ -587,14 +774,14 @@ const CORS = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const cors = PUBLIC_API.has(url.pathname);
     if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: cors ? CORS : {} });
     let res;
     try {
-      res = await handleApi(request, env, url);
+      res = await handleApi(request, env, url, ctx);
     } catch (e) {
       res = json({ error: e.message || "Error interno" }, 500);
     }

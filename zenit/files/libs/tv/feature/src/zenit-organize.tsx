@@ -12,6 +12,7 @@ interface Org {
     lockedCh: Record<string, string>;
     mine: { id: string; name: string; items: { key: string; title: string }[] }[];
     kidsCats?: Record<string, string>;
+    kidsLimit?: number;
 }
 
 interface OrgApi {
@@ -33,7 +34,13 @@ interface OrgApi {
     kidsOn(): boolean;
     setKids(on: boolean): Promise<boolean>;
     toggleKidsCat(kind: string, id: string, name: string): Promise<void>;
+    setKidsLimit(minutes: number): Promise<void>;
 }
+
+// Tiempo al día en modo peques (igual que apps/web/src/zenit-kids-time.ts).
+const KIDS_LIMITS = [0, 30, 60, 90, 120, 180];
+const limitText = (m: number) =>
+    !m ? 'Sin límite' : m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
 
 type Kind = 'live' | 'movie' | 'series';
 const KINDS: [Kind, string][] = [
@@ -145,6 +152,23 @@ export function ZenitOrganize() {
                 </span>
             </div>
             {kidsNote ? <p class="muted" role="status">{kidsNote}</p> : null}
+            <p class="muted">
+                Tiempo al día en modo peques: al acabarse se para lo que se ve y hace falta el PIN
+                para seguir. Vale para todos tus aparatos.
+            </p>
+            <div class="zenit-choice-row">
+                {KIDS_LIMITS.map((m) => (
+                    <button
+                        key={m}
+                        data-focus={`org:kids-limit:${m}`}
+                        aria-pressed={(state.kidsLimit ?? 0) === m}
+                        onClick={() => void org.setKidsLimit(m)}
+                    >
+                        {(state.kidsLimit ?? 0) === m ? '✓ ' : ''}
+                        {limitText(m)}
+                    </button>
+                ))}
+            </div>
 
             <h3>Categorías</h3>
             <div class="zenit-choice-row">

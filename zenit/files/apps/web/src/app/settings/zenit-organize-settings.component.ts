@@ -35,6 +35,7 @@ import {
     setKidsDesktop,
     toggleKidsCategory,
 } from '../../zenit-kids-desktop';
+import { KIDS_LIMITS, limitText } from '../../zenit-kids-time';
 
 interface Channel {
     key: string;
@@ -77,6 +78,17 @@ interface Db {
                 @if (kidsMessage()) {
                     <p class="zorg__hint">{{ kidsMessage() }}</p>
                 }
+                <p class="zorg__hint">
+                    Tiempo al día en modo peques: al acabarse se para lo que se ve y hace falta
+                    el PIN para seguir. Vale para todos tus aparatos (se cuenta en cada uno).
+                </p>
+                <div class="zorg__row">
+                    @for (m of kidsLimits; track m) {
+                        <button type="button" [class.on]="kidsLimit() === m" (click)="setKidsLimit(m)">
+                            {{ limitText(m) }}
+                        </button>
+                    }
+                </div>
 
                 <h4>Categorías</h4>
                 <p class="zorg__hint">
@@ -236,6 +248,9 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     readonly catMessage = signal('');
 
     readonly kidsOn = signal(kidsOnDesktop());
+    readonly kidsLimits = KIDS_LIMITS;
+    readonly limitText = limitText;
+    readonly kidsLimit = computed(() => (this.org() as Org & { kidsLimit?: number }).kidsLimit ?? 0);
     readonly kidsMessage = signal('');
     readonly kidsCount = computed(() => {
         this.org();
@@ -294,6 +309,17 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     async kidsCat(c: DesktopCategory): Promise<void> {
         if (!(await confirmDesktopPin())) return;
         toggleKidsCategory(this.catType(), c.xtreamId, c.name);
+        void syncDesktop();
+    }
+
+    async setKidsLimit(minutes: number): Promise<void> {
+        if (!(await confirmDesktopPin())) return;
+        saveDesktopOrg((o) => {
+            const org = o as Org & { kidsLimit?: number };
+            if (minutes > 0) org.kidsLimit = minutes;
+            else delete org.kidsLimit;
+        });
+        this.org.set(desktopOrg());
         void syncDesktop();
     }
 

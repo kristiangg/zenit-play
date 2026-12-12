@@ -342,7 +342,20 @@ export function installAndroidShell(inlineVideo = false): void {
     w.webOS = { ...(w.webOS ?? {}), platformBack: () => shellPost('exitApp') };
     w.__tvShell = {
         back: () => pressKey('BrowserBack', 461),
-        menu: () => true,
+        // ≡ en directo: al canal anterior (salta entre los dos últimos).
+        menu: () => {
+            const z = (window as unknown as {
+                __zenitTv?: { playing?: { kind: string }; previousChannel?: () => string | undefined };
+            }).__zenitTv;
+            if (z?.playing?.kind !== 'live') return true;
+            const title = z.previousChannel?.();
+            window.dispatchEvent(
+                new CustomEvent('zenit-osd', {
+                    detail: title ? `↩ ${title}` : 'Aún no hay canal anterior',
+                })
+            );
+            return true;
+        },
         media: (action: string) => {
             const key = MEDIA_KEYS[action];
             return key ? pressKey(key[0], key[1]) : false;

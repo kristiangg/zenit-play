@@ -164,6 +164,32 @@
   </div>
 
   <div class="card">
+    <h2>Avisos para los usuarios</h2>
+    <p class="desc">Un mensaje que sale en la app (tele, Mac y Windows) la próxima vez que la abran, hasta que pulsen «Entendido». Se cifra en este navegador.</p>
+    <form id="noticeForm" class="stack">
+      <textarea id="noticeText" maxlength="500" placeholder="ej. Esta noche, de 2:00 a 4:00, el servidor estará en mantenimiento." required></textarea>
+      <div class="grid">
+        <div><label for="noticeTo">Para</label><select id="noticeTo"><option value="all">Todos los usuarios</option><option value="sel">Los usuarios marcados en la lista de abajo</option></select></div>
+        <div><label for="noticeDays">Se ve durante</label><select id="noticeDays"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>1 semana</option><option value="30">1 mes</option></select></div>
+      </div>
+      <div class="row-end"><span class="small-text" id="noticeSelInfo"></span><button type="submit">Enviar aviso</button></div>
+    </form>
+    <table style="margin-top:12px">
+      <thead><tr><th>Aviso</th><th>Para</th><th>Hasta</th><th></th></tr></thead>
+      <tbody id="noticeList"><tr><td colspan="4" class="empty">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Agenda deportiva (Deportes hoy)</h2>
+    <p class="desc">La pantalla de Inicio de las apps enseña los deportes de hoy con la agenda de tu Worker de Telegram. Pon aquí su dirección (la de <span class="mono">workers.dev</span>, sin <span class="mono">/events</span>). El panel la pide cada 15 minutos; las apps no ven esa dirección.</p>
+    <form id="agendaForm" class="grid">
+      <div class="full"><label for="agendaUrl">Dirección del Worker de la agenda</label><input id="agendaUrl" class="mono" placeholder="https://agenda-deportiva.tu-cuenta.workers.dev" autocomplete="off" spellcheck="false"></div>
+      <div class="full row-end"><span class="small-text" id="agendaInfo"></span><button type="submit">Guardar y probar</button></div>
+    </form>
+  </div>
+
+  <div class="card">
     <h2>Nuevo usuario</h2>
     <p class="desc">Con «mismo usuario y contraseña que en el proveedor», la persona entra en Zenit Play con los datos de su línea.</p>
     <form id="newForm" class="grid">
@@ -365,6 +391,7 @@ $("#forgetKey").addEventListener("click", (e) => { e.preventDefault(); store.del
 async function load() {
   screen("app");
   loadVersions();
+  loadAgenda();
   try {
     const [pr, us, legacy] = await Promise.all([api("/api/admin/providers"), api("/api/admin/users"), api("/api/admin/legacy")]);
     providers = await Promise.all(pr.providers.map(async (p) => ({ ...p, servers: (await open_(p.serversEnc))?.servers || [] })));
@@ -387,9 +414,62 @@ async function load() {
         await api("/api/admin/legacy", { method:"DELETE" }); load();
       });
     } else lg.classList.add("hidden");
-    renderProviders(); renderUsers();
+    renderProviders(); renderUsers(); loadNotices();
   } catch (e) { show($("#msg"), e.message, "err"); }
 }
+
+/* --- agenda deportiva --- */
+async function loadAgenda() {
+  try { const a = await api("/api/admin/agenda"); $("#agendaUrl").value = a.url || ""; $("#agendaInfo").textContent = a.url ? "" : "Sin configurar: en las apps no sale «Deportes hoy»."; }
+  catch (e) { $("#agendaInfo").textContent = e.message; }
+}
+$("#agendaForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("#agendaInfo").textContent = "Probando…";
+  try {
+    const r = await api("/api/admin/agenda", { method: "POST", body: { url: $("#agendaUrl").value.trim() } });
+    $("#agendaInfo").textContent = r.url ? `Funciona: hoy hay ${r.events} eventos de ${r.sports} deportes.` : "Quitada: en las apps no sale «Deportes hoy».";
+  } catch (e) { $("#agendaInfo").textContent = e.message; }
+});
+
+/* --- avisos --- */
+function noticeSelInfo() {
+  $("#noticeSelInfo").textContent = $("#noticeTo").value === "sel" ? `${selected.size} usuario(s) marcado(s)` : "";
+}
+document.addEventListener("change", noticeSelInfo);
+document.addEventListener("click", () => setTimeout(noticeSelInfo, 0));
+async function loadNotices() {
+  try {
+    const { notices } = await api("/api/admin/notices");
+    const nameOf = (id) => users.find((u) => u.id === id)?.name || "(borrado)";
+    const rows = await Promise.all(notices.map(async (n) => {
+      const text = (await open_(n.textEnc))?.t || "(no se puede leer)";
+      const to = n.to === "all" ? "Todos" : n.to.map(nameOf).join(", ");
+      const live = !n.until || Date.parse(n.until) > Date.now();
+      return `<tr><td>${esc(text)}<div class="small-text">${fmt(n.at)}</div></td><td>${esc(to)}</td><td>${live ? fmt(n.until) : "Caducado"}</td><td><button class="small danger" data-notice-del="${esc(n.id)}">Quitar</button></td></tr>`;
+    }));
+    $("#noticeList").innerHTML = rows.join("") || '<tr><td colspan="4" class="empty">No hay avisos.</td></tr>';
+  } catch (e) { $("#noticeList").innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; }
+}
+$("#noticeList").addEventListener("click", async (ev) => {
+  const id = ev.target.closest("[data-notice-del]")?.dataset.noticeDel;
+  if (!id || !confirm("¿Quitar este aviso? Quien no lo haya visto ya no lo verá.")) return;
+  try { await api("/api/admin/notices/" + encodeURIComponent(id), { method: "DELETE" }); loadNotices(); }
+  catch (e) { show($("#msg"), e.message, "err"); }
+});
+$("#noticeForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = $("#noticeText").value.trim();
+  if (!text) return;
+  const toSel = $("#noticeTo").value === "sel";
+  if (toSel && !selected.size) { show($("#msg"), "Marca en la lista de usuarios a quién va el aviso.", "err"); return; }
+  try {
+    await api("/api/admin/notices", { method: "POST", body: { textEnc: await seal({ t: text }), to: toSel ? [...selected] : "all", days: Number($("#noticeDays").value) } });
+    $("#noticeText").value = "";
+    show($("#msg"), "Aviso enviado. Saldrá en la app la próxima vez que la abran (o en unos minutos si ya está abierta).", "ok");
+    loadNotices();
+  } catch (e) { show($("#msg"), e.message, "err"); }
+});
 
 /* --- versiones de las apps (aviso de actualización) --- */
 async function loadVersions() {

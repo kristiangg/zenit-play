@@ -246,6 +246,8 @@ function installLeftToMenu(): void {
 
 export function installRemote(): void {
     installEndTime();
+    // Avisos cortos de otras piezas (p. ej. «↩ canal anterior»).
+    window.addEventListener('zenit-osd', (event) => show(String((event as CustomEvent).detail ?? '')));
     installLeftToMenu();
     installLongPressFavorite();
     document.addEventListener(

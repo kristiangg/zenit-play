@@ -480,7 +480,7 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..6d2c5ba 100644
+index 4802425..091c32a 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
@@ -512,7 +512,7 @@ index 4802425..6d2c5ba 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,58 @@ Promise.all([
+@@ -27,9 +49,66 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -566,6 +566,14 @@ index 4802425..6d2c5ba 100644
 +        void import('./zenit-catalog-refresh').then((m) => m.installCatalogRefresh(appRef));
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
 +        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
++        // Deportes hoy en Inicio (agenda del panel y canales de tu lista).
++        void import('./zenit-sports-desktop').then((m) => m.installSportsDesktop(appRef));
++        // Canal anterior en TV en directo (botón y tecla ⌫).
++        void import('./zenit-previous-desktop').then((m) => m.installPreviousChannelDesktop(appRef));
++        // Recordatorios desde la guía (🔔) y avisos del administrador.
++        void import('./zenit-reminders-desktop').then((m) => m.installRemindersDesktop(appRef));
++        // Modo peques: tiempo al día.
++        void import('./zenit-kids-time-desktop').then((m) => m.installKidsTimeDesktop(appRef));
 +        setTimeout(checkUpdate, 8000);
 +        void import('./zenit-update').then((m) => m.installDesktopResumeCheck());
 +        setInterval(checkUpdate, 12 * 60 * 60 * 1000);
@@ -1643,7 +1651,7 @@ index eae893f..11ef978 100644
              </section>
          </section>
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..c0523f1 100644
+index efdee1c..a3ee65f 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
 @@ -16,10 +16,12 @@ import { mainNavigation } from './navigation';
@@ -1668,7 +1676,7 @@ index efdee1c..c0523f1 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +96,48 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +96,73 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -1689,6 +1697,31 @@ index efdee1c..c0523f1 100644
 +            } finally {
 +                if (org) org.bypass = false;
 +            }
++        },
++        // Modo peques: se acabó el tiempo, se para lo que se ve.
++        stop: () => {
++            tv.setFullscreen(false);
++            tv.stop();
++        },
++        // Canal anterior con el botón ≡ del mando (en directo).
++        previousChannel: () => {
++            const prev = tv.previousChannel;
++            if (!prev || homeActions.pending || tv.playing?.kind !== 'live') return undefined;
++            homeActions.previous(prev);
++            return prev.title;
++        },
++        // Deportes hoy: todos los canales de la lista (sin los ocultos).
++        liveChannels: async () => {
++            const client = tv.guideClient;
++            if (!client) return [];
++            const out: Media[] = [];
++            const signal = new AbortController().signal;
++            for (let page = 0; page < 200; page++) {
++                const result = await client.catalog('live', '', page, '', signal);
++                out.push(...result.items.filter((m) => m.kind === 'live'));
++                if (!result.items.length || out.length >= result.total) break;
++            }
++            return out;
 +        },
 +        // Para "mantener OK = favorito" en carátulas y canales.
 +        favorite: (item: Media) => tv.favorite(item),
@@ -1717,7 +1750,7 @@ index efdee1c..c0523f1 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +289,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +314,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -1803,6 +1836,38 @@ index 2ec91e6..2752bbc 100644
                  <ol class="log-entries" aria-label="Log entries">
                      {diagnostics.entries.map((entry) => (
                          <li class={`log-entry log-${entry.level}`}>
+diff --git a/libs/tv/feature/src/grid-schedule.tsx b/libs/tv/feature/src/grid-schedule.tsx
+index 721bab8..061c691 100644
+--- a/libs/tv/feature/src/grid-schedule.tsx
++++ b/libs/tv/feature/src/grid-schedule.tsx
+@@ -16,6 +16,7 @@ import { restoreFocus } from '@iptvnator/tv/ui';
+ import { useGridGuide, useGridRows } from './use-grid-guide';
+ import { useGridNavigation } from './use-grid-navigation';
+ import { GridGuideRows } from './grid-guide-rows';
++import { ZenitReminderButton } from './zenit-reminder-button';
+ import type { useCatalog } from './use-catalog';
+ import type { TvModel } from './use-tv';
+ 
+@@ -259,6 +260,19 @@ export function GridSchedule({
+                     >
+                         Watch live ▶
+                     </button>
++                    {/* Zenit Play: aviso cuando empiece este programa. */}
++                    <ZenitReminderButton
++                        channel={channel}
++                        program={
++                            program
++                                ? {
++                                      title: program.title,
++                                      start: Number(program.start),
++                                      end: Number(program.end),
++                                  }
++                                : undefined
++                        }
++                    />
+                     <button
+                         onClick={() =>
+                             navigation.focus(
 diff --git a/libs/tv/feature/src/history.tsx b/libs/tv/feature/src/history.tsx
 index 143b5be..8fecadf 100644
 --- a/libs/tv/feature/src/history.tsx
@@ -2433,16 +2498,17 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
-index 9549f9f..6d4bbb2 100644
+index 9549f9f..3f073af 100644
 --- a/libs/tv/feature/src/screens.tsx
 +++ b/libs/tv/feature/src/screens.tsx
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  import { RecentChannels } from './recent-channels';
++import { ZenitSports } from './zenit-sports';
 +import { newEpisodeSeries } from './zenit-new-episodes';
  import type { HomeFeature } from './use-home-feature';
  import { storedMediaPoster } from '@iptvnator/tv/data-access';
  import { CatalogOrder, CatalogSortNotice } from './catalog-order';
-@@ -36,6 +37,8 @@ export function Home({
+@@ -36,6 +38,8 @@ export function Home({
          tv.data.sources.find((s) => s.id === tv.data.activeId)?.name ??
          'Selected source';
      const rails: [string, string, Media[]][] = [
@@ -2451,7 +2517,7 @@ index 9549f9f..6d4bbb2 100644
          [
              'favorite-channels',
              'Favorite channels',
-@@ -59,14 +62,15 @@ export function Home({
+@@ -59,14 +63,15 @@ export function Home({
                  .slice(-12)
                  .reverse(),
          ],
@@ -2469,16 +2535,19 @@ index 9549f9f..6d4bbb2 100644
              tv.home.filter((m) => m.kind === 'series'),
          ],
          [
-@@ -90,7 +94,7 @@ export function Home({
+@@ -89,8 +94,10 @@ export function Home({
+                 detailsBusy={detailsBusy}
                  compact={tv.data.layout === 'shelf'}
              />
++            {/* Zenit Play: agenda deportiva de hoy. */}
++            <ZenitSports />
              {history.length ? (
 -                <section>
 +                <section data-rail="continue">
                      <h2>Continue watching</h2>
                      <HorizontalRail label="Continue watching">
                          <div class="rail" data-tv-horizontal>
-@@ -110,7 +114,7 @@ export function Home({
+@@ -110,7 +117,7 @@ export function Home({
              {rails
                  .filter(([, , list]) => list.length)
                  .map(([railId, title, list]) => (
@@ -3162,6 +3231,96 @@ index 1d9aa50..dd37440 100644
          source.push({
              id: SERIES_MENU_ACTION.CopyUrl,
              labelKey: 'PORTALS.COPY_STREAM_URL',
+diff --git a/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.html b/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.html
+index 0ddeb29..1839c38 100644
+--- a/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.html
++++ b/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.html
+@@ -48,6 +48,18 @@
+         </button>
+     }
+ 
++    @if (zenitReminders(); as z) {
++        <button
++            type="button"
++            class="icbtn"
++            (click)="onZenitReminder($event)"
++            [attr.title]="z.on ? 'Quitar recordatorio' : 'Avisarme cuando empiece'"
++            [attr.aria-pressed]="z.on"
++        >
++            <mat-icon>{{ z.on ? 'notifications_active' : 'notifications_none' }}</mat-icon>
++        </button>
++    }
++
+     <button
+         type="button"
+         class="icbtn"
+diff --git a/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.ts b/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.ts
+index e8a410a..f6a818a 100644
+--- a/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.ts
++++ b/libs/ui/epg/src/lib/epg-list-view/epg-list-view-row/epg-list-view-row.component.ts
+@@ -5,11 +5,19 @@ import {
+     computed,
+     input,
+     output,
++    signal,
+ } from '@angular/core';
+ import { MatIcon } from '@angular/material/icon';
+ import { TranslatePipe } from '@ngx-translate/core';
+ import { EpgListRow } from '../epg-list-view.utils';
+ 
++interface ZenitRemindersApi {
++    has(channel: string, start: number): boolean;
++    toggle(channel: string, p: { title: string; start: number; end: number }): Promise<boolean>;
++}
++const zenitRemindersApi = () =>
++    (globalThis as unknown as { __zenitReminders?: ZenitRemindersApi }).__zenitReminders;
++
+ /**
+  * One programme row in the vertical EPG list. Dumb/presentational: it renders
+  * the precomputed `EpgListRow` and emits semantic intents; the list component
+@@ -41,6 +49,30 @@ export class EpgListViewRowComponent {
+     /** Current wall-clock ms from the list's 30s tick (drives minutes-left). */
+     readonly nowMs = input(0);
+ 
++    /** Zenit Play: canal de la lista, para los recordatorios. */
++    readonly zenitChannel = input('');
++    private readonly zenitTick = signal(0);
++    /** Zenit Play: 🔔 en los programas que aún no han empezado. */
++    readonly zenitReminders = computed(() => {
++        this.zenitTick();
++        const api = zenitRemindersApi();
++        const row = this.row();
++        if (!api || !this.zenitChannel() || row.when !== 'future') return null;
++        return { on: api.has(this.zenitChannel(), row.startMs) };
++    });
++
++    onZenitReminder(event: Event): void {
++        event.stopPropagation();
++        const row = this.row();
++        void zenitRemindersApi()
++            ?.toggle(this.zenitChannel(), {
++                title: row.program.title,
++                start: row.startMs,
++                end: row.stopMs,
++            })
++            .finally(() => this.zenitTick.update((n) => n + 1));
++    }
++
+     readonly activate = output<void>();
+     readonly watch = output<void>();
+     readonly info = output<void>();
+diff --git a/libs/ui/epg/src/lib/epg-list-view/epg-list-view.component.html b/libs/ui/epg/src/lib/epg-list-view/epg-list-view.component.html
+index ff8343d..53a00c8 100644
+--- a/libs/ui/epg/src/lib/epg-list-view/epg-list-view.component.html
++++ b/libs/ui/epg/src/lib/epg-list-view/epg-list-view.component.html
+@@ -216,6 +216,7 @@
+                                 [selected]="row.key === selectedKey()"
+                                 [currentLocale]="currentLocale()"
+                                 [nowMs]="nowMs()"
++                                [zenitChannel]="channelName()"
+                                 (activate)="onRowActivate(row)"
+                                 (watch)="onWatch(row)"
+                                 (info)="openDetails(row)"
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
 index 7359512..2c82c09 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-controls.adapter.ts
