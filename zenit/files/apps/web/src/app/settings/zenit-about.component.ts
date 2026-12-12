@@ -4,6 +4,7 @@
  */
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { familyApi } from '../../family-config';
+import { expiryText } from '../../zenit-expiry';
 import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
 
 @Component({
@@ -20,6 +21,8 @@ import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
                     <dd>{{ build ? 'Compilación ' + build : 'De pruebas' }}</dd>
                     <dt>Equipo</dt>
                     <dd>{{ device }}</dd>
+                    <dt>Tu lista</dt>
+                    <dd>{{ expiry }}</dd>
                 </dl>
                 <div class="zabout__row">
                     <button type="button" [disabled]="checking()" (click)="check()">
@@ -53,6 +56,7 @@ export class ZenitAboutComponent {
           ? 'Mac (Intel)'
           : 'Mac (Apple)';
     readonly checking = signal(false);
+    readonly expiry = expiryText();
 
     /** La guía completa, en el navegador. */
     guide(): void {

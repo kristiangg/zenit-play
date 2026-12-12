@@ -14,7 +14,13 @@ import type { ApplicationRef, Injector } from '@angular/core';
 import { withAppId } from './zenit-app-id';
 import { registerZenitSecrets } from './zenit-guard';
 import { setDesktopServers } from './zenit-failover-desktop';
-import { preferRemembered } from './zenit-servers';
+import {
+    preferRemembered,
+    savedServerList,
+    saveServerList,
+    serverOf,
+} from './zenit-servers';
+import { expiryBanner, expiryWarning, noteExpiry, reportExpiry } from './zenit-expiry';
 import {
     PlaylistActions,
     selectPlaylistsLoadingFlag,
@@ -147,7 +153,10 @@ async function pickXtreamServer(
             if (result.status === 'active') {
                 // Si se cae mientras ves algo, se pasa al siguiente.
                 const list = servers.map((s) => (s === serverUrl ? result.serverUrl : s));
+                saveServerList(list);
                 setDesktopServers(injector, list, result.serverUrl, source.username ?? '', source.password ?? '');
+                // Cuándo caduca la línea (lo dice el proveedor).
+                await readExpiry(injector, result.serverUrl, source.username ?? '', source.password ?? '');
                 return result.serverUrl;
             }
         } catch {
@@ -156,6 +165,39 @@ async function pickXtreamServer(
         console.warn('[familia] Servidor sin respuesta, pruebo el siguiente');
     }
     throw new Error('Ningún servidor del proveedor ha respondido');
+}
+
+/** user_info del proveedor: fecha de caducidad de la línea. */
+async function readExpiry(injector: Injector, serverUrl: string, username: string, password: string): Promise<void> {
+    try {
+        const response = await injector.get(DataService).sendIpcEvent<{
+            payload?: { user_info?: { exp_date?: unknown; status?: unknown } };
+        }>('XTREAM_REQUEST', {
+            url: serverUrl,
+            params: { username, password },
+            suppressErrorLog: true,
+        });
+        noteExpiry(response?.payload?.user_info);
+    } catch {
+        /* sin respuesta: se queda la fecha de la última vez */
+    }
+}
+
+/** Arranque sin volver a pedir la lista al panel: lo guardado. */
+function restoreServers(injector: Injector, existing: Playlist | undefined): void {
+    const current = existing?.serverUrl;
+    if (!current) return;
+    const list = savedServerList();
+    const chosen = serverOf(current, list);
+    if (list.length < 2 || !chosen) return;
+    setDesktopServers(injector, list, chosen, existing.username ?? '', existing.password ?? '');
+}
+
+/** Aviso (una vez al día) si la línea caduca en 3 días o menos; y la fecha, cifrada, al panel. */
+function expiryChecks(token: string): void {
+    const text = expiryWarning();
+    if (text) setTimeout(() => expiryBanner(text), 3000);
+    void reportExpiry(token).catch(() => undefined);
 }
 
 /** M3U en apps instaladas: descarga directa, dirección a dirección. */
@@ -239,7 +281,11 @@ export async function syncFamilyPlaylist(
             !!me.listVersion && me.listVersion !== read(SYNCED_VERSION_KEY);
         const stale =
             Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
-        if (!force && existing && !changed && !stale) return;
+        if (!force && existing && !changed && !stale) {
+            restoreServers(injector, existing);
+            expiryChecks(token);
+            return;
+        }
 
         // La primera vez, pantalla de carga; si ya hay fuente, aviso discreto.
         showFamilyLoading(!existing);
@@ -286,6 +332,7 @@ export async function syncFamilyPlaylist(
 
         write(LAST_SYNC_KEY, String(Date.now()));
         if (me.listVersion) write(SYNCED_VERSION_KEY, me.listVersion);
+        expiryChecks(token);
     } catch (error) {
         if (error instanceof SessionExpired) {
             clearFamilySession();
@@ -293,6 +340,7 @@ export async function syncFamilyPlaylist(
             return;
         }
         console.warn('[familia] Fuente no actualizada', error);
+        if (existing) restoreServers(injector, existing);
         // Con fuente guardada se sigue usando; sin ella, se avisa.
         if (!existing) {
             showFamilyNotice(

@@ -256,6 +256,7 @@ const publicUser = (id, d) => ({
   lastLogin: d.lastLogin || null,
   lastSeen: d.lastSeen || d.lastLogin || null,
   apps: d.apps || {},
+  expEnc: d.expEnc || null,
   mode: d.mode,
   providerId: d.providerId || null,
   credEnc: d.credEnc || null,
@@ -331,6 +332,20 @@ async function handleApi(request, env, url) {
     const src = await sourceFor(env, data);
     if (src.error) return json({ error: src.error }, 409);
     return json({ ...src, listVersion: await listVersion(env, data) });
+  }
+
+  // Cuándo caduca la línea del proveedor: la app la lee del propio proveedor y
+  // la manda cifrada (solo si ha cambiado). Cloudflare no puede leerla.
+  if (path === "/api/account-info" && method === "POST") {
+    const p = await verifyToken(env, tokenFrom(request));
+    if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
+    const data = await getUser(env, p.u);
+    if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
+    const { expEnc } = await readJson(request);
+    if (!isBlob(expEnc)) return json({ error: "Datos no válidos" }, 400);
+    data.expEnc = expEnc;
+    await putUser(env, p.u, data);
+    return json({ ok: true });
   }
 
   // Favoritos, progreso e historial de cada usuario, cifrados en la app:
@@ -563,7 +578,7 @@ async function handleApi(request, env, url) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",

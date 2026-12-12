@@ -374,6 +374,7 @@ async function load() {
       note: (await open_(u.noteEnc))?.t || "",
       cred: await open_(u.credEnc),
       url: (await open_(u.urlEnc))?.url || null,
+      expiry: await open_(u.expEnc),
     })));
     users.sort((a, b) => a.name.localeCompare(b.name));
     $("#storeWarn").classList.toggle("hidden", us.syncStore !== "kv");
@@ -503,6 +504,17 @@ function renderProviders() {
   $("#bulkProv").innerHTML = `<option value="">Proveedor: no cambiar</option>` + providers.map((p) => `<option value="${esc(p.id)}">→ ${esc(p.name)}</option>`).join("");
   newSrc = sourceBlock($("#newSource"), null);
 }
+/* Caducidad de la línea (la app la lee del proveedor y la manda cifrada). */
+function expiryLine(u) {
+  const exp = u.expiry?.exp;
+  if (exp === undefined || exp === null) return "";
+  if (!exp) return `<div class="small-text">sin caducidad</div>`;
+  const days = Math.ceil((exp - Date.now()) / 864e5);
+  const date = new Date(exp).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
+  const tag = days <= 0 ? ' <span class="tag" style="background:#e5484d;color:#fff">caducada</span>'
+    : days <= 7 ? ` <span class="tag" style="background:#f5c451;color:#1b1530">${days === 1 ? "mañana" : "en " + days + " días"}</span>` : "";
+  return `<div class="small-text">${days <= 0 ? "caducó" : "caduca"} el ${esc(date)}${tag}</div>`;
+}
 function listCell(u) {
   if (u.mode === "provider") {
     const p = providers.find((x) => x.id === u.providerId);
@@ -530,7 +542,7 @@ function renderUsers() {
       <td><input type="checkbox" data-sel ${selected.has(u.id) ? "checked" : ""}></td>
       <td><strong>${esc(u.name)}</strong></td>
       <td><span class="pill ${u.enabled ? "on" : "off"}">${u.enabled ? "Activo" : "Bloqueado"}</span></td>
-      <td>${listCell(u)}</td>
+      <td>${listCell(u)}${expiryLine(u)}</td>
       <td class="muted">${fmt(u.lastSeen || u.lastLogin)}${appsCell(u)}</td>
       <td class="muted">${esc(u.note)}</td>
       <td class="actions"><button class="small ghost" data-act="edit">Editar</button><button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button><button class="small danger" data-act="del">Borrar</button></td>

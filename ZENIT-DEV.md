@@ -114,10 +114,13 @@ y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYN
 2. **Recordatorios** desde la guía de programación: aviso al empezar y OK para cambiar de canal.
 3. **Canal anterior**: saltar entre los dos últimos canales.
 4. **Avisos desde el panel**: mensaje para todos o para usuarios elegidos, que sale en la app.
-5. **Caducidad de la línea**: la fecha la da el propio proveedor (`user_info.exp_date` de
-   `player_api.php`); la app avisa 3 días antes y la muestra en Ajustes. Opcional: mandarla cifrada al
-   panel para que el administrador vea en su lista cuándo caduca cada uno.
+5. ~~Caducidad de la línea~~ HECHO (`apps/web/src/zenit-expiry.ts`): fecha del proveedor, aviso 3 días
+   antes, en Ajustes, y cifrada en el panel (`/api/account-info`, columna Lista del admin).
 6. **Tiempo límite en el modo peques** (p. ej. 2 h al día; después pide el PIN).
 
-Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor en la tele y
-en MPV integrado, y el modo peques en Mac/Windows.
+Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
+simulador de la tele y con Video.js; MPV integrado sin probar) y el modo peques en Mac/Windows.
+
+Agenda deportiva (Worker de Telegram, fuera de este repo): fallos vistos el 12-12-2026 — saltos de esquí y
+combinada nórdica en «Natación», hockey patines en «Tenis», LaLiga EA Sports con 6 min de menos (13:54,
+16:09, 18:24), títulos repetidos o cortados (RTVE), pádel sin jugadores, mucho invierno en «Otros».

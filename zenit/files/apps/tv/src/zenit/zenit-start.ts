@@ -35,7 +35,15 @@ import { installRecordings } from './zenit-recordings';
 import { installUpdateCheck } from './zenit-update-tv';
 import { installSync } from './zenit-sync';
 import { setTvServers } from './zenit-failover';
-import { preferRemembered } from '../../../web/src/zenit-servers';
+import {
+    credentialsIn,
+    preferRemembered,
+    savedServerList,
+    saveServerList,
+    serverOf,
+} from '../../../web/src/zenit-servers';
+import { expiry, expiryText, expiryWarning, noteExpiry, reportExpiry } from '../../../web/src/zenit-expiry';
+import { button, dialog, line } from './zenit-downloads';
 import { installOrg } from './zenit-org';
 import { installRemote } from './zenit-remote';
 
@@ -120,9 +128,13 @@ async function xtreamAccepts(
                 { signal: controller.signal }
             ).then((r) => r.json());
         }
-        const info = (payload as { user_info?: { auth?: unknown } } | null)
-            ?.user_info;
-        return Number(info?.auth) === 1;
+        const info = (
+            payload as { user_info?: { auth?: unknown; exp_date?: unknown; status?: unknown } } | null
+        )?.user_info;
+        const ok = Number(info?.auth) === 1;
+        // Cuándo caduca la línea (lo dice el proveedor): aviso y Ajustes.
+        if (ok || Number(info?.exp_date) > 0) noteExpiry(info);
+        return ok;
     } catch {
         return false;
     } finally {
@@ -157,8 +169,14 @@ async function buildSource(raw: PanelSource): Promise<Source> {
         }
         console.warn('[zenit] Servidor sin respuesta, pruebo el siguiente');
     }
-    if (!server) throw new Error('Ningún servidor del proveedor ha respondido');
+    if (!server) {
+        const exp = expiry()?.exp ?? 0;
+        if (exp && exp < Date.now())
+            throw new Error('Tu lista ha caducado. Habla con quien te dio la cuenta para renovarla.');
+        throw new Error('Ningún servidor del proveedor ha respondido');
+    }
     // Si se cae mientras ves algo, se pasa al siguiente (zenit-failover.ts).
+    saveServerList(servers);
     setTvServers(servers, server, (s) => xtreamAccepts(s, cred.u, cred.p, 6000));
 
     if (raw.kind === 'm3u') {
@@ -252,6 +270,35 @@ async function storedSource(): Promise<Source | undefined> {
     }
 }
 
+/** Aviso (una vez al día) si la línea caduca en 3 días o menos. */
+function showExpiryWarning(): void {
+    const text = expiryWarning();
+    if (!text) return;
+    setTimeout(() => {
+        const { body, close } = dialog('Tu lista');
+        body.append(line(text, ''));
+        const actions = document.createElement('div');
+        actions.className = 'zenit-update-actions';
+        const ok = button('Entendido', close);
+        actions.append(ok);
+        body.append(actions);
+        ok.focus();
+    }, 2500);
+}
+
+/** Sin pedir la lista al panel: el cambio automático de servidor, con lo guardado. */
+function restoreServers(existing: Source | undefined): void {
+    if (!existing?.url) return;
+    const list = savedServerList();
+    const chosen = serverOf(existing.url, list);
+    if (list.length < 2 || !chosen) return;
+    const cred = existing.username
+        ? { u: existing.username, p: existing.password ?? '' }
+        : credentialsIn(existing.url, chosen);
+    if (!cred) return;
+    setTvServers(list, chosen, (s) => xtreamAccepts(s, cred.u, cred.p, 6000));
+}
+
 async function syncSource(fresh: boolean): Promise<void> {
     const token = getFamilyToken();
     if (!token) throw new SessionExpired();
@@ -266,6 +313,7 @@ async function syncSource(fresh: boolean): Promise<void> {
         if (error instanceof SessionExpired) throw error;
         // Sin conexión con el panel: se sigue con la fuente guardada.
         if (existing) {
+            restoreServers(existing);
             await saveSource(null);
             return;
         }
@@ -278,6 +326,7 @@ async function syncSource(fresh: boolean): Promise<void> {
         (listVersion && listVersion !== read(SYNCED_VERSION_KEY)) ||
         Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
     if (!due) {
+        restoreServers(existing);
         await saveSource(null);
         return;
     }
@@ -293,6 +342,7 @@ async function syncSource(fresh: boolean): Promise<void> {
         if (error instanceof SessionExpired) throw error;
         if (!existing) throw error;
         console.warn('[zenit] No se ha podido actualizar la fuente', error);
+        restoreServers(existing);
         await saveSource(null);
     } finally {
         hideFamilyLoading();
@@ -348,6 +398,8 @@ export async function zenitStart(): Promise<void> {
     document.title = 'Zenit Play';
     // Guía para el móvil (Ajustes → Cómo funciona), en el panel.
     (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl = familyApi('guia/');
+    // Ajustes → Mi cuenta: cuándo caduca la lista.
+    (window as unknown as { __zenitExpiryText?: () => string }).__zenitExpiryText = expiryText;
     installSpanish();
     installAndroidShell(isAndroidShell());
     if (isAndroidShell()) {
@@ -366,6 +418,8 @@ export async function zenitStart(): Promise<void> {
             installOrg();
             installUpdateCheck();
             installSync();
+            showExpiryWarning();
+            void reportExpiry(getFamilyToken()).catch(() => undefined);
             return;
         } catch (error) {
             if (error instanceof SessionExpired) {

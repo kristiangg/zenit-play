@@ -129,3 +129,31 @@ export function preferRemembered(servers: string[]): string[] {
         return servers;
     }
 }
+
+/**
+ * La lista de servidores del panel, guardada en el aparato: así el cambio
+ * automático funciona también cuando la app arranca sin volver a pedir la
+ * lista al panel.
+ */
+const listKey = () => {
+    try {
+        return `zenit.servers:${localStorage.getItem('family.user') ?? ''}`;
+    } catch {
+        return 'zenit.servers:';
+    }
+};
+export function saveServerList(list: string[]): void {
+    try {
+        localStorage.setItem(listKey(), JSON.stringify(list.map(trimServer).filter(Boolean)));
+    } catch {
+        /* sin espacio */
+    }
+}
+export function savedServerList(): string[] {
+    try {
+        const list = JSON.parse(localStorage.getItem(listKey()) || '[]');
+        return Array.isArray(list) ? list.map((s) => trimServer(String(s))).filter(Boolean) : [];
+    } catch {
+        return [];
+    }
+}

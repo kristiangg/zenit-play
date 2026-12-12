@@ -78,6 +78,12 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
                 <dd>{user || '—'}</dd>
                 <dt>Lista</dt>
                 <dd>{source?.name ?? 'Sin lista'}</dd>
+                <dt>Caducidad</dt>
+                <dd>
+                    {(
+                        window as unknown as { __zenitExpiryText?: () => string }
+                    ).__zenitExpiryText?.() ?? '—'}
+                </dd>
                 <dt>Versión</dt>
                 <dd>
                     {update?.build ? `Compilación ${update.build}` : 'De pruebas'}
