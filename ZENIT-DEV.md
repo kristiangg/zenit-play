@@ -121,6 +121,11 @@ y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYN
 Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
 simulador de la tele y con Video.js; MPV integrado sin probar) y el modo peques en Mac/Windows.
 
-Agenda deportiva (Worker de Telegram, fuera de este repo): fallos vistos el 12-12-2026 — saltos de esquí y
+Agenda deportiva (Worker de Telegram en otra cuenta de Cloudflare, fuera de este repo; código copiado en
+`~/Downloads/panel-reproductor/agenda-worker.js` del Mac, v58.6, ~6000 líneas; el dueño lo pega y despliega
+a mano). Causas ya vistas: `detectarDeporte()` manda a «Natación» todo lo que dice «saltos/trampolín»
+(saltos de esquí) y no hay grupo «Deportes de invierno»; el hockey patines en «Tenis» parece venir de la
+disciplina RTVE asignada al enriquecer (`enriquecerGenericosConProgramacionRtve`). Fallos vistos el
+12-12-2026 — saltos de esquí y
 combinada nórdica en «Natación», hockey patines en «Tenis», LaLiga EA Sports con 6 min de menos (13:54,
 16:09, 18:24), títulos repetidos o cortados (RTVE), pádel sin jugadores, mucho invierno en «Otros».
