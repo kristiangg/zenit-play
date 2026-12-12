@@ -1570,6 +1570,214 @@ index f3df4c4..0d2df24 100644
                          <button
                              class="tv-toggle"
                              data-focus="favorite"
+diff --git a/libs/tv/feature/src/diagnostics.tsx b/libs/tv/feature/src/diagnostics.tsx
+index 2ec91e6..2752bbc 100644
+--- a/libs/tv/feature/src/diagnostics.tsx
++++ b/libs/tv/feature/src/diagnostics.tsx
+@@ -1,5 +1,6 @@
+ import type { TvModel } from './use-tv';
+ import { logTime, useDiagnostics } from './use-diagnostics';
++import { useState } from 'preact/hooks';
+ 
+ const MODE_NAMES = {
+     server: 'Home server',
+@@ -10,6 +11,8 @@ const MODE_NAMES = {
+ /** Settings › Diagnostics: what the TV did recently, readable on the screen itself. */
+ export function Diagnostics({ tv }: { tv: TvModel }) {
+     const diagnostics = useDiagnostics(tv.data);
++    // Zenit Play: el registro técnico queda escondido; solo para soporte.
++    const [showLog, setShowLog] = useState(false);
+     const active = tv.data.sources.find((s) => s.id === tv.data.activeId);
+     const facts = [
+         ['Connection', MODE_NAMES[diagnostics.mode]],
+@@ -35,19 +38,26 @@ export function Diagnostics({ tv }: { tv: TvModel }) {
+                 ))}
+             </dl>
+             <div class="diagnostics-actions">
+-                <button data-focus="log-refresh" onClick={diagnostics.refresh}>
+-                    Refresh
+-                </button>
+-                <button data-focus="log-clear" onClick={diagnostics.clear}>
+-                    Clear log
++                <button data-focus="log-toggle" onClick={() => setShowLog(!showLog)}>
++                    {showLog ? 'Ocultar registro técnico' : 'Ver registro técnico (para soporte)'}
+                 </button>
++                {showLog ? (
++                    <>
++                        <button data-focus="log-refresh" onClick={diagnostics.refresh}>
++                            Refresh
++                        </button>
++                        <button data-focus="log-clear" onClick={diagnostics.clear}>
++                            Clear log
++                        </button>
++                    </>
++                ) : null}
+             </div>
+-            {diagnostics.serviceNote ? (
++            {!showLog ? null : diagnostics.serviceNote ? (
+                 <p class="muted" role="status">
+                     {diagnostics.serviceNote}
+                 </p>
+             ) : null}
+-            {diagnostics.entries.length ? (
++            {!showLog ? null : diagnostics.entries.length ? (
+                 <ol class="log-entries" aria-label="Log entries">
+                     {diagnostics.entries.map((entry) => (
+                         <li class={`log-entry log-${entry.level}`}>
+diff --git a/libs/tv/feature/src/history.tsx b/libs/tv/feature/src/history.tsx
+index 143b5be..4cee1f9 100644
+--- a/libs/tv/feature/src/history.tsx
++++ b/libs/tv/feature/src/history.tsx
+@@ -1,8 +1,14 @@
+-import { Empty, restoreFocus } from '@iptvnator/tv/ui';
++import { Empty, restoreFocus, TvDialog } from '@iptvnator/tv/ui';
+ import type { Media } from '@iptvnator/tv/util';
+ import type { TvModel } from './use-tv';
+ import { ViewingCard } from './viewing-card';
+-import { useLayoutEffect, useRef } from 'preact/hooks';
++import { useLayoutEffect, useRef, useState } from 'preact/hooks';
++
++/** Zenit Play: borrar del historial aquí y en los demás aparatos. */
++const zenitHistory = () =>
++    (window as unknown as {
++        __zenitHistory?: { remove(ids: string[]): Promise<void>; clearAll(): Promise<void> };
++    }).__zenitHistory;
+ 
+ const PAGE_SIZE = 24;
+ export function History({
+@@ -17,6 +23,20 @@ export function History({
+     };
+ }) {
+     const entries = [...tv.data.history].sort((a, b) => b.updated - a.updated);
++    const [selecting, setSelecting] = useState(false);
++    const [picked, setPicked] = useState<Set<string>>(new Set());
++    const [confirmAll, setConfirmAll] = useState(false);
++    const togglePick = (id: string) =>
++        setPicked((prev) => {
++            const next = new Set(prev);
++            if (next.has(id)) next.delete(id);
++            else next.add(id);
++            return next;
++        });
++    const stopSelecting = () => {
++        setSelecting(false);
++        setPicked(new Set());
++    };
+     const pages = Math.ceil(entries.length / PAGE_SIZE);
+     const played = useRef<string>();
+     if (tv.fullscreen && tv.playing) played.current = tv.playing.id;
+@@ -64,19 +84,100 @@ export function History({
+             <p class="muted">
+                 Recently played across all sources, including watched titles.
+             </p>
+-            <div class="poster-grid history-list">
++            {zenitHistory() ? (
++                <div class="zenit-history-tools" role="group" aria-label="Borrar historial">
++                    {selecting ? (
++                        <>
++                            <button
++                                class="primary"
++                                data-focus="history:delete-picked"
++                                disabled={!picked.size}
++                                onClick={async () => {
++                                    await zenitHistory()!.remove([...picked]);
++                                    stopSelecting();
++                                    restoreFocus('history:select', 'nav:history', 0);
++                                }}
++                            >
++                                🗑 Borrar {picked.size ? `(${picked.size})` : ''}
++                            </button>
++                            <button data-focus="history:select" onClick={stopSelecting}>
++                                Cancelar
++                            </button>
++                            <span class="muted">Pulsa OK en lo que quieras borrar.</span>
++                        </>
++                    ) : (
++                        <>
++                            <button data-focus="history:select" onClick={() => setSelecting(true)}>
++                                Elegir para borrar
++                            </button>
++                            <button data-focus="history:clear" onClick={() => setConfirmAll(true)}>
++                                Borrar todo
++                            </button>
++                            <span class="muted">
++                                Se borra también en tus otros aparatos. Lo de hace más de 4 meses
++                                se quita solo.
++                            </span>
++                        </>
++                    )}
++                </div>
++            ) : null}
++            {confirmAll ? (
++                <TvDialog title="¿Borrar todo el historial?" close={() => setConfirmAll(false)}>
++                    <p>
++                        Se quita todo lo que has visto de Historial y de "Seguir viendo", en
++                        todos tus aparatos. Favoritos no se tocan.
++                    </p>
++                    <div class="tv-card-options">
++                        <button
++                            class="primary"
++                            data-dialog-initial
++                            onClick={async () => {
++                                setConfirmAll(false);
++                                await zenitHistory()!.clearAll();
++                                restoreFocus('history:select', 'nav:history', 0);
++                            }}
++                        >
++                            Sí, borrar todo
++                        </button>
++                        <button onClick={() => setConfirmAll(false)}>Cancelar</button>
++                    </div>
++                </TvDialog>
++            ) : null}
++            <div class={`poster-grid history-list ${selecting ? 'zenit-selecting' : ''}`}>
+                 {entries
+                     .slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+-                    .map((p) => (
+-                        <ViewingCard
+-                            key={p.item.id}
+-                            tv={tv}
+-                            progress={p}
+-                            date={p.updated}
+-                            focusKey={`history:${p.item.id}`}
+-                            actions={actions}
+-                        />
+-                    ))}
++                    .map((p) =>
++                        selecting ? (
++                            <button
++                                key={p.item.id}
++                                class={`zenit-pick ${picked.has(p.item.id) ? 'is-picked' : ''}`}
++                                data-focus={`history:${p.item.id}`}
++                                aria-pressed={picked.has(p.item.id)}
++                                onClick={() => togglePick(p.item.id)}
++                            >
++                                <span class="zenit-pick-art">
++                                    {p.item.poster || p.item.parentSeries?.poster ? (
++                                        <img
++                                            src={p.item.poster || p.item.parentSeries?.poster}
++                                            alt=""
++                                            loading="lazy"
++                                        />
++                                    ) : null}
++                                    <span class="zenit-pick-mark">{picked.has(p.item.id) ? '✓' : ''}</span>
++                                </span>
++                                <strong>{p.item.seriesTitle ? `${p.item.seriesTitle} · ${p.item.title}` : p.item.title}</strong>
++                            </button>
++                        ) : (
++                            <ViewingCard
++                                key={p.item.id}
++                                tv={tv}
++                                progress={p}
++                                date={p.updated}
++                                focusKey={`history:${p.item.id}`}
++                                actions={actions}
++                            />
++                        )
++                    )}
+             </div>
+             {pages > 1 ? (
+                 <div class="pager" aria-label="History pages">
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
 index e412b98..e7ee4c3 100644
 --- a/libs/tv/feature/src/live-channels.tsx
@@ -2045,6 +2253,61 @@ index b05a132..0adb4f9 100644
              if (
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
+diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
+index 9549f9f..6d4bbb2 100644
+--- a/libs/tv/feature/src/screens.tsx
++++ b/libs/tv/feature/src/screens.tsx
+@@ -1,4 +1,5 @@
+ import { RecentChannels } from './recent-channels';
++import { newEpisodeSeries } from './zenit-new-episodes';
+ import type { HomeFeature } from './use-home-feature';
+ import { storedMediaPoster } from '@iptvnator/tv/data-access';
+ import { CatalogOrder, CatalogSortNotice } from './catalog-order';
+@@ -36,6 +37,8 @@ export function Home({
+         tv.data.sources.find((s) => s.id === tv.data.activeId)?.name ??
+         'Selected source';
+     const rails: [string, string, Media[]][] = [
++        // Zenit Play: series de tus favoritos con capítulos nuevos.
++        ['new-episodes', 'Nuevos capítulos en tus series', newEpisodeSeries(tv.favoriteItems())],
+         [
+             'favorite-channels',
+             'Favorite channels',
+@@ -59,14 +62,15 @@ export function Home({
+                 .slice(-12)
+                 .reverse(),
+         ],
++        // Zenit Play: lo último que ha llegado a tu lista.
+         [
+             'catalog-movies',
+-            `Films · ${catalogSource}`,
++            'Películas recién añadidas',
+             tv.home.filter((m) => m.kind === 'movie'),
+         ],
+         [
+             'catalog-series',
+-            `Series · ${catalogSource}`,
++            'Series con novedades',
+             tv.home.filter((m) => m.kind === 'series'),
+         ],
+         [
+@@ -90,7 +94,7 @@ export function Home({
+                 compact={tv.data.layout === 'shelf'}
+             />
+             {history.length ? (
+-                <section>
++                <section data-rail="continue">
+                     <h2>Continue watching</h2>
+                     <HorizontalRail label="Continue watching">
+                         <div class="rail" data-tv-horizontal>
+@@ -110,7 +114,7 @@ export function Home({
+             {rails
+                 .filter(([, , list]) => list.length)
+                 .map(([railId, title, list]) => (
+-                    <section key={railId}>
++                    <section key={railId} data-rail={railId}>
+                         <h2>{title}</h2>
+                         <HorizontalRail label={title}>
+                             <div class="rail" data-tv-horizontal>
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
 index 984ca05..2e8253a 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
@@ -2163,10 +2426,49 @@ index c2c25a8..70cc094 100644
                              <TmdbSettings
                                  key={`tmdb:${phoneRevision}`}
 diff --git a/libs/tv/feature/src/use-content.ts b/libs/tv/feature/src/use-content.ts
-index 746ff61..fd3d817 100644
+index 746ff61..ace5bf2 100644
 --- a/libs/tv/feature/src/use-content.ts
 +++ b/libs/tv/feature/src/use-content.ts
-@@ -198,10 +198,18 @@ export function useContent(
+@@ -11,6 +11,7 @@ import { exceedsSizeLimit } from '@iptvnator/tv/data-access';
+ import { restoreFocus } from '@iptvnator/tv/ui';
+ import type { Route } from './navigation';
+ import { SIZE_LIMIT_ADVICE, useCatalog } from './use-catalog';
++import { markSeriesSeen, setRecentSeries } from './zenit-new-episodes';
+ export function useContent(
+     route: Route,
+     provider: { current?: ProviderClient },
+@@ -90,11 +91,21 @@ export function useContent(
+         const load = async () => {
+             if (route.view === 'home') {
+                 const failures: unknown[] = [];
++                // Zenit Play: las series actualizadas hace poco, para avisar de
++                // capítulos nuevos de tus favoritas.
++                void Promise.all([0, 1].map((page) =>
++                    client.catalog('series', '', page, '', job.signal).then((c) => c.items)
++                ))
++                    .then((pages) => {
++                        setRecentSeries(pages.flat());
++                        if (lane.owns(job)) setHomeState((state) => ({ ...state }));
++                    })
++                    .catch(() => undefined);
+                 const lists = await Promise.all(
+                     (['movie', 'series', 'live'] as Kind[]).map((kind) =>
+                         client
+                             .catalog(kind, '', 0, '', job.signal)
+-                            .then((c) => c.items.slice(0, 12))
++                            .then((c) => c.items.slice(0, kind === 'live' ? 12 : 20))
+                             .catch((error: unknown) => {
+                                 failures.push(error);
+                                 return [];
+@@ -129,6 +140,7 @@ export function useContent(
+             } else if (route.view === 'detail' && route.item) {
+                 const detail = await client.details(route.item, job.signal);
+                 if (lane.owns(job)) setSelected(detail);
++                markSeriesSeen(route.item);
+                 if (detail.kind === 'series') {
+                     const items = await client.episodes(detail, job.signal);
+                     if (lane.owns(job)) setEpisodes(items);
+@@ -198,10 +210,18 @@ export function useContent(
              lane.cancel();
          };
      }, [selected?.id, epgEnabled, ready]);
@@ -2288,6 +2590,34 @@ index 938e72b..3af2479 100644
          startOver,
          replayPending: !!replayRequest && !replayRequest.aborted,
          back,
+diff --git a/libs/tv/feature/src/viewing-card.tsx b/libs/tv/feature/src/viewing-card.tsx
+index edb7abd..9ccf647 100644
+--- a/libs/tv/feature/src/viewing-card.tsx
++++ b/libs/tv/feature/src/viewing-card.tsx
+@@ -94,6 +94,23 @@ export function ViewingCard({
+                                 Details
+                             </button>
+                         ) : null}
++                        {date !== undefined &&
++                        (window as unknown as { __zenitHistory?: unknown }).__zenitHistory ? (
++                            <button
++                                onClick={async () => {
++                                    close();
++                                    actions.leave();
++                                    await (
++                                        window as unknown as {
++                                            __zenitHistory: { remove(ids: string[]): Promise<void> };
++                                        }
++                                    ).__zenitHistory.remove([item.id]);
++                                    restoreFocus('history:select', 'nav:history', 0);
++                                }}
++                            >
++                                🗑 Quitar del historial
++                            </button>
++                        ) : null}
+                         {item.kind === 'movie' || item.kind === 'episode' ? (
+                             <WatchedButton
+                                 tv={tv}
 diff --git a/libs/tv/feature/src/watch-actions.tsx b/libs/tv/feature/src/watch-actions.tsx
 index 9a0ddd4..d90511e 100644
 --- a/libs/tv/feature/src/watch-actions.tsx
@@ -2311,7 +2641,7 @@ index 9a0ddd4..d90511e 100644
      );
  }
 diff --git a/libs/tv/ui/src/channel-card.tsx b/libs/tv/ui/src/channel-card.tsx
-index d7edee5..77d94b9 100644
+index d7edee5..158adfe 100644
 --- a/libs/tv/ui/src/channel-card.tsx
 +++ b/libs/tv/ui/src/channel-card.tsx
 @@ -1,5 +1,9 @@
@@ -2324,7 +2654,12 @@ index d7edee5..77d94b9 100644
  /** A local vector remains visible when a channel has no logo or its URL fails. */
  export function ChannelLogo({ src }: { src?: string }) {
      return (
-@@ -41,7 +45,10 @@ export function ChannelCard({
+@@ -37,11 +41,15 @@ export function ChannelCard({
+             {...attributes}
+             class="channel-card"
+             data-focus={focusKey ?? item.id}
++            data-item-id={item.id}
+             onClick={() => open(item)}
          >
              <ChannelLogo src={item.poster} />
              <span class="channel-card-copy">
@@ -2337,7 +2672,7 @@ index d7edee5..77d94b9 100644
              </span>
          </button>
 diff --git a/libs/tv/ui/src/components.tsx b/libs/tv/ui/src/components.tsx
-index dd87fce..13ca868 100644
+index dd87fce..7ed8b83 100644
 --- a/libs/tv/ui/src/components.tsx
 +++ b/libs/tv/ui/src/components.tsx
 @@ -1,6 +1,94 @@
@@ -2445,7 +2780,13 @@ index dd87fce..13ca868 100644
      if (item.kind === 'live')
          return (
              <ChannelCard
-@@ -36,8 +127,9 @@ export function Poster({
+@@ -31,13 +122,15 @@ export function Poster({
+             {...attributes}
+             class="poster-card"
+             data-focus={focusKey ?? item.id}
++            data-item-id={item.id}
+             onClick={() => open(item)}
+         >
              <span class="poster-art">
                  {item.poster ? (
                      <img
@@ -2456,7 +2797,7 @@ index dd87fce..13ca868 100644
                          alt=""
                          onError={(e) => {
                              e.currentTarget.style.display = 'none';
-@@ -45,18 +137,31 @@ export function Poster({
+@@ -45,18 +138,31 @@ export function Poster({
                      />
                  ) : null}
                  <span class="poster-fallback">{item.title}</span>

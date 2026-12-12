@@ -11,6 +11,7 @@
  * panel cambia algo (listVersion) o cada cierto tiempo.
  */
 import type { ApplicationRef, Injector } from '@angular/core';
+import { withAppId } from './zenit-app-id';
 import { registerZenitSecrets } from './zenit-guard';
 import {
     PlaylistActions,
@@ -116,7 +117,7 @@ function write(key: string, value: string): void {
 }
 
 async function panelJson<T>(path: string, token: string): Promise<T> {
-    const res = await fetch(familyApi(path), {
+    const res = await fetch(withAppId(familyApi(path)), {
         headers: { authorization: `Bearer ${token}` },
         cache: 'no-store',
     });

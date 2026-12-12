@@ -372,13 +372,13 @@ export const EXACT: Record<string, string> = {
     'Right or OK opens a category. Left returns to categories. Text fields keep Left / Right for the caret; Up / Down leaves the field. Select lists keep Up / Down for choices.':
         'Derecha u OK abre una categoría. Izquierda vuelve a las categorías. En los campos de texto, Izquierda/Derecha mueven el cursor y Arriba/Abajo salen del campo. En las listas desplegables, Arriba/Abajo cambian la opción.',
     'Live: first OK starts preview; OK again opens fullscreen. Playback: Play / Pause, Rewind and Fast Forward are supported.':
-        'Directo: el primer OK lo ve en pequeño y el segundo, a pantalla completa. Al reproducir funcionan Play/Pausa, Retroceder y Avanzar.',
+        'Directo: el primer OK lo ve en pequeño y el segundo, a pantalla completa. Al reproducir funcionan Play/Pausa, Retroceder y Avanzar. Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).',
     'Favorites can stay on this TV or sync with the server library. Viewing progress stays on this TV. Native media compatibility must be checked on your device.':
-        'Los favoritos y lo que estás viendo se guardan en esta TV.',
+        'Los favoritos, por dónde vas y el historial se guardan en tu cuenta: los tienes en todos tus aparatos.',
     Diagnostics: 'Diagnóstico',
-    'Activity log': 'Registro de actividad',
+    'Activity log': 'Estado de la app',
     'What this TV did recently, newest first. It stays after the app closes, and never records addresses, sign-in details or source names.':
-        'Lo último que ha hecho la app, empezando por lo más reciente. Nunca guarda direcciones, datos de acceso ni nombres de listas.',
+        'Cómo está la app en esta tele. Si algo falla y te lo piden, abre el registro técnico: nunca guarda direcciones, contraseñas ni nombres de listas.',
     Refresh: 'Actualizar',
     'Clear log': 'Borrar registro',
     'Log entries': 'Entradas del registro',
@@ -433,7 +433,7 @@ export const EXACT: Record<string, string> = {
     Connected: 'Conectado',
     'Connecting…': 'Conectando…',
     'Not checked': 'Sin comprobar',
-    'Favorites stay on this TV.': 'Los favoritos se guardan en esta TV.',
+    'Favorites stay on this TV.': 'Los favoritos se guardan en tu cuenta y los tienes en todos tus aparatos.',
     'Not synchronized': 'Sin sincronizar',
     'Retry saving favorite': 'Reintentar',
     'TV service': 'Servicio de la app',

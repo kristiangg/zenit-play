@@ -194,7 +194,7 @@ function toggleFavorite(el: HTMLElement): void {
         __zenitItems?: Map<string, unknown>;
         __zenitTv?: { favorite(item: unknown): Promise<void> | void; isFavorite(item: unknown): boolean };
     };
-    const item = w.__zenitItems?.get(el.dataset.focus ?? '');
+    const item = w.__zenitItems?.get(el.dataset.itemId ?? el.dataset.focus ?? '');
     const model = w.__zenitTv;
     if (!item || !model?.favorite) return;
     const was = model.isFavorite(item);

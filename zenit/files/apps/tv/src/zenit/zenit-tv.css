@@ -380,24 +380,56 @@ html.zenit-video-fs #zenit-osd {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
 }
-/* Hay más categorías abajo: se difumina el final y sale una flecha. */
+/* Hay más categorías arriba o abajo: se difumina el borde y sale un aviso.
+   En cuanto la primera o la última se ven enteras, desaparece. */
 .zenit-cat-col {
     position: relative;
 }
-.zenit-cat-scroll.zenit-more-below {
-    -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 82%, transparent 100%);
+.zenit-cat-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 }
-.zenit-cat-col:has(.zenit-more-below)::after {
-    content: '▾ más categorías';
+.zenit-cat-wrap > .zenit-cat-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    scroll-padding-top: 46px;
+    scroll-padding-bottom: 46px;
+}
+.zenit-cat-wrap.zenit-more-below > .zenit-cat-scroll {
+    -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 86%, transparent 100%);
+}
+.zenit-cat-wrap.zenit-more-above > .zenit-cat-scroll {
+    -webkit-mask-image: linear-gradient(to top, #000 86%, transparent 100%);
+    mask-image: linear-gradient(to top, #000 86%, transparent 100%);
+}
+.zenit-cat-wrap.zenit-more-above.zenit-more-below > .zenit-cat-scroll {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+.zenit-cat-hint {
     position: absolute;
     left: 0;
     right: 10px;
-    bottom: 4px;
+    z-index: 3;
+    display: none;
     text-align: center;
     font-size: 18px;
     color: var(--zenit-gold, #f5c451);
     pointer-events: none;
+}
+.zenit-cat-hint-top {
+    top: 2px;
+}
+.zenit-cat-hint-bottom {
+    bottom: 2px;
+}
+.zenit-cat-wrap.zenit-more-above > .zenit-cat-hint-top,
+.zenit-cat-wrap.zenit-more-below > .zenit-cat-hint-bottom {
+    display: block;
 }
 .zenit-cat-col .live-category[aria-pressed='true'] {
     background: var(--tv-surface);
@@ -671,4 +703,97 @@ main.live-page { position: relative; }
     background: var(--zenit-gold, #f5c451);
     color: #1b1530;
     font-weight: 800;
+}
+
+/* Historial: borrar una cosa, varias o todo. */
+.zenit-history-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 18px;
+}
+.zenit-history-tools .muted {
+    font-size: 20px;
+}
+.zenit-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+}
+.zenit-pick-art {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    border-radius: 14px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    outline: 4px solid transparent;
+}
+.zenit-pick-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.zenit-pick:focus .zenit-pick-art {
+    outline-color: var(--zenit-gold, #f5c451);
+}
+.zenit-pick-mark {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    background: rgba(0, 0, 0, 0.45);
+    color: #1b1530;
+    font-size: 28px;
+    font-weight: 900;
+}
+.zenit-pick.is-picked .zenit-pick-mark {
+    background: var(--zenit-gold, #f5c451);
+    border-color: var(--zenit-gold, #f5c451);
+}
+.zenit-pick.is-picked .zenit-pick-art img {
+    opacity: 0.55;
+}
+
+/* Modo peques: solo lo de niños (las categorías ya vienen filtradas);
+   fuera favoritos, historial, descargas y lo que estaban viendo los mayores. */
+body.zenit-kids .hero,
+body.zenit-kids [data-rail='continue'],
+body.zenit-kids [data-rail^='favorite'],
+body.zenit-kids [data-rail^='saved'],
+body.zenit-kids [data-rail='new-episodes'],
+body.zenit-kids section[aria-label='Recent channels'],
+body.zenit-kids [data-focus='nav:favorites'],
+body.zenit-kids [data-focus='nav:history'],
+body.zenit-kids [data-focus='nav:downloads'] {
+    display: none !important;
+}
+body.zenit-kids::after {
+    content: '👶 Modo peques';
+    position: fixed;
+    left: 24px;
+    bottom: 18px;
+    z-index: 50;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--zenit-gold, #f5c451);
+    color: #1b1530;
+    font-size: 18px;
+    font-weight: 800;
+    pointer-events: none;
+}
+.zenit-pick strong {
+    color: var(--tv-text, #fff);
+    font-size: 20px;
 }

@@ -7,6 +7,14 @@
  * de escritorio. Cloudflare solo ve texto ilegible.
  */
 import { familyApi } from './family-config';
+import { withAppId } from './zenit-app-id';
+import {
+    emptyTombs,
+    expired,
+    forgotten,
+    mergeTombs,
+    type HistoryTombs,
+} from './zenit-history';
 import { familyOpen, familySeal } from './family-crypto';
 import { getFamilyToken } from './family-gate';
 import { applyOrg, localOrg, type Org } from './zenit-org-desktop';
@@ -50,11 +58,14 @@ interface SyncDoc {
     history: Progress[];
     /** Organizar y control parental (gana el cambio más reciente). */
     org?: Org;
+    /** Lo borrado del historial (para que no vuelva desde otro aparato). */
+    tombs?: HistoryTombs;
 }
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
 const HISTORY_MAX = 120;
-const SYNC_EVERY = 5 * 60 * 1000;
+// Pocas escrituras en el panel (plan gratuito de Cloudflare: 1000 al día).
+const SYNC_EVERY = 15 * 60 * 1000;
 
 /** Mismo identificador que usa la tele: ["zenit","xtream",tipo,id]. */
 const tvId = (kind: string, id: string | number) =>
@@ -82,14 +93,19 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         if (newer(p, history.get(p.item.id))) history.set(p.item.id, p);
     }
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
+    const tombs = mergeTombs(a.tombs, b.tombs);
+    for (const [id, p] of Object.entries(positions))
+        if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
         v: 1,
         favorites,
         positions,
         history: [...history.values()]
+            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
+        ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
     };
 }
 
@@ -103,7 +119,10 @@ function fingerprint(doc: SyncDoc): string {
         .sort()
         .join('|');
     const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}`;
+    const tomb = doc.tombs
+        ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
+        : '';
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}`;
 }
 
 // ---------------------------------------------------------------- base de datos del escritorio
@@ -152,6 +171,8 @@ interface DesktopDb {
     dbGetAllPlaybackPositions(playlistId: string): Promise<PositionRow[]>;
     dbSavePlaybackPosition(playlistId: string, data: Record<string, unknown>): Promise<unknown>;
     dbGetContentByXtreamId(xtreamId: number, playlistId: string, type?: string): Promise<ContentRow | null>;
+    dbRemoveRecentItem?(contentId: number, playlistId: string): Promise<unknown>;
+    dbClearPlaybackPosition?(playlistId: string, contentXtreamId: number, contentType: 'vod' | 'episode'): Promise<unknown>;
 }
 
 const db = (): DesktopDb | undefined =>
@@ -310,6 +331,22 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
     const recent = ((await api.dbGetRecentItems(pid, { all: true })) ?? []).filter(
         (r) => r.type === 'movie' || r.type === 'live'
     );
+    // Lo que había en el historial de este ordenador y ya no está: se ha
+    // borrado aquí, así que se apunta para borrarlo en los demás aparatos.
+    const histKey = `zenit.dsync.hist:${k}`;
+    const hist = readJson<{ tombs: HistoryTombs; seen: Record<string, number> }>(histKey, {
+        tombs: emptyTombs(),
+        seen: {},
+    });
+    const nowIds = new Map(recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
+    for (const [id, at] of Object.entries(hist.seen))
+        if (!nowIds.has(id) && at > (hist.tombs.removed[id] ?? 0) && at > hist.tombs.cleared)
+            hist.tombs.removed[id] = now;
+    hist.tombs = mergeTombs(hist.tombs);
+    hist.seen = {};
+    for (const [id, at] of nowIds) hist.seen[id] = at;
+    writeJson(histKey, hist);
+    if (hist.tombs.cleared || Object.keys(hist.tombs.removed).length) doc.tombs = hist.tombs;
     for (const r of recent.slice(0, HISTORY_MAX)) {
         const id = tvId(r.type, r.xtream_id);
         const pos = doc.positions[id];
@@ -328,6 +365,9 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
             updated: time(r.viewed_at),
         });
     }
+    doc.history = doc.history.filter(
+        (p) => !expired(p.updated) && !forgotten(doc.tombs, p.item.id, p.updated)
+    );
     return { doc, favorites, recent, positions };
 }
 
@@ -394,6 +434,32 @@ async function applyToDesktop(
     }
     writeJson(posMetaKey, posMeta);
 
+    // Lo borrado en otro aparato (o que lleva meses sin verse), fuera también aquí.
+    const tombs = merged.tombs;
+    const dropped: string[] = [];
+    for (const r of local.recent) {
+        const id = tvId(r.type, r.xtream_id);
+        const at = time(r.viewed_at);
+        if (forgotten(tombs, id, at) || expired(at)) {
+            await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
+            dropped.push(id);
+        }
+    }
+    for (const [id, row] of local.positions) {
+        const p = local.doc.positions[id];
+        if (p && forgotten(tombs, id, p.updated))
+            await api
+                .dbClearPlaybackPosition?.(pid, row.contentXtreamId, row.contentType)
+                .catch(() => undefined);
+    }
+    const histKey = `zenit.dsync.hist:${k}`;
+    const hist = readJson<{ tombs: HistoryTombs; seen: Record<string, number> }>(histKey, {
+        tombs: emptyTombs(),
+        seen: {},
+    });
+    hist.tombs = mergeTombs(hist.tombs, tombs);
+    for (const id of dropped) delete hist.seen[id];
+    writeJson(histKey, hist);
     const recentAt = new Map(local.recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
     for (const h of merged.history.slice(0, 40)) {
         const [, , kind, raw] = JSON.parse(h.item.id) as string[];
@@ -416,7 +482,7 @@ async function applyToDesktop(
 async function request(method: 'GET' | 'POST', body?: unknown) {
     const token = getFamilyToken();
     if (!token) throw new Error('Sin sesión');
-    const res = await fetch(familyApi('api/sync'), {
+    const res = await fetch(withAppId(familyApi('api/sync')), {
         method,
         cache: 'no-store',
         headers: {
@@ -480,7 +546,7 @@ export function installDesktopSync(): void {
     setInterval(() => void syncDesktop(), SYNC_EVERY);
     let lastFocus = 0;
     window.addEventListener('focus', () => {
-        if (Date.now() - lastFocus < 60_000) return;
+        if (Date.now() - lastFocus < 10 * 60_000) return;
         lastFocus = Date.now();
         void syncDesktop();
     });

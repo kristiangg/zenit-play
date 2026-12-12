@@ -33,6 +33,8 @@ export interface Org {
     hiddenCh: Record<string, string>;
     lockedCh: Record<string, string>;
     mine: MineCategory[];
+    /** Categorías que se ven en "Modo peques". */
+    kidsCats?: Record<string, string>;
 }
 
 type Row = Record<string, unknown>;
@@ -60,6 +62,46 @@ const key = () => `zenit.org:${user()}`;
 
 let org: Org = empty();
 let unlocked = false;
+
+// ---------------------------------------------------------------- modo peques
+// Se enciende en cada tele (no en toda la cuenta): en la de los niños solo se
+// ven las categorías marcadas "Peques". Para salir hace falta el PIN.
+const kidsKey = () => `zenit.kids:${user()}`;
+export function kidsOn(): boolean {
+    try {
+        return localStorage.getItem(kidsKey()) === '1';
+    } catch {
+        return false;
+    }
+}
+function applyKidsClass(): void {
+    document.body?.classList.toggle('zenit-kids', kidsOn());
+}
+export async function setKids(on: boolean): Promise<boolean> {
+    if (on) {
+        if (!Object.keys(org.kidsCats ?? {}).length) return false;
+        if (!org.pin && !(await createPin())) return false;
+    } else if (!(await askPin('Introduce el PIN para salir del modo peques'))) return false;
+    try {
+        if (on) localStorage.setItem(kidsKey(), '1');
+        else localStorage.removeItem(kidsKey());
+    } catch {
+        return false;
+    }
+    if (on) unlocked = false;
+    applyKidsClass();
+    notify();
+    return true;
+}
+export async function toggleKidsCat(kind: string, id: string, name: string): Promise<void> {
+    if (!(await askPin('Introduce el PIN para cambiar la lista'))) return;
+    saveOrg((o) => {
+        const k = catKey(kind, id);
+        o.kidsCats = { ...(o.kidsCats ?? {}) };
+        if (k in o.kidsCats) delete o.kidsCats[k];
+        else o.kidsCats[k] = name;
+    });
+}
 /** Para Ajustes: ver todas las categorías aunque estén ocultas. */
 let bypass = false;
 
@@ -128,6 +170,8 @@ export function needsPin(kind: string, category: string): boolean {
 /** Categorías a enseñar: sin las ocultas, con 🔒 y con "Mis categorías" en TV. */
 function categories(kind: string, list: { id: string; name: string }[]) {
     if (bypass) return list;
+    if (kidsOn())
+        return list.filter((c) => catKey(kind, c.id) in (org.kidsCats ?? {}));
     const out = list
         .filter((c) => !(catKey(kind, c.id) in org.hiddenCats))
         .map((c) => (isLockedCat(kind, c.id) ? { ...c, name: `🔒 ${c.name}` } : c));
@@ -142,6 +186,14 @@ function categories(kind: string, list: { id: string; name: string }[]) {
 function items(kind: string, category: string, rows: Row[], all: () => Row[]): Row[] {
     if (bypass) return rows;
     const k = kindOf(kind);
+    if (kidsOn()) {
+        const kids = org.kidsCats ?? {};
+        return rows.filter(
+            (r) =>
+                catKey(kind, String(r.category_id ?? '')) in kids &&
+                !(k === 'live' && chKey(rowId(kind, r)) in org.hiddenCh)
+        );
+    }
     if (k === 'live' && category.startsWith(MINE_PREFIX)) {
         const mine = org.mine.find((m) => MINE_PREFIX + m.id === category);
         if (!mine) return [];
@@ -422,7 +474,11 @@ export function installOrg(): void {
         deleteMine,
         toggleInMine,
         moveInMine,
+        kidsOn,
+        setKids,
+        toggleKidsCat,
     };
+    applyKidsClass();
     // Al salir de la app, lo bloqueado se vuelve a bloquear.
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden' && unlocked) {

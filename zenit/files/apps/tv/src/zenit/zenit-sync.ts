@@ -8,10 +8,18 @@
  * cuando hay cambios y como mucho cada pocos minutos.
  */
 import type { Media, Progress, UserData } from '@iptvnator/tv/util';
+import { withAppId } from '../../../web/src/zenit-app-id';
 import { familyApi } from '../../../web/src/family-config';
 import { familyOpen, familySeal } from '../../../web/src/family-crypto';
 import { getFamilyToken } from '../../../web/src/family-gate';
 import { applyRemoteOrg, currentOrg, type Org } from './zenit-org';
+import {
+    emptyTombs,
+    expired,
+    forgotten,
+    mergeTombs,
+    type HistoryTombs,
+} from '../../../web/src/zenit-history';
 
 interface Repo {
     data: UserData;
@@ -31,11 +39,15 @@ interface SyncDoc {
     history: Progress[];
     /** Organizar y control parental (gana el cambio más reciente). */
     org?: Org;
+    /** Lo borrado del historial (para que no vuelva desde otro aparato). */
+    tombs?: HistoryTombs;
 }
 
 const PULL_EVERY = 10 * 60 * 1000;
-const PUSH_DEBOUNCE = 90 * 1000;
-const PUSH_MIN_GAP = 4 * 60 * 1000;
+// Pocas escrituras en el panel (el plan gratuito de Cloudflare permite 1000 al
+// día para todos): como mucho una cada 15 min mientras se ve algo, y al salir.
+const PUSH_DEBOUNCE = 2 * 60 * 1000;
+const PUSH_MIN_GAP = 15 * 60 * 1000;
 const HISTORY_MAX = 120;
 const POSITIONS_MAX = 400;
 const TOMBSTONE_DAYS = 120;
@@ -54,6 +66,22 @@ const user = (): string => {
     }
 };
 const metaKey = () => `zenit.sync.fav:${user()}`;
+const tombKey = () => `zenit.sync.hist:${user()}`;
+
+function readTombs(): HistoryTombs {
+    try {
+        return { ...emptyTombs(), ...JSON.parse(localStorage.getItem(tombKey()) || '{}') };
+    } catch {
+        return emptyTombs();
+    }
+}
+function writeTombs(t: HistoryTombs): void {
+    try {
+        localStorage.setItem(tombKey(), JSON.stringify(t));
+    } catch {
+        /* sin espacio */
+    }
+}
 
 function readMeta(): Record<string, { on: boolean; at: number }> {
     try {
@@ -156,12 +184,17 @@ function localDoc(data: UserData): SyncDoc {
         .slice(0, POSITIONS_MAX);
     for (const p of recent) positions[p.item.id] = slimProgress(p);
     const org = currentOrg();
+    const tombs = readTombs();
     return {
         v: 1,
         favorites,
         positions,
-        history: data.history.slice(0, HISTORY_MAX).map(slimProgress),
+        history: data.history
+            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
+            .slice(0, HISTORY_MAX)
+            .map(slimProgress),
         ...(org.at ? { org } : {}),
+        ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
     };
 }
 
@@ -180,14 +213,19 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         if (newer(p, seen)) history.set(p.item.id, p);
     }
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
+    const tombs = mergeTombs(a.tombs, b.tombs);
+    for (const [id, p] of Object.entries(positions))
+        if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
         v: 1,
         favorites,
         positions,
         history: [...history.values()]
+            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
+        ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
     };
 }
 
@@ -202,7 +240,10 @@ function fingerprint(doc: SyncDoc): string {
         .sort()
         .join('|');
     const his = doc.history.map((p) => `${p.item.id}:${p.updated}`).join('|');
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}`;
+    const tomb = doc.tombs
+        ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
+        : '';
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}`;
 }
 
 /** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
@@ -226,6 +267,8 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
         const mine = data.positions[id];
         if (replace || newer(p, mine)) positions[id] = keepItem(p, mine);
     }
+    for (const [id, p] of Object.entries(positions))
+        if (forgotten(doc.tombs, id, p.updated)) delete positions[id];
     const historyLocal = new Map(data.history.map((p) => [p.item.id, p]));
     const merged = new Map<string, Progress>();
     for (const p of [...doc.history, ...(replace ? [] : data.history)]) {
@@ -233,6 +276,7 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
         if (newer(p, seen)) merged.set(p.item.id, keepItem(p, historyLocal.get(p.item.id)));
     }
     const history = [...merged.values()]
+        .filter((p) => !expired(p.updated) && !forgotten(doc.tombs, p.item.id, p.updated))
         .sort((x, y) => y.updated - x.updated)
         .slice(0, 200);
     return { ...data, favorites, positions, history };
@@ -243,7 +287,7 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
 async function request(method: 'GET' | 'POST', body?: unknown) {
     const token = getFamilyToken();
     if (!token) throw new Error('Sin sesión');
-    const res = await fetch(familyApi('api/sync'), {
+    const res = await fetch(withAppId(familyApi('api/sync')), {
         method,
         cache: 'no-store',
         headers: {
@@ -297,6 +341,7 @@ async function syncOnce(): Promise<void> {
                 meta[id] = { on: m.on, at: m.at };
             writeMeta(meta);
         }
+        writeTombs(merged.tombs ?? emptyTombs());
         try {
             localStorage.setItem('zenit.sync.user', user());
         } catch {
@@ -333,7 +378,37 @@ export function sync(): Promise<void> {
     return running;
 }
 
+/**
+ * Borra del historial (y de "Seguir viendo") unas cosas o todo, aquí y en los
+ * demás aparatos de la cuenta.
+ */
+export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
+    const repo = w.__zenitRepo;
+    if (!repo) return;
+    const now = Date.now();
+    const tombs = readTombs();
+    if (ids === 'all') tombs.cleared = now;
+    else for (const id of ids) tombs.removed[id] = now;
+    writeTombs(mergeTombs(tombs));
+    await repo.update((d) => {
+        const positions = { ...d.positions };
+        for (const [id, p] of Object.entries(positions))
+            if (forgotten(tombs, id, p.updated)) delete positions[id];
+        return {
+            ...d,
+            positions,
+            history: d.history.filter((p) => !forgotten(tombs, p.item.id, p.updated)),
+        };
+    });
+    dirty = true;
+    schedulePush();
+}
+
 export function installSync(): void {
+    (window as unknown as { __zenitHistory?: unknown }).__zenitHistory = {
+        remove: (ids: string[]) => forgetHistory(ids),
+        clearAll: () => forgetHistory('all'),
+    };
     w.__zenitSyncChanged = onLocalChange;
     (window as unknown as { __zenitSyncOrg?: () => void }).__zenitSyncOrg = () => {
         dirty = true;

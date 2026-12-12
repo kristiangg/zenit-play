@@ -11,6 +11,7 @@ interface Org {
     hiddenCh: Record<string, string>;
     lockedCh: Record<string, string>;
     mine: { id: string; name: string; items: { key: string; title: string }[] }[];
+    kidsCats?: Record<string, string>;
 }
 
 interface OrgApi {
@@ -29,6 +30,9 @@ interface OrgApi {
     deleteMine(id: string): void;
     toggleInMine(mineId: string, channelId: string, title: string): void;
     moveInMine(mineId: string, key: string, delta: number): void;
+    kidsOn(): boolean;
+    setKids(on: boolean): Promise<boolean>;
+    toggleKidsCat(kind: string, id: string, name: string): Promise<void>;
 }
 
 type Kind = 'live' | 'movie' | 'series';
@@ -52,6 +56,7 @@ export function ZenitOrganize() {
     const [kind, setKind] = useState<Kind>('live');
     const [cats, setCats] = useState<{ id: string; name: string }[] | null>(null);
     const [open, setOpen] = useState<string | null>(null);
+    const [kidsNote, setKidsNote] = useState('');
     useEffect(() => {
         const bump = () => setRev((n) => n + 1);
         window.addEventListener('zenit-org-changed', bump);
@@ -69,6 +74,9 @@ export function ZenitOrganize() {
     const hasPin = !!state.pin;
     const hiddenChannels = Object.entries(state.hiddenCh);
     const lockedChannels = Object.entries(state.lockedCh);
+    const kidsCats = state.kidsCats ?? {};
+    const kidsCount = Object.keys(kidsCats).length;
+    const kids = org.kidsOn();
     return (
         <div class="source-form zenit-organize">
             <h2>Organizar y control parental</h2>
@@ -103,6 +111,41 @@ export function ZenitOrganize() {
                 )}
             </div>
 
+            <h3>Modo peques</h3>
+            <p class="muted">
+                En la tele de los niños: solo se ven las categorías marcadas 👶 Peques (abajo), sin
+                favoritos ni historial de los mayores. Se enciende solo en esta tele y para salir
+                hace falta el PIN.
+            </p>
+            <div class="zenit-choice-row">
+                {kids ? (
+                    <>
+                        <span class="zenit-pin-status">👶 Modo peques activado en esta tele</span>
+                        <button data-focus="org:kids-off" onClick={() => void org.setKids(false)}>
+                            Salir del modo peques
+                        </button>
+                    </>
+                ) : (
+                    <button
+                        data-focus="org:kids-on"
+                        onClick={async () => {
+                            if (!kidsCount) {
+                                setKidsNote('Primero marca abajo con 👶 Peques las categorías que pueden ver.');
+                                return;
+                            }
+                            setKidsNote('');
+                            await org.setKids(true);
+                        }}
+                    >
+                        👶 Activar modo peques en esta tele
+                    </button>
+                )}
+                <span class="muted">
+                    {kidsCount ? `${kidsCount} categoría${kidsCount === 1 ? '' : 's'} para peques` : ''}
+                </span>
+            </div>
+            {kidsNote ? <p class="muted" role="status">{kidsNote}</p> : null}
+
             <h3>Categorías</h3>
             <div class="zenit-choice-row">
                 {KINDS.map(([k, label]) => (
@@ -125,6 +168,7 @@ export function ZenitOrganize() {
                         const key = `${kind}:${c.id}`;
                         const hidden = key in state.hiddenCats;
                         const locked = key in state.lockedCats;
+                        const forKids = key in kidsCats;
                         return (
                             <li key={key} class={hidden ? 'is-hidden' : ''}>
                                 <span>
@@ -143,6 +187,13 @@ export function ZenitOrganize() {
                                     onClick={() => void org.toggleLockedCat(kind, c.id, c.name)}
                                 >
                                     {locked ? '🔓 Desbloquear' : '🔒 Bloquear'}
+                                </button>
+                                <button
+                                    class={forKids ? 'zenit-choice on' : ''}
+                                    data-focus={`org:kids:${key}`}
+                                    onClick={() => void org.toggleKidsCat(kind, c.id, c.name)}
+                                >
+                                    {forKids ? '👶 Peques ✓' : '👶 Peques'}
                                 </button>
                             </li>
                         );

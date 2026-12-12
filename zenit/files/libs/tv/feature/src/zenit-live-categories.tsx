@@ -60,26 +60,42 @@ export function LiveCategoryColumn({
     const enterWhenLoaded = useRef<string | null>(null);
 
     useEffect(() => () => clearTimeout(timer.current), []);
-    // Aviso de que hay más categorías abajo (degradado y flecha).
+    // Aviso de que hay más categorías arriba o abajo: solo mientras la primera
+    // o la última no se ven enteras.
     const scroller = useRef<HTMLDivElement>(null);
+    const wrap = useRef<HTMLDivElement>(null);
+    const firstId = browse.categories[0]?.id;
+    const lastId = browse.categories[browse.categories.length - 1]?.id;
     useEffect(() => {
         const el = scroller.current;
-        if (!el) return;
-        const mark = () =>
-            el.classList.toggle(
-                'zenit-more-below',
-                el.scrollTop + el.clientHeight < el.scrollHeight - 8
+        const box = wrap.current;
+        if (!el || !box) return;
+        const fullyVisible = (id: string | undefined) => {
+            if (id === undefined) return true;
+            const button = [...el.querySelectorAll<HTMLElement>('.live-category')].find(
+                (b) => b.dataset.focus === id
             );
+            if (!button) return false;
+            const r = button.getBoundingClientRect();
+            const v = el.getBoundingClientRect();
+            return r.top >= v.top - 2 && r.bottom <= v.bottom + 2;
+        };
+        const mark = () => {
+            box.classList.toggle('zenit-more-above', !fullyVisible(firstId));
+            box.classList.toggle('zenit-more-below', !fullyVisible(lastId));
+        };
         mark();
         const late = window.setTimeout(mark, 600);
         el.addEventListener('scroll', mark, { passive: true });
+        el.addEventListener('focusin', mark);
         window.addEventListener('resize', mark);
         return () => {
             clearTimeout(late);
             el.removeEventListener('scroll', mark);
+            el.removeEventListener('focusin', mark);
             window.removeEventListener('resize', mark);
         };
-    }, [browse.categories.length]);
+    }, [browse.categories.length, firstId, lastId]);
     useEffect(() => {
         const wanted = enterWhenLoaded.current;
         if (wanted === null || tv.route.category !== wanted) return;
@@ -98,10 +114,19 @@ export function LiveCategoryColumn({
             <div class="channel-pane-header">
                 <h2>Categories</h2>
             </div>
+            <div ref={wrap} class="zenit-cat-wrap">
+            <div class="zenit-cat-hint zenit-cat-hint-top" aria-hidden="true">▴ más categorías</div>
             <div
                 ref={scroller}
                 class="channels zenit-cat-scroll"
                 onKeyDown={(event) => {
+                    // En la última categoría, ▼ no salta a los canales.
+                    const down = event.key === 'ArrowDown' || event.keyCode === 40;
+                    if (down && (event.target as HTMLElement).dataset.focus === lastId) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        return;
+                    }
                     const right = event.key === 'ArrowRight' || event.keyCode === 39;
                     if (!right) return;
                     event.preventDefault();
@@ -155,6 +180,8 @@ export function LiveCategoryColumn({
                         </button>
                     )}
                 />
+            </div>
+            <div class="zenit-cat-hint zenit-cat-hint-bottom" aria-hidden="true">▾ más categorías</div>
             </div>
         </section>
     );

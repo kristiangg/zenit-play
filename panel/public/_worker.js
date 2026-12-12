@@ -58,12 +58,19 @@ const BLOB_RE = /^v1\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/; // dato cifrado
 const isBlob = (v) => typeof v === "string" && v.length < 20000 && BLOB_RE.test(v);
 const now = () => new Date().toISOString();
 
-// "Último acceso": se apunta cuando una app abre o sincroniza (no solo al
-// iniciar sesión), como mucho una vez por hora para no gastar escrituras.
-async function touchSeen(env, id, data) {
+// "Último acceso" y en qué aparatos y versión usa cada uno la app: se apunta
+// cuando una app abre o sincroniza, como mucho cada 3 horas (o si cambia de
+// aparato o de versión) para no gastar escrituras del plan gratuito.
+const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows)\/(\d{1,6})$/;
+async function touchSeen(env, id, data, url) {
+  const app = APP_RE.exec(String(url?.searchParams.get("app") || ""));
+  const apps = data.apps || {};
+  const known = app ? apps[app[1]] : null;
+  const appChanged = app && (!known || known.build !== Number(app[2]));
   const last = Date.parse(data.lastSeen || data.lastLogin || 0) || 0;
-  if (Date.now() - last < 60 * 60 * 1000) return;
+  if (!appChanged && Date.now() - last < 3 * 60 * 60 * 1000) return;
   data.lastSeen = now();
+  if (app) data.apps = { ...apps, [app[1]]: { build: Number(app[2]), at: data.lastSeen } };
   await putUser(env, id, data);
 }
 
@@ -160,6 +167,7 @@ const publicUser = (id, d) => ({
   createdAt: d.createdAt || null,
   lastLogin: d.lastLogin || null,
   lastSeen: d.lastSeen || d.lastLogin || null,
+  apps: d.apps || {},
   mode: d.mode,
   providerId: d.providerId || null,
   credEnc: d.credEnc || null,
@@ -230,7 +238,7 @@ async function handleApi(request, env, url) {
     if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
-    await touchSeen(env, p.u, data).catch(() => undefined);
+    await touchSeen(env, p.u, data, url).catch(() => undefined);
     if (path === "/api/me") return json({ listVersion: await listVersion(env, data) });
     const src = await sourceFor(env, data);
     if (src.error) return json({ error: src.error }, 409);
@@ -244,7 +252,7 @@ async function handleApi(request, env, url) {
     if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
-    await touchSeen(env, p.u, data).catch(() => undefined);
+    await touchSeen(env, p.u, data, url).catch(() => undefined);
     const key = `s2:${p.u}`;
     const current = (await env.USERS.get(key, "json")) || { rev: 0 };
     if (method === "GET") return json(current);

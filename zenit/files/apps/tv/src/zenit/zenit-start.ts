@@ -7,6 +7,7 @@
  * la app en /api); Cloudflare solo ve datos cifrados.
  */
 import type { Source, UserData } from '@iptvnator/tv/util';
+import { withAppId } from '../../../web/src/zenit-app-id';
 import { UserDataStorage } from '@iptvnator/tv/data-access';
 import { ZENIT_TMDB } from '../../../web/src/zenit-build';
 import { familyApi } from '../../../web/src/family-config';
@@ -71,7 +72,7 @@ function write(key: string, value: string): void {
 }
 
 async function panelJson<T>(path: string, token: string): Promise<T> {
-    const res = await fetch(familyApi(path), {
+    const res = await fetch(withAppId(familyApi(path)), {
         headers: { authorization: `Bearer ${token}` },
         cache: 'no-store',
     });
