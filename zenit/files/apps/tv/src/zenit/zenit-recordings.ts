@@ -12,7 +12,7 @@
  * La grabación la hace la app Android (ZenitRecordings.java).
  */
 import { isAndroidShell, runNativePlayer, shellPost } from './android-shell';
-import { button, dialog, downloadsState, gb, line } from './zenit-downloads';
+import { button, dialog, downloadsState, gb, line, pauseDownload } from './zenit-downloads';
 
 export interface RecordingItem {
     id: string;
@@ -408,23 +408,40 @@ let allowUntil = 0;
  * Devuelve la URL a usar, o null si se cancela.
  */
 export async function gatePlayback(itemId: string | undefined, url: string): Promise<string | null> {
-    if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/i.test(url)) return url; // grabación de la tele
+    if (/^https?:\/\/(127\.0\.0\.1|localhost):\d+\/rec\//i.test(url)) return url; // grabación de la tele
     const same = recordingOf(itemId);
     if (same?.tail) return same.tail;
     const active = activeRecordings();
-    if (!active.length || Date.now() < allowUntil) return url;
-    const rec = active[0];
-    const i = await choose('Se está grabando', [
+    if (active.length && Date.now() >= allowUntil) {
+        const rec = active[0];
+        const i = await choose('Se está grabando', [
+            'Abrir igualmente',
+            '⏹ Parar la grabación y abrir',
+            'Cancelar',
+        ], `Se está grabando «${rec.title}». Tu lista solo deja ver una cosa a la vez: si abres esto, se puede cortar la grabación.`);
+        if (i === 0) allowUntil = Date.now() + 10 * 60e3; // no volver a preguntar en un rato
+        else if (i === 1) for (const r of active) send('stop', { id: r.id });
+        else return null;
+    }
+    return gateDownloads(url);
+}
+
+/** Lo mismo con las descargas: también gastan la única conexión. */
+let allowDownloadsUntil = 0;
+async function gateDownloads(url: string): Promise<string | null> {
+    const busy = downloadsState().items.filter((d) => d.status === 'downloading');
+    if (!busy.length || Date.now() < allowDownloadsUntil) return url;
+    const i = await choose('Se está descargando', [
         'Abrir igualmente',
-        '⏹ Parar la grabación y abrir',
+        '⏸ Pausar la descarga y abrir',
         'Cancelar',
-    ], `Se está grabando «${rec.title}». Si tu cuenta solo deja ver una cosa a la vez, abrir esto puede cortar la grabación.`);
+    ], `Se está descargando «${busy[0].title}». Tu lista solo deja ver una cosa a la vez: si abres esto, se puede cortar la descarga. Si la pausas, luego la reanudas en Descargas.`);
     if (i === 0) {
-        allowUntil = Date.now() + 10 * 60e3; // no volver a preguntar en un rato
+        allowDownloadsUntil = Date.now() + 10 * 60e3;
         return url;
     }
     if (i === 1) {
-        for (const r of active) send('stop', { id: r.id });
+        for (const d of busy) pauseDownload(d.id);
         return url;
     }
     return null;
