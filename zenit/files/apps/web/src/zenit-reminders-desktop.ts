@@ -15,6 +15,9 @@ import {
     toggleReminder,
     type Reminder,
 } from './zenit-reminders';
+import { kidsOnDesktop } from './zenit-kids-desktop';
+import { openSportsEvent } from './zenit-sports-desktop';
+import type { SportsEvent } from './zenit-sports';
 
 interface ContentRow {
     xtream_id: number;
@@ -31,9 +34,13 @@ const playlistId = () => {
 };
 
 async function findChannel(title: string): Promise<ContentRow | undefined> {
-    const api = (window as unknown as {
-        electron?: { dbGetContent?(id: string, type: string): Promise<ContentRow[]> };
-    }).electron;
+    const api = (
+        window as unknown as {
+            electron?: {
+                dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
+            };
+        }
+    ).electron;
     const pid = playlistId();
     if (!pid || !api?.dbGetContent) return undefined;
     const rows = (await api.dbGetContent(pid, 'live').catch(() => [])) ?? [];
@@ -41,7 +48,11 @@ async function findChannel(title: string): Promise<ContentRow | undefined> {
     return rows.find((r) => String(r.title).trim().toLowerCase() === want);
 }
 
-function toast(html: string, actions: [string, () => void][] = [], ms = 4000): void {
+function toast(
+    html: string,
+    actions: [string, () => void][] = [],
+    ms = 4000
+): void {
     const el = document.createElement('div');
     el.className = 'zenit-reminder-toast';
     el.innerHTML = `<div>${html}</div>`;
@@ -64,7 +75,17 @@ function toast(html: string, actions: [string, () => void][] = [], ms = 4000): v
 }
 
 const esc = (t: string) =>
-    t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    t.replace(
+        /[&<>"']/g,
+        (c) =>
+            ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;',
+            })[c]!
+    );
 
 export function installRemindersDesktop(appRef: ApplicationRef): void {
     if (!(window as Window & { electron?: unknown }).electron) return;
@@ -74,8 +95,19 @@ export function installRemindersDesktop(appRef: ApplicationRef): void {
     document.head.append(style);
 
     const watch = async (r: Reminder) => {
-        const extra = (r.extra ?? {}) as { xtreamId?: number; poster?: string | null };
-        const id = extra.xtreamId ?? (await findChannel(r.channelTitle))?.xtream_id;
+        // Partido de «Mis equipos»: como desde Deportes hoy.
+        if (r.event) return openSportsEvent(r.event as SportsEvent);
+        const extra = (r.extra ?? {}) as {
+            xtreamId?: number;
+            poster?: string | null;
+        };
+        // Puesto en otro aparato: la clave "live:<id>" es la misma en todos.
+        const fromKey = /^live:(\d+)$/.exec(r.channelKey ?? '')?.[1];
+        const id =
+            extra.xtreamId ??
+            (fromKey
+                ? Number(fromKey)
+                : (await findChannel(r.channelTitle))?.xtream_id);
         if (!id) return;
         const target = buildXtreamNavigationTarget({
             playlistId: playlistId(),
@@ -91,10 +123,17 @@ export function installRemindersDesktop(appRef: ApplicationRef): void {
     };
 
     installReminders((r) =>
-        toast(`🔔 ${esc(reminderText(r))}`, [
-            ['▶ Ver ahora', () => void watch(r)],
-            ['Cerrar', () => undefined],
-        ], 2 * 60 * 1000)
+        // En modo peques no salen los partidos de «Mis equipos».
+        r.team && kidsOnDesktop()
+            ? undefined
+            : toast(
+                  `🔔 ${esc(reminderText(r))}`,
+                  [
+                      ['▶ Ver ahora', () => void watch(r)],
+                      ['Cerrar', () => undefined],
+                  ],
+                  2 * 60 * 1000
+              )
     );
 
     // Avisos del administrador (del panel).
@@ -113,8 +152,12 @@ export function installRemindersDesktop(appRef: ApplicationRef): void {
     );
 
     (window as unknown as { __zenitReminders?: unknown }).__zenitReminders = {
-        has: (channel: string, start: number) => hasReminder(reminderId(channel, start)),
-        toggle: async (channel: string, p: { title: string; start: number; end: number }) => {
+        has: (channel: string, start: number) =>
+            hasReminder(reminderId(channel, start)),
+        toggle: async (
+            channel: string,
+            p: { title: string; start: number; end: number }
+        ) => {
             if (p.start <= Date.now()) return false;
             const row = await findChannel(channel);
             const on = toggleReminder({
@@ -123,9 +166,13 @@ export function installRemindersDesktop(appRef: ApplicationRef): void {
                 channelKey: row ? `live:${row.xtream_id}` : undefined,
                 start: p.start,
                 end: p.end,
-                extra: row ? { xtreamId: row.xtream_id, poster: row.poster_url } : undefined,
+                extra: row
+                    ? { xtreamId: row.xtream_id, poster: row.poster_url }
+                    : undefined,
             });
-            toast(esc(on ? `🔔 ${reminderSetText(p)}` : 'Recordatorio quitado'));
+            toast(
+                esc(on ? `🔔 ${reminderSetText(p)}` : 'Recordatorio quitado')
+            );
             return on;
         },
     };

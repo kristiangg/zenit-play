@@ -929,6 +929,9 @@ html.zenit-video-fs #zenit-net-toast {
 .zenit-sport-card.is-live .zenit-sport-when {
     color: var(--tv-live);
 }
+.channel-card.zenit-sport-card.is-fav {
+    border-color: #f5b400;
+}
 .zenit-sports-toast {
     position: fixed;
     bottom: 60px;

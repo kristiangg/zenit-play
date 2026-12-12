@@ -26,6 +26,14 @@ import {
     newerChoices,
     type SportsChoices,
 } from '../../../web/src/zenit-sports';
+import {
+    applyRemoteExtras,
+    EXTRAS_EVENTS,
+    extrasPrint,
+    localExtras,
+    mergeExtras,
+    type SyncExtras,
+} from '../../../web/src/zenit-sync-extras';
 
 interface Repo {
     data: UserData;
@@ -38,7 +46,7 @@ interface FavMark {
     media?: Media;
 }
 
-interface SyncDoc {
+interface SyncDoc extends SyncExtras {
     v: 1;
     favorites: Record<string, FavMark>;
     positions: Record<string, Progress>;
@@ -205,6 +213,7 @@ function localDoc(data: UserData): SyncDoc {
         ...(org.at ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
         ...(sports ? { sports } : {}),
+        ...localExtras(),
     };
 }
 
@@ -238,6 +247,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         ...(org ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
         ...(sports ? { sports } : {}),
+        ...mergeExtras(a, b),
     };
 }
 
@@ -255,7 +265,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}`;
 }
 
 /** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
@@ -342,6 +352,7 @@ async function syncOnce(): Promise<void> {
         const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
         applyRemoteChoices(merged.sports);
+        applyRemoteExtras(merged);
         if (replace || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
@@ -427,10 +438,11 @@ export function installSync(): void {
         dirty = true;
         schedulePush();
     };
-    window.addEventListener('zenit-sports-changed', () => {
-        dirty = true;
-        schedulePush();
-    });
+    for (const name of ['zenit-sports-changed', ...EXTRAS_EVENTS])
+        window.addEventListener(name, () => {
+            dirty = true;
+            schedulePush();
+        });
     w.__zenitSync = {
         get last() {
             return status.last;

@@ -12,11 +12,17 @@ import {
     agendaChannelNames,
     channelForEvent,
     choiceFor,
+    favoriteOf,
+    favoritesFirst,
+    installFavoriteReminders,
     isLive,
     loadAgenda,
     readSportFilter,
+    readTeams,
     saveChoice,
+    saveTeams,
     similarChannels,
+    teamsToday,
     upcoming,
     whenText,
     writeSportFilter,
@@ -52,11 +58,17 @@ const playlistId = () => {
 let cached: { at: number; pid: string; list: Channel[] } | null = null;
 async function channels(): Promise<Channel[]> {
     const pid = playlistId();
-    if (cached && cached.pid === pid && Date.now() - cached.at < LIST_FRESH) return cached.list;
-    const api = (window as unknown as {
-        electron?: { dbGetContent?(id: string, type: string): Promise<ContentRow[]> };
-    }).electron;
-    const rows = (pid && (await api?.dbGetContent?.(pid, 'live').catch(() => []))) || [];
+    if (cached && cached.pid === pid && Date.now() - cached.at < LIST_FRESH)
+        return cached.list;
+    const api = (
+        window as unknown as {
+            electron?: {
+                dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
+            };
+        }
+    ).electron;
+    const rows =
+        (pid && (await api?.dbGetContent?.(pid, 'live').catch(() => []))) || [];
     const list = rows.map((r) => ({
         key: `live:${r.xtream_id}`,
         title: r.title,
@@ -68,7 +80,17 @@ async function channels(): Promise<Channel[]> {
 }
 
 function esc(text: string): string {
-    return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    return text.replace(
+        /[&<>"']/g,
+        (c) =>
+            ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;',
+            })[c]!
+    );
 }
 
 function toast(text: string): void {
@@ -81,7 +103,10 @@ function toast(text: string): void {
 
 // ---------------------------------------------------------------- elegir canal
 
-function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | null> {
+function pickChannel(
+    agendaName: string,
+    list: Channel[]
+): Promise<Channel | null> {
     return new Promise((resolve) => {
         const back = document.createElement('div');
         back.className = 'zenit-sports-modal';
@@ -100,12 +125,17 @@ function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | nul
         const render = () => {
             const q = input.value.trim().toLowerCase();
             shown = q
-                ? list.filter((c) => c.title.toLowerCase().includes(q)).slice(0, 60)
+                ? list
+                      .filter((c) => c.title.toLowerCase().includes(q))
+                      .slice(0, 60)
                 : similarChannels(agendaName, list, 40);
             const current = choiceFor(agendaName)?.key;
             box.innerHTML =
                 shown
-                    .map((c, i) => `<button data-i="${i}">${current === c.key ? '✓ ' : ''}${esc(c.title)}</button>`)
+                    .map(
+                        (c, i) =>
+                            `<button data-i="${i}">${current === c.key ? '✓ ' : ''}${esc(c.title)}</button>`
+                    )
                     .join('') || '<p>No hay canales con ese nombre.</p>';
         };
         const finish = (c: Channel | null) => {
@@ -128,7 +158,10 @@ function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | nul
                 finish(c);
             }
         });
-        back.addEventListener('keydown', (ev) => ev.key === 'Escape' && finish(null));
+        back.addEventListener(
+            'keydown',
+            (ev) => ev.key === 'Escape' && finish(null)
+        );
         input.addEventListener('input', render);
         document.body.append(back);
         render();
@@ -141,11 +174,15 @@ function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | nul
 async function openEvent(router: Router, event: SportsEvent): Promise<void> {
     const list = await channels();
     if (!list.length) {
-        toast('No encuentro los canales de tu lista. Abre TV en directo una vez y vuelve a probar.');
+        toast(
+            'No encuentro los canales de tu lista. Abre TV en directo una vez y vuelve a probar.'
+        );
         return;
     }
     const found = channelForEvent(event, list);
-    const channel = found?.channel ?? (await pickChannel(event.canales[0] ?? event.titulo, list));
+    const channel =
+        found?.channel ??
+        (await pickChannel(event.canales[0] ?? event.titulo, list));
     if (!channel) return;
     const target = buildXtreamNavigationTarget({
         playlistId: playlistId(),
@@ -155,6 +192,77 @@ async function openEvent(router: Router, event: SportsEvent): Promise<void> {
         imageUrl: channel.poster ?? null,
     });
     await router.navigate(target.link, { state: target.state });
+}
+
+let mainRouter: Router | null = null;
+
+/** Para los recordatorios de «Mis equipos»: abrir el partido como desde Deportes hoy. */
+export function openSportsEvent(event: SportsEvent): Promise<void> {
+    return mainRouter ? openEvent(mainRouter, event) : Promise.resolve();
+}
+
+/** «⭐ Mis equipos»: sus partidos salen los primeros y avisan antes de empezar. */
+function manageTeams(events: SportsEvent[]): void {
+    const back = document.createElement('div');
+    back.className = 'zenit-sports-modal';
+    const today = teamsToday(events);
+    let query = '';
+    const draw = () => {
+        const teams = readTeams();
+        const q = query.trim().toLowerCase();
+        const options = today
+            .filter(
+                (t) => !teams.includes(t) && (!q || t.toLowerCase().includes(q))
+            )
+            .slice(0, 80);
+        const typed = query.trim();
+        back.querySelector('.zenit-sports-options')!.innerHTML =
+            (teams.length
+                ? `<p>Tus equipos (pulsa para quitar):</p>${teams.map((t, i) => `<button data-del="${i}">⭐ ${esc(t)} ✖</button>`).join('')}`
+                : '') +
+            `<p>${q ? 'Coinciden hoy:' : 'Juegan hoy:'}</p>` +
+            (options
+                .map(
+                    (t) => `<button data-add="${esc(t)}">➕ ${esc(t)}</button>`
+                )
+                .join('') || '<p>Ninguno.</p>') +
+            (typed &&
+            !today.some((t) => t.toLowerCase() === typed.toLowerCase())
+                ? `<button data-add="${esc(typed)}">➕ Añadir «${esc(typed)}» tal cual</button>`
+                : '');
+    };
+    back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
+        <h3>⭐ Mis equipos</h3>
+        <p>Sus partidos salen los primeros en Deportes hoy y te aviso antes de que empiecen, en todos tus aparatos.</p>
+        <input type="search" placeholder="Buscar o escribir un equipo…">
+        <div class="zenit-sports-options"></div>
+        <div class="zenit-sports-actions"><button data-act="close">Cerrar</button></div></div>`;
+    const input = back.querySelector('input')!;
+    input.addEventListener('input', () => {
+        query = input.value;
+        draw();
+    });
+    back.addEventListener('click', (ev) => {
+        const t = ev.target as HTMLElement;
+        const btn = t.closest('button');
+        if (t === back || btn?.dataset['act'] === 'close') return back.remove();
+        if (!btn) return;
+        const teams = readTeams();
+        if (btn.dataset['add'] !== undefined) {
+            saveTeams([...teams, btn.dataset['add']]);
+            input.value = query = '';
+        } else if (btn.dataset['del'] !== undefined) {
+            saveTeams(teams.filter((_, i) => i !== Number(btn.dataset['del'])));
+        }
+        draw();
+    });
+    back.addEventListener(
+        'keydown',
+        (ev) => ev.key === 'Escape' && back.remove()
+    );
+    document.body.append(back);
+    draw();
+    input.focus();
 }
 
 async function manageChannels(events: SportsEvent[]): Promise<void> {
@@ -170,7 +278,10 @@ async function manageChannels(events: SportsEvent[]): Promise<void> {
             <div class="zenit-sports-options">${names
                 .map((name, i) => {
                     const chosen = choiceFor(name);
-                    const hit = channelForEvent({ canales: [name] } as SportsEvent, list)?.channel;
+                    const hit = channelForEvent(
+                        { canales: [name] } as SportsEvent,
+                        list
+                    )?.channel;
                     return `<button data-n="${i}"><b>${esc(name)}</b> → ${esc(hit?.title ?? '(sin encontrar)')}${chosen ? ' ✓' : ''}</button>`;
                 })
                 .join('')}</div>
@@ -205,18 +316,24 @@ function render(router: Router): void {
     const names = new Set(pending.map((e) => e.deporte));
     const saved = readSportFilter();
     const active = saved && names.has(saved) ? saved : '';
-    const shown = (active ? pending.filter((e) => e.deporte === active) : pending).slice(0, 60);
+    const shown = favoritesFirst(
+        active ? pending.filter((e) => e.deporte === active) : pending
+    ).slice(0, 60);
     const chips = agenda!.sports.filter((s) => names.has(s.name));
     const html = `<h2>Deportes hoy${agenda!.stale ? ' · sin actualizar' : ''}</h2>
         <div class="zenit-sports-chips">
             <button data-sport="" class="${active ? '' : 'on'}">Todos (${pending.length})</button>
             ${chips.map((s) => `<button data-sport="${esc(s.name)}" class="${active === s.name ? 'on' : ''}">${s.emoji} ${esc(s.name)}</button>`).join('')}
+            <button data-act="teams" title="Tus equipos salen los primeros y te aviso antes de sus partidos">⭐ Mis equipos</button>
             <button data-act="channels" title="Elegir a qué canal de tu lista lleva cada nombre de la agenda">📺 Canales</button>
         </div>
         <div class="zenit-sports-row">${shown
             .map(
-                (e, i) => `<button class="zenit-sport-card${isLive(e) ? ' live' : ''}" data-ev="${i}">
-                <span class="when">${e.emoji} ${esc(whenText(e))}</span>
+                (
+                    e,
+                    i
+                ) => `<button class="zenit-sport-card${isLive(e) ? ' live' : ''}${favoriteOf(e) ? ' fav' : ''}" data-ev="${i}">
+                <span class="when">${favoriteOf(e) ? '⭐ ' : ''}${e.emoji} ${esc(whenText(e))}</span>
                 <strong>${esc(e.titulo)}</strong>
                 ${e.competicion ? `<small>${esc(e.competicion)}</small>` : ''}
                 <small class="ch">📺 ${esc(e.canales.join(' · '))}</small></button>`
@@ -232,7 +349,9 @@ function render(router: Router): void {
             const btn = (ev.target as HTMLElement).closest('button');
             if (!btn || !agenda) return;
             const list = upcoming(agenda.events);
-            if (btn.dataset['act'] === 'channels') return void manageChannels(list);
+            if (btn.dataset['act'] === 'channels')
+                return void manageChannels(list);
+            if (btn.dataset['act'] === 'teams') return manageTeams(list);
             if (btn.dataset['sport'] !== undefined) {
                 writeSportFilter(btn.dataset['sport']);
                 return render(router);
@@ -259,6 +378,8 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 .zenit-sport-card:hover,.zenit-sport-card:focus-visible{border-color:#6d5dfc;outline:none;background:rgba(109,93,252,.15)}
 .zenit-sport-card .when{font-weight:700;font-size:13px;color:#8f84ff}
 .zenit-sport-card.live .when{color:#e5484d}
+.zenit-sport-card.fav{border-color:#f5b400}
+.zenit-sports-options>p{margin:6px 0 2px;font-size:12px}
 .zenit-sport-card strong{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .zenit-sport-card small{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zenit-sports-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
@@ -274,6 +395,8 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 export function installSportsDesktop(appRef: ApplicationRef): void {
     if (!(window as Window & { electron?: unknown }).electron) return;
     const router = appRef.injector.get(Router);
+    mainRouter = router;
+    installFavoriteReminders();
     const style = document.createElement('style');
     style.textContent = STYLE;
     document.head.append(style);
@@ -296,4 +419,5 @@ export function installSportsDesktop(appRef: ApplicationRef): void {
     // Cada minuto, para que «En directo» esté al día.
     setInterval(() => render(router), 60_000);
     window.addEventListener('zenit-sports-changed', () => render(router));
+    window.addEventListener('zenit-sports-remote', () => render(router));
 }

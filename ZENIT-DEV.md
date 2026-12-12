@@ -100,7 +100,7 @@ Java de la tele: copiar a un proyecto Android ya generado y
 | Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
 | Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
 | Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |
-| Deportes hoy (agenda, emparejar canales, elegidos a mano) | `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
+| Deportes hoy (agenda, emparejar canales, elegidos a mano, ⭐ Mis equipos) | `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
 | Canal anterior | botón ≡ del mando (`android-shell.ts` → `__zenitTv.previousChannel`) + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
@@ -110,7 +110,11 @@ Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifr
 (texto cifrado; `to` = "all" o ids). Agenda: `/api/agenda` pide `<URL del Worker>/events` (la URL se pone en
 el admin, «Agenda deportiva», KV `meta:agendaurl`, o la variable `AGENDA_URL`), la deja en formato corto con
 `start` en ms (hora de Madrid) y la guarda 15 min en la caché de Cloudflare (respaldo del día en KV `agenda:last`).
-Los canales elegidos a mano van en el documento sincronizado (`sports`, gana el más reciente). La sincronización
+Los canales elegidos a mano y «Mis equipos» van en el documento sincronizado (`sports`: `map` y `teams`, gana el
+más reciente). También van ahí los recordatorios (`reminders`: id → `{at, r|null, end}`, gana cada uno por su
+hora; `r: null` = quitado) y el tiempo de hoy del modo peques (`kids`: `{day, used: {aparato: ms}, allow,
+allowAt}`; se suma lo de todos los aparatos y el permiso del PIN gana por hora). Ese código común está en
+`apps/web/src/zenit-sync-extras.ts`. Cada aparato tiene un id al azar en `localStorage` `zenit.device`. La sincronización
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
 
 ## Pendiente
@@ -118,15 +122,25 @@ y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYN
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
 tele, Mac y Windows, y en la guía. Para que salga «Deportes hoy» hay que poner la dirección del Worker de la
-agenda en el admin del panel (tarjeta «Agenda deportiva», «Guardar y probar»).
+agenda en el admin del panel (tarjeta «Agenda deportiva», «Guardar y probar»; ya puesta).
+
+Hecho después, el mismo día: recordatorios en la cuenta (avisan en todos los aparatos; cada aparato avisa una
+vez, también al abrir la app si el programa ya empezó), **⭐ Mis equipos** en Deportes hoy (sus partidos salen
+primero y se pone solo un recordatorio, que no vuelve si se quita; en modo peques no avisa) y tiempo del modo
+peques sumado entre aparatos.
 
 Limitaciones conocidas:
 - Deportes hoy en Mac/Windows solo abre el canal con listas Xtream (con «URL completa» M3U enseña la agenda
   pero no encuentra los canales). En la tele vale para las dos.
-- Recordatorios: solo avisan con la app abierta en ese aparato (se guardan en cada aparato, no en la cuenta).
+- Recordatorios: solo avisan con la app abierta (no hay notificación del sistema con la app cerrada; el dueño
+  prefirió dejarlo así). Llegan a otro aparato con la sincronización (tele: hasta ~15 min; escritorio: 20 s
+  tras el cambio, y al abrir la app).
+- Mis equipos: el nombre se compara con los equipos de la agenda («Real Madrid» también marca «Real Madrid
+  Castilla»); en eventos sin dos equipos, con el título.
 - Canal anterior en el escritorio usa los «vistos recientemente» de IPTVnator (se apuntan al confirmar que el
   canal se ve, así que tarda unos segundos en contar el canal nuevo).
-- Tiempo del modo peques: cuenta el tiempo con la app a la vista en modo peques (no solo con vídeo).
+- Tiempo del modo peques: cuenta el tiempo con la app a la vista en modo peques (no solo con vídeo). Lo de otros
+  aparatos llega al sincronizar (cada 10–15 min), así que entre dos teles puede pasarse unos minutos.
 
 Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
 simulador de la tele y con Video.js; MPV integrado sin probar), el modo peques en Mac/Windows y todo lo del

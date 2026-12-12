@@ -29,13 +29,17 @@ interface SportsApi {
     isLive(e: SportsEvent): boolean;
     openEvent(e: SportsEvent): Promise<void>;
     manageChannels(events: SportsEvent[]): Promise<void>;
+    manageTeams(events: SportsEvent[]): Promise<void>;
+    favoritesFirst(events: SportsEvent[]): SportsEvent[];
+    isFavorite(e: SportsEvent): boolean;
     readSportFilter(): string;
     writeSportFilter(name: string): void;
     hidden(): boolean;
     warm(): void;
 }
 
-const api = () => (window as unknown as { __zenitSports?: SportsApi }).__zenitSports;
+const api = () =>
+    (window as unknown as { __zenitSports?: SportsApi }).__zenitSports;
 const REFRESH = 10 * 60 * 1000;
 
 export function ZenitSports() {
@@ -57,10 +61,16 @@ export function ZenitSports() {
         // Cada minuto se repinta («En directo») y cada 10 se pide de nuevo.
         const minute = window.setInterval(() => tick((n) => n + 1), 60_000);
         const again = window.setInterval(load, REFRESH);
+        // Al cambiar «Mis equipos» (aquí o en otro aparato) se reordena.
+        const redraw = () => tick((n) => n + 1);
+        window.addEventListener('zenit-sports-changed', redraw);
+        window.addEventListener('zenit-sports-remote', redraw);
         return () => {
             alive = false;
             clearInterval(minute);
             clearInterval(again);
+            window.removeEventListener('zenit-sports-changed', redraw);
+            window.removeEventListener('zenit-sports-remote', redraw);
         };
     }, []);
 
@@ -69,7 +79,9 @@ export function ZenitSports() {
     if (!pending.length) return null;
     const names = new Set(pending.map((e) => e.deporte));
     const active = filter && names.has(filter) ? filter : '';
-    const shown = active ? pending.filter((e) => e.deporte === active) : pending;
+    const shown = sports.favoritesFirst(
+        active ? pending.filter((e) => e.deporte === active) : pending
+    );
     const chips = agenda.sports.filter((s) => names.has(s.name));
     const choose = (name: string) => {
         setFilter(name);
@@ -77,7 +89,11 @@ export function ZenitSports() {
     };
 
     return (
-        <section data-rail="zenit-sports" class="zenit-sports" aria-label="Deportes hoy">
+        <section
+            data-rail="zenit-sports"
+            class="zenit-sports"
+            aria-label="Deportes hoy"
+        >
             <h2>Deportes hoy{agenda.stale ? ' · sin actualizar' : ''}</h2>
             <HorizontalRail label="Elegir deporte">
                 <div class="rail zenit-sports-chips" data-tv-horizontal>
@@ -94,12 +110,23 @@ export function ZenitSports() {
                             key={s.name}
                             class="zenit-sport-chip"
                             aria-pressed={active === s.name}
-                            data-focus={JSON.stringify(['home', 'zenit-sports-chip', s.name])}
+                            data-focus={JSON.stringify([
+                                'home',
+                                'zenit-sports-chip',
+                                s.name,
+                            ])}
                             onClick={() => choose(s.name)}
                         >
                             {s.emoji} {s.name}
                         </button>
                     ))}
+                    <button
+                        class="zenit-sport-chip zenit-sport-chip-tools"
+                        data-focus='["home","zenit-sports-chip","teams"]'
+                        onClick={() => void sports.manageTeams(pending)}
+                    >
+                        ⭐ Mis equipos
+                    </button>
                     <button
                         class="zenit-sport-chip zenit-sport-chip-tools"
                         data-focus='["home","zenit-sports-chip","channels"]'
@@ -114,16 +141,25 @@ export function ZenitSports() {
                     {shown.slice(0, 60).map((e) => (
                         <button
                             key={e.id}
-                            class={`channel-card zenit-sport-card${sports.isLive(e) ? ' is-live' : ''}`}
-                            data-focus={JSON.stringify(['home', 'zenit-sports', e.id])}
+                            class={`channel-card zenit-sport-card${sports.isLive(e) ? ' is-live' : ''}${sports.isFavorite(e) ? ' is-fav' : ''}`}
+                            data-focus={JSON.stringify([
+                                'home',
+                                'zenit-sports',
+                                e.id,
+                            ])}
                             onClick={() => void sports.openEvent(e)}
                         >
                             <span class="zenit-sport-when">
+                                {sports.isFavorite(e) ? '⭐ ' : ''}
                                 {e.emoji} {sports.whenText(e)}
                             </span>
                             <strong>{e.titulo}</strong>
-                            {e.competicion ? <small>{e.competicion}</small> : null}
-                            <small class="zenit-sport-channels">📺 {e.canales.join(' · ')}</small>
+                            {e.competicion ? (
+                                <small>{e.competicion}</small>
+                            ) : null}
+                            <small class="zenit-sport-channels">
+                                📺 {e.canales.join(' · ')}
+                            </small>
                         </button>
                     ))}
                 </div>

@@ -11,11 +11,17 @@ import {
     bestChannel,
     channelForEvent,
     choiceFor,
+    favoriteOf,
+    favoritesFirst,
+    installFavoriteReminders,
     isLive,
     loadAgenda,
     readSportFilter,
+    readTeams,
     saveChoice,
+    saveTeams,
     similarChannels,
+    teamsToday,
     upcoming,
     whenText,
     writeSportFilter,
@@ -30,12 +36,14 @@ interface Channel {
 }
 
 const tv = () =>
-    (window as unknown as {
-        __zenitTv?: {
-            liveChannels?: () => Promise<Media[]>;
-            open?: (item: Media) => void;
-        };
-    }).__zenitTv;
+    (
+        window as unknown as {
+            __zenitTv?: {
+                liveChannels?: () => Promise<Media[]>;
+                open?: (item: Media) => void;
+            };
+        }
+    ).__zenitTv;
 
 const LIST_FRESH = 30 * 60 * 1000;
 let cached: { at: number; list: Channel[] } | null = null;
@@ -44,7 +52,11 @@ let cached: { at: number; list: Channel[] } | null = null;
 async function channels(): Promise<Channel[]> {
     if (cached && Date.now() - cached.at < LIST_FRESH) return cached.list;
     const media = (await tv()?.liveChannels?.()) ?? [];
-    const list = media.map((m) => ({ key: `live:${m.providerId}`, title: m.title, media: m }));
+    const list = media.map((m) => ({
+        key: `live:${m.providerId}`,
+        title: m.title,
+        media: m,
+    }));
     if (list.length) cached = { at: Date.now(), list };
     return list;
 }
@@ -59,12 +71,17 @@ function toast(text: string): void {
 }
 
 /** Elegir a mano el canal de la lista para un nombre de la agenda. */
-async function pickChannel(agendaName: string, list: Channel[]): Promise<Channel | null> {
+async function pickChannel(
+    agendaName: string,
+    list: Channel[]
+): Promise<Channel | null> {
     let options = similarChannels(agendaName, list, 25);
     for (;;) {
         const current = choiceFor(agendaName);
         const labels = [
-            ...options.map((c) => `${current?.key === c.key ? '✓ ' : ''}${c.title}`),
+            ...options.map(
+                (c) => `${current?.key === c.key ? '✓ ' : ''}${c.title}`
+            ),
             '🔍 Buscar otro canal…',
             ...(current ? ['↺ Volver a buscarlo solo'] : []),
         ];
@@ -78,9 +95,13 @@ async function pickChannel(agendaName: string, list: Channel[]): Promise<Channel
             return options[i];
         }
         if (i === options.length) {
-            const text = (await promptText('Buscar canal', ''))?.trim().toLowerCase();
+            const text = (await promptText('Buscar canal', ''))
+                ?.trim()
+                .toLowerCase();
             if (!text) continue;
-            const found = list.filter((c) => c.title.toLowerCase().includes(text)).slice(0, 40);
+            const found = list
+                .filter((c) => c.title.toLowerCase().includes(text))
+                .slice(0, 40);
             if (!found.length) toast(`No hay canales con «${text}»`);
             else options = found;
             continue;
@@ -94,11 +115,15 @@ async function pickChannel(agendaName: string, list: Channel[]): Promise<Channel
 async function openEvent(event: SportsEvent): Promise<void> {
     const list = await channels();
     if (!list.length) {
-        toast('Todavía se está cargando tu lista de canales. Prueba en un momento.');
+        toast(
+            'Todavía se está cargando tu lista de canales. Prueba en un momento.'
+        );
         return;
     }
     const found = channelForEvent(event, list);
-    const channel = found?.channel ?? (await pickChannel(event.canales[0] ?? event.titulo, list));
+    const channel =
+        found?.channel ??
+        (await pickChannel(event.canales[0] ?? event.titulo, list));
     if (!channel) return;
     tv()?.open?.(channel.media);
 }
@@ -107,14 +132,18 @@ async function openEvent(event: SportsEvent): Promise<void> {
 async function manageChannels(events: SportsEvent[]): Promise<void> {
     const list = await channels();
     if (!list.length) {
-        toast('Todavía se está cargando tu lista de canales. Prueba en un momento.');
+        toast(
+            'Todavía se está cargando tu lista de canales. Prueba en un momento.'
+        );
         return;
     }
     const names = agendaChannelNames(events);
     for (;;) {
         const labels = names.map((name) => {
             const chosen = choiceFor(name);
-            const hit = chosen ? list.find((c) => c.key === chosen.key) : bestChannel(name, list);
+            const hit = chosen
+                ? list.find((c) => c.key === chosen.key)
+                : bestChannel(name, list);
             return `${name}  →  ${hit ? hit.title : '(sin encontrar)'}${chosen ? '  ✓' : ''}`;
         });
         const i = await choose(
@@ -127,7 +156,81 @@ async function manageChannels(events: SportsEvent[]): Promise<void> {
     }
 }
 
+/** Poner un canal por su clave ("live:<id>") o, si no, por su nombre exacto. */
+export async function openChannel(
+    key: string | undefined,
+    title: string
+): Promise<boolean> {
+    const list = await channels();
+    const want = title.trim().toLowerCase();
+    const hit =
+        (key && list.find((c) => c.key === key)) ||
+        list.find((c) => c.title.trim().toLowerCase() === want);
+    if (!hit) {
+        toast(`No encuentro «${title}» en tu lista.`);
+        return false;
+    }
+    tv()?.open?.(hit.media);
+    return true;
+}
+
+/** «⭐ Mis equipos»: sus partidos salen los primeros y avisan antes de empezar. */
+async function manageTeams(events: SportsEvent[]): Promise<void> {
+    for (;;) {
+        const teams = readTeams();
+        const labels = [
+            '➕ Añadir un equipo que juega hoy…',
+            '⌨ Escribir un equipo…',
+            ...teams.map((t) => `✖ Quitar ${t}`),
+        ];
+        const i = await choose(
+            '⭐ Mis equipos',
+            labels,
+            teams.length
+                ? 'Sus partidos salen los primeros en Deportes hoy y te aviso antes de que empiecen, en todos tus aparatos.'
+                : 'Elige tus equipos: sus partidos saldrán los primeros y te avisaré antes de que empiecen.'
+        );
+        if (i < 0) return;
+        if (i === 0) {
+            const today = teamsToday(events).filter((t) => !teams.includes(t));
+            if (!today.length) {
+                toast(
+                    'Hoy no hay partidos de equipos en la agenda. Escríbelo tú.'
+                );
+                continue;
+            }
+            const j = await choose(
+                'Equipos que juegan hoy',
+                today,
+                'Elige uno para añadirlo a Mis equipos.'
+            );
+            if (j >= 0) {
+                saveTeams([...teams, today[j]]);
+                toast(`⭐ ${today[j]} añadido`);
+            }
+            continue;
+        }
+        if (i === 1) {
+            const text = (
+                await promptText(
+                    'Nombre del equipo (como sale en la agenda)',
+                    ''
+                )
+            )?.trim();
+            if (text) {
+                saveTeams([...teams, text]);
+                toast(`⭐ ${text} añadido`);
+            }
+            continue;
+        }
+        const team = teams[i - 2];
+        saveTeams(teams.filter((t) => t !== team));
+        toast(`${team} quitado de Mis equipos`);
+    }
+}
+
 export function installSportsTv(): void {
+    installFavoriteReminders();
     (window as unknown as { __zenitSports?: unknown }).__zenitSports = {
         load: loadAgenda,
         upcoming,
@@ -135,6 +238,9 @@ export function installSportsTv(): void {
         isLive,
         openEvent,
         manageChannels,
+        manageTeams,
+        favoritesFirst,
+        isFavorite: (e: SportsEvent) => !!favoriteOf(e),
         readSportFilter,
         writeSportFilter,
         hidden: () => kidsOn(),

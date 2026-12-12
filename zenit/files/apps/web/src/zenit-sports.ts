@@ -11,6 +11,12 @@
 import { familyApi } from './family-config';
 import { getFamilyToken } from './family-gate';
 import { withAppId } from './zenit-app-id';
+import {
+    addReminder,
+    knownReminder,
+    readEntries,
+    removeReminder,
+} from './zenit-reminders';
 
 export interface SportsEvent {
     id: string;
@@ -43,6 +49,8 @@ export interface ChannelRef {
 export interface SportsChoices {
     at: number;
     map: Record<string, ChannelRef>;
+    /** «Mis equipos»: sus partidos salen primero y con recordatorio. */
+    teams?: string[];
 }
 
 const user = (): string => {
@@ -63,7 +71,12 @@ export class SportsUnavailable extends Error {}
 
 /** Agenda de hoy (como mucho una petición cada 10 minutos). */
 export function loadAgenda(force = false): Promise<SportsAgenda | null> {
-    if (!force && memory && memory.user === user() && Date.now() - memory.at < AGENDA_FRESH)
+    if (
+        !force &&
+        memory &&
+        memory.user === user() &&
+        Date.now() - memory.at < AGENDA_FRESH
+    )
         return Promise.resolve(memory.data);
     loading ??= (async () => {
         const token = getFamilyToken();
@@ -72,7 +85,9 @@ export function loadAgenda(force = false): Promise<SportsAgenda | null> {
             cache: 'no-store',
             headers: { authorization: `Bearer ${token}` },
         });
-        const body = (await res.json().catch(() => ({}))) as Partial<SportsAgenda> & {
+        const body = (await res
+            .json()
+            .catch(() => ({}))) as Partial<SportsAgenda> & {
             error?: string;
         };
         // Sin agenda configurada en el panel: no se enseña nada.
@@ -89,8 +104,13 @@ export function loadAgenda(force = false): Promise<SportsAgenda | null> {
 }
 
 /** Lo que aún interesa: lo que no ha empezado y lo que empezó hace menos de 2 h 30. */
-export function upcoming(events: SportsEvent[], now = Date.now()): SportsEvent[] {
-    return events.filter((e) => e.start == null || e.start > now - 150 * 60 * 1000);
+export function upcoming(
+    events: SportsEvent[],
+    now = Date.now()
+): SportsEvent[] {
+    return events.filter(
+        (e) => e.start == null || e.start > now - 150 * 60 * 1000
+    );
 }
 
 export function isLive(e: SportsEvent, now = Date.now()): boolean {
@@ -109,8 +129,10 @@ export function whenText(e: SportsEvent, now = Date.now()): string {
 
 // ---------------------------------------------------------------- canales
 
-const QUALITY = /\b(?:fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|1080p?|720p?|2160p?|50fps|60fps|vip|plus\+?|backup|alt|raw|multi|multiaudio|live|directo|tv)\b/g;
-const OTHER_COUNTRIES = /^(?:uk|gb|us|usa|fr|de|it|pt|nl|be|pl|tr|ar|mx|co|cl|br|ca|au|ru|ro|gr|al|se|dk|no|fi|ch|at|ie|ex?yu|arab|ar?ab|latam|lat)$/;
+const QUALITY =
+    /\b(?:fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|1080p?|720p?|2160p?|50fps|60fps|vip|plus\+?|backup|alt|raw|multi|multiaudio|live|directo|tv)\b/g;
+const OTHER_COUNTRIES =
+    /^(?:uk|gb|us|usa|fr|de|it|pt|nl|be|pl|tr|ar|mx|co|cl|br|ca|au|ru|ro|gr|al|se|dk|no|fi|ch|at|ie|ex?yu|arab|ar?ab|latam|lat)$/;
 
 /** Nombre de canal comparable: sin tildes, sin calidad, «M+» = «Movistar»… */
 export function channelWords(name: string): string[] {
@@ -121,13 +143,25 @@ export function channelWords(name: string): string[] {
         .replace(/[\u{1F000}-\u{1FFFF}☀-➿]/gu, ' ')
         .replace(/[«»"'`´]/g, '');
     // «ES:», «ES |», «[ES]» delante: es el país, no el nombre.
-    t = t.replace(/^\s*[[(]?\s*([a-z]{2,4})\s*[\])|:\-]+\s*/, (all, c: string) =>
-        OTHER_COUNTRIES.test(c) ? ` zz${c} ` : c === 'es' || c === 'esp' || c === 'spain' ? ' ' : all
+    t = t.replace(
+        /^\s*[[(]?\s*([a-z]{2,4})\s*[\])|:\-]+\s*/,
+        (all, c: string) =>
+            OTHER_COUNTRIES.test(c)
+                ? ` zz${c} `
+                : c === 'es' || c === 'esp' || c === 'spain'
+                  ? ' '
+                  : all
     );
     t = t
-        .replace(/\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g, ' movistar ')
+        .replace(
+            /\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g,
+            ' movistar '
+        )
         .replace(/\blaliga\b/g, ' la liga ')
-        .replace(/\bliga de campeones\b|\bchampions league\b|\bchampions\b/g, ' campeones ')
+        .replace(
+            /\bliga de campeones\b|\bchampions league\b|\bchampions\b/g,
+            ' campeones '
+        )
         .replace(/\bhypermotion\b/g, ' hypermotion ')
         .replace(/\bgol\s*play\b/g, ' gol ')
         .replace(/\bvamos\b/g, ' vamos ')
@@ -141,7 +175,8 @@ export function channelWords(name: string): string[] {
         .filter((w) => w && !['de', 'del', 'el', 'en', 'y', 'the'].includes(w));
 }
 
-export const choiceKey = (agendaChannel: string): string => channelWords(agendaChannel).join(' ');
+export const choiceKey = (agendaChannel: string): string =>
+    channelWords(agendaChannel).join(' ');
 
 /**
  * Qué tal encaja un canal de la lista con un nombre de la agenda: 0 = nada.
@@ -159,17 +194,26 @@ export function channelScore(agendaChannel: string, listTitle: string): number {
     const isNum = (w: string) => /^\d+$/.test(w);
     const nums = have.filter((w) => isNum(w) && !want.includes(w));
     if (nums.length && want.some(isNum)) return 0;
-    const extraWords = have.filter((w) => !isNum(w) && !w.startsWith('zz') && !want.includes(w));
+    const extraWords = have.filter(
+        (w) => !isNum(w) && !w.startsWith('zz') && !want.includes(w)
+    );
     // Un nombre de una palabra («Eurosport», «Movistar Plus+») no vale para
     // «Eurosport Golf» ni «M+ Liga de Campeones»; sí para «Eurosport 1».
     if (want.length === 1 && extraWords.length) return 0;
-    let score = 100 - extraWords.length * 8 - nums.length * 15 - (nums[0] === '1' ? 0 : nums.length * 2);
+    let score =
+        100 -
+        extraWords.length * 8 -
+        nums.length * 15 -
+        (nums[0] === '1' ? 0 : nums.length * 2);
     if (have.some((w) => w.startsWith('zz'))) score -= 60;
     return Math.max(1, score);
 }
 
 /** El mejor canal de la lista para un nombre de la agenda, o nada. */
-export function bestChannel<T extends { title: string }>(agendaChannel: string, list: T[]): T | undefined {
+export function bestChannel<T extends { title: string }>(
+    agendaChannel: string,
+    list: T[]
+): T | undefined {
     let best: T | undefined;
     let top = 0;
     for (const item of list) {
@@ -196,7 +240,12 @@ export function similarChannels<T extends { title: string }>(
             return { item, hits, extra: have.size - hits };
         })
         .filter((x) => x.hits > 0)
-        .sort((a, b) => b.hits - a.hits || a.extra - b.extra || a.item.title.localeCompare(b.item.title));
+        .sort(
+            (a, b) =>
+                b.hits - a.hits ||
+                a.extra - b.extra ||
+                a.item.title.localeCompare(b.item.title)
+        );
     return scored.slice(0, max).map((x) => x.item);
 }
 
@@ -206,8 +255,11 @@ const choicesKey = () => `zenit.sports:${user()}`;
 
 export function readChoices(): SportsChoices {
     try {
-        const v = JSON.parse(localStorage.getItem(choicesKey()) || 'null') as SportsChoices | null;
-        if (v && typeof v.at === 'number' && v.map && typeof v.map === 'object') return v;
+        const v = JSON.parse(
+            localStorage.getItem(choicesKey()) || 'null'
+        ) as SportsChoices | null;
+        if (v && typeof v.at === 'number' && v.map && typeof v.map === 'object')
+            return v;
     } catch {
         /* nada */
     }
@@ -223,7 +275,10 @@ function writeChoices(c: SportsChoices): void {
 }
 
 /** Guarda el canal elegido para un nombre de la agenda (y avisa para sincronizar). */
-export function saveChoice(agendaChannel: string, channel: ChannelRef | null): void {
+export function saveChoice(
+    agendaChannel: string,
+    channel: ChannelRef | null
+): void {
     const c = readChoices();
     const k = choiceKey(agendaChannel);
     if (channel) c.map[k] = { key: channel.key, title: channel.title };
@@ -241,7 +296,12 @@ export function choiceFor(agendaChannel: string): ChannelRef | undefined {
 export function applyRemoteChoices(remote: SportsChoices | undefined): boolean {
     if (!remote || typeof remote.at !== 'number') return false;
     if (remote.at <= readChoices().at) return false;
-    writeChoices({ at: remote.at, map: { ...(remote.map ?? {}) } });
+    writeChoices({
+        at: remote.at,
+        map: { ...(remote.map ?? {}) },
+        ...(Array.isArray(remote.teams) ? { teams: [...remote.teams] } : {}),
+    });
+    window.dispatchEvent(new Event('zenit-sports-remote'));
     return true;
 }
 
@@ -300,4 +360,121 @@ export function agendaChannelNames(events: SportsEvent[]): string[] {
     const all: string[] = [];
     for (const e of events) all.push(...e.canales);
     return Array.from(new Set(all)).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+// ---------------------------------------------------------------- mis equipos
+
+const plain = (text: string): string =>
+    text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+
+/** Equipos de un partido («Real Madrid - Barcelona»); vacío si no es de dos equipos. */
+export function eventTeams(e: SportsEvent): string[] {
+    const parts = e.titulo
+        .split(' - ')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    return parts.length === 2 ? parts : [];
+}
+
+export function readTeams(): string[] {
+    return readChoices().teams ?? [];
+}
+
+/** Guarda «Mis equipos» (en la cuenta, para todos los aparatos). */
+export function saveTeams(teams: string[]): void {
+    const c = readChoices();
+    const before = c.teams ?? [];
+    c.teams = Array.from(
+        new Set(teams.map((t) => t.trim()).filter(Boolean))
+    ).slice(0, 30);
+    c.at = Date.now();
+    writeChoices(c);
+    // Quitar un equipo quita sus recordatorios pendientes.
+    const gone = new Set(before.filter((t) => !c.teams!.includes(t)));
+    if (gone.size)
+        for (const e of Object.values(readEntries()))
+            if (e.r?.team && gone.has(e.r.team)) removeReminder(e.r.id);
+    window.dispatchEvent(new Event('zenit-sports-changed'));
+}
+
+/** El equipo de «Mis equipos» que juega este evento (o undefined). */
+export function favoriteOf(
+    e: SportsEvent,
+    teams = readTeams()
+): string | undefined {
+    if (!teams.length) return undefined;
+    const names = eventTeams(e).map(plain);
+    const title = ` ${plain(e.titulo)} `;
+    return teams.find((fav) => {
+        const f = plain(fav);
+        if (!f) return false;
+        return names.length
+            ? names.some((t) => t === f || t.startsWith(`${f} `))
+            : title.includes(` ${f} `);
+    });
+}
+
+/** Los de mis equipos primero (sin cambiar el orden del resto). */
+export function favoritesFirst(events: SportsEvent[]): SportsEvent[] {
+    const teams = readTeams();
+    if (!teams.length) return events;
+    const fav = events.filter((e) => favoriteOf(e, teams));
+    return fav.length
+        ? [...fav, ...events.filter((e) => !fav.includes(e))]
+        : events;
+}
+
+/** Equipos que juegan hoy (para elegir), por orden alfabético. */
+export function teamsToday(events: SportsEvent[]): string[] {
+    const all: string[] = [];
+    for (const e of events) all.push(...eventTeams(e));
+    return Array.from(new Set(all)).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+const sportReminderId = (e: SportsEvent) => `sport|${e.id}`;
+
+/**
+ * Pone solos los recordatorios de los partidos de «Mis equipos» (una vez cada
+ * uno: si se quita, no vuelve). Lo hace cualquier aparato y va a todos.
+ */
+export function remindFavorites(events: SportsEvent[], now = Date.now()): void {
+    const teams = readTeams();
+    if (!teams.length) return;
+    for (const e of events) {
+        if (e.start == null || e.start - 60_000 <= now) continue;
+        const team = favoriteOf(e, teams);
+        if (!team) continue;
+        const id = sportReminderId(e);
+        if (knownReminder(id)) continue;
+        addReminder({
+            id,
+            title: e.titulo,
+            channelTitle: e.canales[0] ?? '',
+            start: e.start,
+            end: e.start + 150 * 60 * 1000,
+            event: e,
+            team,
+        });
+    }
+}
+
+/** Cada 15 min (y al cambiar «Mis equipos») mira la agenda para poner recordatorios. */
+export function installFavoriteReminders(): void {
+    const run = () => {
+        if (!readTeams().length) return;
+        void loadAgenda()
+            .then((a) => a && remindFavorites(a.events))
+            .catch(() => undefined);
+    };
+    setTimeout(run, 20_000);
+    setInterval(run, 15 * 60 * 1000);
+    window.addEventListener('zenit-sports-changed', () =>
+        setTimeout(run, 1000)
+    );
+    window.addEventListener('zenit-sports-remote', () => setTimeout(run, 1000));
 }

@@ -24,6 +24,14 @@ import {
     newerChoices,
     type SportsChoices,
 } from './zenit-sports';
+import {
+    applyRemoteExtras,
+    EXTRAS_EVENTS,
+    extrasPrint,
+    localExtras,
+    mergeExtras,
+    type SyncExtras,
+} from './zenit-sync-extras';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -57,7 +65,7 @@ interface FavMark {
     media?: Media;
 }
 
-interface SyncDoc {
+interface SyncDoc extends SyncExtras {
     v: 1;
     favorites: Record<string, FavMark>;
     positions: Record<string, Progress>;
@@ -116,6 +124,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         ...(org ? { org } : {}),
         ...(tombs.cleared || Object.keys(tombs.removed).length ? { tombs } : {}),
         ...(sports ? { sports } : {}),
+        ...mergeExtras(a, b),
     };
 }
 
@@ -132,7 +141,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}`;
 }
 
 // ---------------------------------------------------------------- base de datos del escritorio
@@ -524,12 +533,14 @@ async function syncOnce(): Promise<void> {
         if (org?.at) local.doc.org = org;
         const sports = localChoices();
         if (sports) local.doc.sports = sports;
+        Object.assign(local.doc, localExtras());
         // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
         const mine = lastUser && lastUser !== user() ? empty() : local.doc;
         const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (local.doc.org?.at ?? 0))
             await applyOrg(pid, merged.org).catch((e) => console.warn('[zenit-org]', e));
         applyRemoteChoices(merged.sports);
+        applyRemoteExtras(merged);
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', user());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
@@ -558,10 +569,11 @@ export function installDesktopSync(): void {
         clearTimeout(orgTimer);
         orgTimer = setTimeout(() => void syncDesktop(), 20_000);
     });
-    window.addEventListener('zenit-sports-changed', () => {
-        clearTimeout(orgTimer);
-        orgTimer = setTimeout(() => void syncDesktop(), 20_000);
-    });
+    for (const name of ['zenit-sports-changed', ...EXTRAS_EVENTS])
+        window.addEventListener(name, () => {
+            clearTimeout(orgTimer);
+            orgTimer = setTimeout(() => void syncDesktop(), 20_000);
+        });
     setInterval(() => void syncDesktop(), SYNC_EVERY);
     let lastFocus = 0;
     window.addEventListener('focus', () => {
