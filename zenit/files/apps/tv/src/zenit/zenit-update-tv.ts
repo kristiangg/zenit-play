@@ -103,8 +103,15 @@ function show(raw: UpdateInfo): void {
     };
     let first: HTMLButtonElement | null = null;
     if (direct) {
+        let downloaded = false;
         const update = button('⬇ Actualizar ahora', () => {
             update.disabled = true;
+            if (downloaded) {
+                // Ya está descargada: solo se vuelve a abrir el instalador.
+                status.textContent = 'Abriendo el instalador…';
+                shellPost('zenitUpdate', 'open', { url: info.url });
+                return;
+            }
             status.textContent = 'Descargando la versión nueva…';
             shellPost('zenitUpdate', 'install', { url: info.url });
         });
@@ -118,13 +125,16 @@ function show(raw: UpdateInfo): void {
                             : '';
                     status.textContent = `Descargando la versión nueva…${pct}`;
                 } else if (e.state === 'ready') {
+                    downloaded = true;
                     status.textContent = 'Descargada. Abriendo el instalador…';
                 } else if (e.state === 'permission') {
                     status.textContent =
                         'La primera vez, Android pide permiso: activa «Permitir» para Zenit Play, vuelve atrás y pulsa otra vez «Actualizar ahora».';
                     update.disabled = false;
                 } else if (e.state === 'installing') {
-                    status.textContent = 'Sigue los pasos del instalador y pulsa «Actualizar».';
+                    status.textContent =
+                        'Sigue los pasos del instalador y pulsa «Actualizar». Si no lo ves, pulsa «Abrir el instalador».';
+                    update.textContent = '⬆ Abrir el instalador';
                     update.disabled = false;
                 } else if (e.state === 'error') {
                     status.textContent = `${e.message || 'No se ha podido actualizar'}. Inténtalo otra vez.`;

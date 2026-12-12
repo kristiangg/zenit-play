@@ -139,6 +139,9 @@ Limitaciones conocidas:
   tras el cambio, y al abrir la app).
 - Mis equipos: el nombre se compara con los equipos de la agenda («Real Madrid» también marca «Real Madrid
   Castilla»); en eventos sin dos equipos, con el título.
+- Actualizar en la tele: en alguna tele el instalador de Android no se veía a la primera (había que pulsar
+  otra vez). Desde la compilación 18, si a los 4 s la app sigue con el foco se vuelve a abrir solo (hasta 2
+  veces) y el botón pasa a «Abrir el instalador» sin volver a descargar. Sin probar en aparato.
 - Canal anterior en el escritorio usa los «vistos recientemente» de IPTVnator (se apuntan al confirmar que el
   canal se ve, así que tarda unos segundos en contar el canal nuevo).
 - Tiempo del modo peques: cuenta el tiempo con la app a la vista en modo peques (no solo con vídeo). Lo de otros

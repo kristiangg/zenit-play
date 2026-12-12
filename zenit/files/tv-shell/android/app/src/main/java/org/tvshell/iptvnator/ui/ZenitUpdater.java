@@ -38,6 +38,9 @@ final class ZenitUpdater {
     private final Sink sink;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean busy;
+    /** El .apk ya descargado (para volver a abrir el instalador sin descargar otra vez). */
+    private volatile File downloaded;
+    private int retries;
 
     ZenitUpdater(Activity activity, Sink sink) {
         this.activity = activity;
@@ -49,6 +52,15 @@ final class ZenitUpdater {
         if ("install".equals(op)) {
             Object url = data == null ? null : data.get("url");
             if (url instanceof String) install((String) url);
+        } else if ("open".equals(op)) {
+            // «Abrir el instalador otra vez»: con lo ya descargado.
+            Object url = data == null ? null : data.get("url");
+            if (downloaded != null && downloaded.isFile()) {
+                retries = 0;
+                openInstaller(downloaded);
+            } else if (url instanceof String) {
+                install((String) url);
+            }
         } else if ("version".equals(op)) {
             Map<String, Object> state = new LinkedHashMap<>();
             state.put("state", "version");
@@ -73,7 +85,11 @@ final class ZenitUpdater {
                 dir.mkdirs();
                 File apk = new File(dir, "zenit-play.apk");
                 download(url, apk);
-                main.post(() -> openInstaller(apk));
+                downloaded = apk;
+                main.post(() -> {
+                    retries = 0;
+                    openInstaller(apk);
+                });
             } catch (IOException | RuntimeException e) {
                 progress("error", 0, 0, "No se ha podido descargar la actualización");
             } finally {
@@ -133,6 +149,15 @@ final class ZenitUpdater {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             activity.startActivity(intent);
             progress("installing", 0, 0, null);
+            // En algunas teles la primera vez el instalador no llega a verse (se queda por
+            // detrás o tarda en arrancar). Si a los 4 s esta pantalla sigue con el foco, se
+            // vuelve a abrir: Android trae al frente el que ya hubiera, no abre dos.
+            main.postDelayed(() -> {
+                if (retries < 2 && !activity.isFinishing() && activity.hasWindowFocus()) {
+                    retries++;
+                    openInstaller(apk);
+                }
+            }, 4000);
         } catch (RuntimeException e) {
             progress("error", 0, 0, "No se ha podido abrir el instalador");
         }
