@@ -13,6 +13,8 @@
 import type { ApplicationRef, Injector } from '@angular/core';
 import { withAppId } from './zenit-app-id';
 import { registerZenitSecrets } from './zenit-guard';
+import { setDesktopServers } from './zenit-failover-desktop';
+import { preferRemembered } from './zenit-servers';
 import {
     PlaylistActions,
     selectPlaylistsLoadingFlag,
@@ -134,14 +136,20 @@ async function pickXtreamServer(
 ): Promise<string> {
     const tester = injector.get(XtreamConnectionTestService);
     const servers = source.servers ?? [];
-    for (const serverUrl of servers) {
+    // Si hace poco se cayó el primero y se pasó a otro, se empieza por ese.
+    for (const serverUrl of preferRemembered(servers)) {
         try {
             const result = await tester.test({
                 serverUrl,
                 username: source.username ?? '',
                 password: source.password ?? '',
             });
-            if (result.status === 'active') return result.serverUrl;
+            if (result.status === 'active') {
+                // Si se cae mientras ves algo, se pasa al siguiente.
+                const list = servers.map((s) => (s === serverUrl ? result.serverUrl : s));
+                setDesktopServers(injector, list, result.serverUrl, source.username ?? '', source.password ?? '');
+                return result.serverUrl;
+            }
         } catch {
             /* se prueba el siguiente */
         }

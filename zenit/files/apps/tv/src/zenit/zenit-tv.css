@@ -841,3 +841,30 @@ body.zenit-kids::after {
     text-align: center;
     color: #f5c451;
 }
+
+/* Reconectando / cambio de servidor (también a pantalla completa). */
+#zenit-net-toast {
+    position: fixed;
+    top: 40px;
+    left: 50%;
+    transform: translate(-50%, -20px);
+    z-index: 10000;
+    padding: 14px 28px;
+    border-radius: 999px;
+    background: rgba(20, 16, 40, 0.92);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 600;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+    visibility: visible;
+}
+#zenit-net-toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+html.zenit-video-fs #zenit-net-toast {
+    visibility: visible;
+}

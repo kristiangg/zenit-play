@@ -1,3 +1,22 @@
+diff --git a/apps/electron-backend/src/app/api/main.preload.ts b/apps/electron-backend/src/app/api/main.preload.ts
+index e51f054..8fe066d 100644
+--- a/apps/electron-backend/src/app/api/main.preload.ts
++++ b/apps/electron-backend/src/app/api/main.preload.ts
+@@ -1412,4 +1412,13 @@ applyPersistedZoomLevel({
+     notifyApplied: () => ipcRenderer.send(WINDOW_ZOOM_LEVEL_APPLIED),
+ });
+ 
+-contextBridge.exposeInMainWorld('electron', wrapElectronApi(electronApi));
++// Zenit Play: servidores del proveedor para el cambio automático (MPV integrado).
++const zenitBridge = {
++    zenitSetServers: (servers: string[], active: string) =>
++        ipcRenderer.send('zenit:servers', servers, active),
++    onZenitServerChanged: (callback: (server: string) => void) => {
++        ipcRenderer.on('zenit:server-changed', (_event, server: string) => callback(server));
++    },
++};
++
++contextBridge.exposeInMainWorld('electron', wrapElectronApi({ ...electronApi, ...zenitBridge }));
 diff --git a/apps/electron-backend/src/app/app.ts b/apps/electron-backend/src/app/app.ts
 index 9d20f24..1b920da 100644
 --- a/apps/electron-backend/src/app/app.ts
@@ -54,6 +73,66 @@ index 423ab7b..db4ded1 100644
                  { role: 'resetZoom' },
                  { role: 'zoomIn' },
                  { role: 'zoomOut' },
+diff --git a/apps/electron-backend/src/app/services/embedded-mpv-native.service.ts b/apps/electron-backend/src/app/services/embedded-mpv-native.service.ts
+index 75557e8..3c1e1ae 100644
+--- a/apps/electron-backend/src/app/services/embedded-mpv-native.service.ts
++++ b/apps/electron-backend/src/app/services/embedded-mpv-native.service.ts
+@@ -62,6 +62,7 @@ import {
+     EMBEDDED_MPV_EXPERIMENT_ENV,
+     isEmbeddedMpvFeatureEnabled,
+ } from './embedded-mpv-runtime-policy.util';
++import { zenitRewritePlayback, zenitStreamTrouble } from '../zenit-failover';
+ 
+ export interface NativeEmbeddedMpvSessionSnapshot {
+     status: EmbeddedMpvSessionStatus;
+@@ -213,7 +214,10 @@ export class EmbeddedMpvNativeService {
+                 // user's file once the reload plays.
+                 session.restoreSubtitleAfterReconnect = true;
+             }
+-            addon.loadPlayback(sessionId, playback);
++            // Zenit Play: si el servidor del proveedor se ha caído, la
++            // reconexión va al siguiente que responda (zenit-failover.ts).
++            void zenitStreamTrouble(playback.streamUrl);
++            addon.loadPlayback(sessionId, zenitRewritePlayback(playback));
+             // Sessions run with keep-open=yes, so EOF on a live stream leaves
+             // mpv paused at the end of the old file and a plain loadfile
+             // inherits that pause: the reload then buffers, reports
+@@ -712,7 +716,7 @@ export class EmbeddedMpvNativeService {
+         // External subtitles are source-scoped: a user-driven load drops them.
+         session.externalSubtitlePath = null;
+         session.restoreSubtitleAfterReconnect = false;
+-        addon.loadPlayback(sessionId, playback);
++        addon.loadPlayback(sessionId, zenitRewritePlayback(playback));
+         this.refreshSession(sessionId);
+     }
+ 
+@@ -1348,6 +1352,26 @@ export class EmbeddedMpvNativeService {
+         session.streamUrl = payload.streamUrl;
+         session.updatedAt = payload.updatedAt;
+         session.lastStatus = payload.status;
++        if (
++            payload.status === 'error' &&
++            previousStatus !== 'error' &&
++            !session.reconnect.hadPlayed &&
++            session.reconnect.playback
++        ) {
++            // Zenit Play: no arranca. Si es porque el servidor se ha caído,
++            // se abre lo mismo en el siguiente que responda.
++            const playback = session.reconnect.playback;
++            void zenitStreamTrouble(playback.streamUrl).then((changed) => {
++                const current = this.sessions.get(sessionId);
++                if (changed && current?.lastStatus === 'error' && current.reconnect.playback === playback) {
++                    try {
++                        this.loadPlayback(sessionId, playback);
++                    } catch {
++                        /* la sesión ya no está */
++                    }
++                }
++            });
++        }
+         if (
+             previousStatus !== payload.status &&
+             isExternalPlayerTraceEnabled()
 diff --git a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts b/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
 index 82c6fb8..49b7df9 100644
 --- a/apps/electron-backend/src/app/services/embedded-mpv-session-options.ts
@@ -122,10 +201,19 @@ index 82c6fb8..49b7df9 100644
      };
  }
 diff --git a/apps/electron-backend/src/main.ts b/apps/electron-backend/src/main.ts
-index 2693d43..063d1f0 100644
+index 2693d43..fbe0729 100644
 --- a/apps/electron-backend/src/main.ts
 +++ b/apps/electron-backend/src/main.ts
-@@ -200,7 +200,8 @@ export default class Main {
+@@ -55,6 +55,8 @@ import {
+     restoreHostedServer,
+     stopHostedServerOnQuit,
+ } from './app/services/hosted-server.service';
++// Zenit Play: cambio automático de servidor del proveedor (MPV integrado).
++import './app/zenit-failover';
+ 
+ app.setName('iptvnator');
+ // Custom schemes can only be granted privileges before `ready`.
+@@ -200,7 +202,8 @@ export default class Main {
              .catch(() => undefined);
          await loadingMainWindow;
          const { module, result } = await deferred.trigger();
@@ -752,6 +840,48 @@ index 25b4d6d..bb6e2c7 100644
                      <button
                          mat-icon-button
                          type="button"
+diff --git a/libs/portal/xtream/data-access/src/lib/services/xtream-api.service.ts b/libs/portal/xtream/data-access/src/lib/services/xtream-api.service.ts
+index 78785e1..e3c881c 100644
+--- a/libs/portal/xtream/data-access/src/lib/services/xtream-api.service.ts
++++ b/libs/portal/xtream/data-access/src/lib/services/xtream-api.service.ts
+@@ -378,7 +378,13 @@ export class XtreamApiService {
+         }: XtreamRequestOptions = {}
+     ): Promise<TResponse> {
+         signal?.throwIfAborted();
+-        const normalizedUrl = normalizeXtreamServerUrl(credentials.serverUrl);
++        // Zenit Play: si el servidor se ha caído, el que funciona ahora.
++        const zenitServer = (
++            globalThis as { __zenitServer?: (u: string) => string }
++        ).__zenitServer;
++        const normalizedUrl = (zenitServer ?? ((u: string) => u))(
++            normalizeXtreamServerUrl(credentials.serverUrl)
++        );
+         const userAgent = credentials.userAgent?.trim();
+         const serializedParams: Record<string, string> = {
+             username: credentials.username.trim(),
+diff --git a/libs/portal/xtream/data-access/src/lib/services/xtream-url.service.ts b/libs/portal/xtream/data-access/src/lib/services/xtream-url.service.ts
+index 5a8c968..5b8ff35 100644
+--- a/libs/portal/xtream/data-access/src/lib/services/xtream-url.service.ts
++++ b/libs/portal/xtream/data-access/src/lib/services/xtream-url.service.ts
+@@ -512,6 +512,8 @@ export class XtreamUrlService {
+         } catch {
+             return null;
+         }
++        // Zenit Play: si el servidor se ha caído, el que funciona ahora.
++        serverUrl = zenitServer(serverUrl);
+ 
+         return {
+             password: encodeURIComponent(rawPassword),
+@@ -573,3 +575,9 @@ export class XtreamUrlService {
+         return formatXtreamCatchupStart(timestamp, timezone);
+     }
+ }
++
++/** Zenit Play: servidor que se usa ahora (zenit-failover-desktop.ts). */
++function zenitServer(url: string): string {
++    const swap = (globalThis as { __zenitServer?: (u: string) => string }).__zenitServer;
++    return swap ? swap(url) : url;
++}
 diff --git a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
 index 2141fa3..6a8ca1e 100644
 --- a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts

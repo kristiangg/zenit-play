@@ -34,6 +34,8 @@ import { installDownloads } from './zenit-downloads';
 import { installRecordings } from './zenit-recordings';
 import { installUpdateCheck } from './zenit-update-tv';
 import { installSync } from './zenit-sync';
+import { setTvServers } from './zenit-failover';
+import { preferRemembered } from '../../../web/src/zenit-servers';
 import { installOrg } from './zenit-org';
 import { installRemote } from './zenit-remote';
 
@@ -86,10 +88,11 @@ async function panelJson<T>(path: string, token: string): Promise<T> {
 async function xtreamAccepts(
     server: string,
     username: string,
-    password: string
+    password: string,
+    timeoutMs = 15_000
 ): Promise<boolean> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         let payload: unknown;
         if (isAndroidShell()) {
@@ -145,8 +148,9 @@ async function buildSource(raw: PanelSource): Promise<Source> {
     if (typeof idx === 'number' && idx > 0 && idx < servers.length)
         servers.unshift(...servers.splice(idx, 1));
 
+    // Si hace poco se cayó el primero y se pasó a otro, se empieza por ese.
     let server: string | undefined;
-    for (const candidate of servers) {
+    for (const candidate of preferRemembered(servers)) {
         if (await xtreamAccepts(candidate, cred.u, cred.p)) {
             server = candidate;
             break;
@@ -154,6 +158,8 @@ async function buildSource(raw: PanelSource): Promise<Source> {
         console.warn('[zenit] Servidor sin respuesta, pruebo el siguiente');
     }
     if (!server) throw new Error('Ningún servidor del proveedor ha respondido');
+    // Si se cae mientras ves algo, se pasa al siguiente (zenit-failover.ts).
+    setTvServers(servers, server, (s) => xtreamAccepts(s, cred.u, cred.p, 6000));
 
     if (raw.kind === 'm3u') {
         const q = new URLSearchParams({

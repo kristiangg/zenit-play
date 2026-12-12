@@ -12,6 +12,7 @@ import { isAndroidShell, shellPost } from './android-shell';
 import { isDownloaded } from './zenit-downloads';
 import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordings';
 import { askPin, channelNeedsPin } from './zenit-org';
+import { isProviderUrl, netToast, serverTrouble, setIdleCheck, tvRewrite } from './zenit-failover';
 
 interface AudioTrack {
     group: number;
@@ -243,6 +244,7 @@ function adopt(el: HTMLVideoElement): void {
     define('load', {
         value: () => {
             resetState();
+            resetRecovery();
             if (st.src) {
                 st.loadedUrl = st.src;
                 st.sent = false;
@@ -278,7 +280,8 @@ function adopt(el: HTMLVideoElement): void {
                     // y para otra cosa se avisa antes (una sola conexión).
                     const loaded = st.loadedUrl;
                     const live = isLive(loaded);
-                    expected = playableUrl(loaded);
+                    // Al servidor que funciona ahora (por si se cayó el primero).
+                    expected = playableUrl(tvRewrite(loaded));
                     const current = (
                         window as unknown as {
                             __zenitTv?: { current?: { id: string; providerId: string; raw?: Record<string, unknown> } };
@@ -356,6 +359,7 @@ function onNative(state: NativeState): void {
     }
     switch (state.type) {
         case 'ready':
+            clearStall();
             if (st.readyState < 4) {
                 st.readyState = 4;
                 fire('loadedmetadata');
@@ -364,21 +368,30 @@ function onNative(state: NativeState): void {
             }
             break;
         case 'playing':
+            clearStall();
+            healthy();
             st.readyState = 4;
             st.paused = false;
             st.ended = false;
             fire('playing');
             break;
         case 'pause':
+            clearStall();
             if (!st.paused) {
                 st.paused = true;
                 fire('pause');
             }
             break;
         case 'waiting':
+            armStall();
             fire('waiting');
             break;
         case 'ended':
+            // Un directo no acaba nunca: si "acaba", es que se ha cortado.
+            if (canRecover() && isLive(st.loadedUrl)) {
+                void recover('ended');
+                break;
+            }
             st.ended = true;
             st.paused = true;
             fire('ended');
@@ -394,6 +407,10 @@ function onNative(state: NativeState): void {
             if (state.playing) fire('timeupdate');
             break;
         case 'error':
+            if (canRecover()) {
+                void recover('error');
+                break;
+            }
             st.error = { code: 4, message: state.message ?? 'error' };
             fire('error');
             break;
@@ -401,6 +418,82 @@ function onNative(state: NativeState): void {
             break;
     }
 }
+
+// ----------------------------------------------------- servidor caído
+
+/**
+ * Si el vídeo falla, se corta o se queda cargando, se comprueba el servidor:
+ * si se ha caído se pasa al siguiente de la lista y se sigue por donde ibas;
+ * si no, se reintenta una vez (el problema puede ser solo de ese canal).
+ */
+const STALL_MS = 20_000;
+let stallTimer: ReturnType<typeof setTimeout> | undefined;
+let attempts = 0;
+let recovering = false;
+let playingSince = 0;
+
+function resetRecovery(): void {
+    clearStall();
+    attempts = 0;
+    recovering = false;
+    playingSince = 0;
+}
+function clearStall(): void {
+    clearTimeout(stallTimer);
+    stallTimer = undefined;
+}
+function armStall(): void {
+    if (stallTimer || !canRecover()) return;
+    stallTimer = setTimeout(() => {
+        stallTimer = undefined;
+        if (!st.paused) void recover('stall');
+    }, STALL_MS);
+}
+/** Tras un rato viéndose bien, un corte nuevo vuelve a tener reintentos. */
+function healthy(): void {
+    if (!playingSince) playingSince = Date.now();
+    else if (Date.now() - playingSince > 60_000) attempts = 0;
+}
+function canRecover(): boolean {
+    return (
+        !recovering &&
+        attempts < 3 &&
+        !!st.loadedUrl &&
+        !catchupActive &&
+        expected !== 'local' &&
+        isProviderUrl(expected)
+    );
+}
+
+async function recover(reason: 'error' | 'ended' | 'stall'): Promise<void> {
+    const loaded = st.loadedUrl;
+    const failed = expected;
+    const live = isLive(loaded);
+    const at = st.time;
+    recovering = true;
+    attempts += 1;
+    playingSince = 0;
+    clearStall();
+    netToast('Reconectando…', 8000);
+    const next = await serverTrouble(failed);
+    recovering = false;
+    if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
+    if (!next && reason === 'error' && attempts > 1) {
+        // El servidor responde: es este canal o película. Se avisa como siempre.
+        netToast('No se puede ver ahora mismo', 3000);
+        st.error = { code: 4, message: 'error' };
+        fire('error');
+        return;
+    }
+    if (next) netToast('Cambiado a otro servidor del proveedor');
+    expected = playableUrl(tvRewrite(loaded));
+    video('load', { url: expected, live, startMs: live ? 0 : Math.max(0, Math.round(at * 1000) - 3000) });
+    if (st.paused) video('pause');
+    // Para el registro técnico (sin direcciones).
+    console.warn(`[zenit] Vídeo recuperado (${reason}${next ? ', otro servidor' : ''})`);
+}
+
+setIdleCheck(() => !st.loadedUrl);
 
 // ---------------------------------------------------------------- foco
 
