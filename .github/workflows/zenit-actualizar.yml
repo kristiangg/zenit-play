@@ -1,13 +1,10 @@
 name: Buscar versión nueva de IPTVnator
 
 # Cada día mira si IPTVnator ha publicado una versión ESTABLE nueva (etiquetas vX.Y.Z).
-# Si la hay:
-#   1. Prueba que la capa de Zenit Play encaja (sin compilar, apenas gasta minutos).
-#   2. Compila las apps con esa versión y las publica en Releases.
-#   3. Deja fijada esa versión en zenit/IPTVNATOR_VERSION.
-# Si la capa no encaja, la tarea falla y GitHub te avisa por correo: hay que adaptarla.
-#
-# Qué se compila automáticamente: ver "compilar" (Android, Mac Apple y Windows).
+# Si la hay, NO compila ni publica nada: abre un aviso (issue) en este repositorio, y GitHub te
+# manda un correo. Dice si la capa de Zenit Play encaja tal cual o hay que adaptarla.
+# La actualización se hace a mano: se adapta y se prueba, se cambia zenit/IPTVNATOR_VERSION y
+# se compila como siempre.
 
 on:
   schedule:
@@ -16,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: zenit-actualizar
@@ -59,44 +57,42 @@ jobs:
           ref: ${{ steps.c.outputs.version }}
           path: _iptvnator
 
-      - name: Probar que Zenit Play encaja
+      - name: Probar si Zenit Play encaja
+        id: encaja
         if: ${{ steps.c.outputs.nueva == 'true' }}
         shell: bash
-        run: node zenit/apply.mjs _iptvnator
+        run: |
+          set +e
+          node zenit/apply.mjs _iptvnator > encaja.log 2>&1
+          rc=$?
+          if [ "$rc" -eq 0 ]; then echo "ok=si" >> "$GITHUB_OUTPUT"; else echo "ok=no" >> "$GITHUB_OUTPUT"; fi
+          tail -n 30 encaja.log
 
-  compilar:
-    name: Compilar con la versión nueva
-    needs: comprobar
-    if: ${{ needs.comprobar.outputs.nueva == 'true' }}
-    permissions:
-      contents: write
-    uses: ./.github/workflows/zenit-play.yml
-    with:
-      iptvnator: ${{ needs.comprobar.outputs.version }}
-      android: true
-      mac_apple: true
-      mac_intel: false
-      windows: true
-    secrets: inherit
-
-  fijar:
-    name: Fijar la versión nueva
-    needs: [comprobar, compilar]
-    if: ${{ needs.compilar.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-
-      - shell: bash
+      - name: Avisar
+        if: ${{ steps.c.outputs.nueva == 'true' }}
+        shell: bash
         env:
-          VERSION: ${{ needs.comprobar.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.c.outputs.version }}
+          ENCAJA: ${{ steps.encaja.outputs.ok }}
         run: |
           set -euo pipefail
-          echo "$VERSION" > zenit/IPTVNATOR_VERSION
-          git config user.name "Zenit Play"
-          git config user.email "zenit-play@users.noreply.github.com"
-          git add zenit/IPTVNATOR_VERSION
-          git commit -m "IPTVnator $VERSION"
-          git push
+          TITULO="IPTVnator $VERSION disponible"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITULO\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
+            echo "Ya hay un aviso abierto para $VERSION"; exit 0
+          fi
+          if [ "$ENCAJA" = "si" ]; then
+            ESTADO="La capa de Zenit Play se aplica sin errores (aun así hay que probarla antes de compilar)."
+          else
+            ESTADO="La capa de Zenit Play NO encaja tal cual: hay que adaptarla."
+          fi
+          {
+            echo "IPTVnator ha publicado la versión **$VERSION**. Ahora se compila con la $(tr -d '[:space:]' < zenit/IPTVNATOR_VERSION)."
+            echo
+            echo "$ESTADO"
+            echo
+            echo "No se ha compilado ni publicado nada. Para actualizar: adaptar y probar, cambiar zenit/IPTVNATOR_VERSION y compilar como siempre."
+            echo
+            echo "Novedades: https://github.com/4gray/iptvnator/releases/tag/$VERSION"
+          } > aviso.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITULO" --body-file aviso.md

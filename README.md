@@ -25,8 +25,9 @@ Windows). Los archivos aparecen en **Releases**. Necesita el secreto **ZENIT_KEY
 ## Versiones nuevas de IPTVnator
 
 **Actions → Buscar versión nueva de IPTVnator** se ejecuta sola cada día. Si IPTVnator publica una
-versión estable nueva, comprueba que Zenit Play encaja, compila Android, Mac Apple y Windows, publica la
-release y fija la versión. Si no encaja, falla y GitHub avisa por correo: hay que adaptar `zenit/`.
+versión estable nueva **no compila ni publica nada**: abre un aviso (Issues) en este repositorio, GitHub
+te manda un correo y el aviso dice si la capa de Zenit Play encaja tal cual. Actualizar se hace a mano:
+adaptar y probar, cambiar `zenit/IPTVNATOR_VERSION` y compilar como siempre.
 
 ## Probar en local
 

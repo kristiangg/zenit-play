@@ -37,7 +37,8 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 - `zenit/apply.mjs`: copia `files/`, aplica el parche y cambia nombre, idioma e instalador.
 - `zenit/publish.mjs`: al terminar cada app la sube a Dropbox y avisa al panel de la versión nueva.
 - `.github/workflows/zenit-play.yml`: compilación (cada app publica en cuanto acaba).
-- `.github/workflows/zenit-actualizar.yml`: cada día mira si hay IPTVnator nuevo (ver más abajo).
+- `.github/workflows/zenit-actualizar.yml`: cada día mira si hay IPTVnator nuevo y, si lo hay, solo
+  abre un aviso (issue). No compila ni publica: la actualización se hace a mano, adaptando y probando.
 - `panel/`: el panel (`public/_worker.js` = API; `public/admin/` = administración;
   `public/guia/` = guía de uso; `wrangler.toml` con KV `USERS` y D1 `SYNC`). El dueño lo publica desde
   su Mac (`~/Downloads/panel-reproductor/zenit-panel`, no es git) con
