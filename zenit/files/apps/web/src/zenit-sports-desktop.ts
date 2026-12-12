@@ -17,15 +17,18 @@ import {
     installFavoriteReminders,
     isLive,
     loadAgenda,
+    loadKnownTeams,
     readSportFilter,
     readTeams,
     saveChoice,
     saveTeams,
+    searchTeams,
     similarChannels,
     teamsToday,
     upcoming,
     whenText,
     writeSportFilter,
+    type KnownTeam,
     type SportsAgenda,
     type SportsEvent,
 } from './zenit-sports';
@@ -206,28 +209,30 @@ function manageTeams(events: SportsEvent[]): void {
     const back = document.createElement('div');
     back.className = 'zenit-sports-modal';
     const today = teamsToday(events);
+    let known: KnownTeam[] = [];
     let query = '';
     const draw = () => {
         const teams = readTeams();
-        const q = query.trim().toLowerCase();
-        const options = today
-            .filter(
-                (t) => !teams.includes(t) && (!q || t.toLowerCase().includes(q))
-            )
+        const q = query.trim();
+        // Sin escribir: los de hoy. Escribiendo: todos los que han salido alguna vez en la agenda.
+        const options = (
+            q ? searchTeams(q, known, events).map((t) => t.name) : today
+        )
+            .filter((t) => !teams.includes(t))
             .slice(0, 80);
-        const typed = query.trim();
+        const typed = q;
         back.querySelector('.zenit-sports-options')!.innerHTML =
             (teams.length
                 ? `<p>Tus equipos (pulsa para quitar):</p>${teams.map((t, i) => `<button data-del="${i}">⭐ ${esc(t)} ✖</button>`).join('')}`
                 : '') +
-            `<p>${q ? 'Coinciden hoy:' : 'Juegan hoy:'}</p>` +
+            `<p>${q ? 'Equipos de la agenda (de hoy y de otros días):' : 'Juegan hoy (escribe arriba para buscar cualquier otro):'}</p>` +
             (options
                 .map(
                     (t) => `<button data-add="${esc(t)}">➕ ${esc(t)}</button>`
                 )
                 .join('') || '<p>Ninguno.</p>') +
             (typed &&
-            !today.some((t) => t.toLowerCase() === typed.toLowerCase())
+            !options.some((t) => t.toLowerCase() === typed.toLowerCase())
                 ? `<button data-add="${esc(typed)}">➕ Añadir «${esc(typed)}» tal cual</button>`
                 : '');
     };
@@ -263,6 +268,10 @@ function manageTeams(events: SportsEvent[]): void {
     document.body.append(back);
     draw();
     input.focus();
+    void loadKnownTeams().then((list) => {
+        known = list;
+        if (back.isConnected) draw();
+    });
 }
 
 async function manageChannels(events: SportsEvent[]): Promise<void> {

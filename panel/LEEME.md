@@ -50,5 +50,6 @@ guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincr
 
 - **Deportes hoy** (Inicio de las apps): en el admin, tarjeta «Agenda deportiva», pega la dirección de tu
   Worker de la agenda (la de `workers.dev`, sin `/events`) y pulsa «Guardar y probar». El panel la pide
-  como mucho cada 15 minutos. Sin dirección, las apps no enseñan «Deportes hoy».
+  como mucho cada 15 minutos. Sin dirección, las apps no enseñan «Deportes hoy». De cada agenda guarda los nombres de
+  los equipos, para que en las apps se puedan elegir en «Mis equipos» aunque ese día no jueguen.
 - **Avisos**: tarjeta «Avisos para los usuarios». Para todos o para los usuarios que marques en la lista.

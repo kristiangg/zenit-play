@@ -397,6 +397,8 @@ async function getAgenda(env, ctx, refresh = false) {
   }
   try {
     const data = await fetchAgenda(env, base);
+    const learn = rememberTeams(env, data);
+    ctx?.waitUntil ? ctx.waitUntil(learn) : await learn;
     if (cache) {
       const put = cache.put(cacheKey, new Response(JSON.stringify(data), { headers: { "cache-control": `max-age=${AGENDA_TTL}` } }));
       ctx?.waitUntil ? ctx.waitUntil(put) : await put;
@@ -411,6 +413,25 @@ async function getAgenda(env, ctx, refresh = false) {
     if (last && last.fecha === madridToday()) return { data: { ...last, stale: true } };
     return { error: `No se ha podido leer la agenda: ${e.message || e}`, status: 502 };
   }
+}
+
+// Equipos que han salido alguna vez en la agenda (para elegir «Mis equipos» en las apps
+// aunque ese día no jueguen). KV `agenda:teams` = { nombre: "deporte" }; solo se escribe si hay nuevos.
+async function rememberTeams(env, data) {
+  try {
+    const known = (await env.USERS.get("agenda:teams", "json").catch(() => null)) || {};
+    let added = 0;
+    for (const e of data.events || []) {
+      const parts = String(e.titulo || "").split(" - ").map((t) => t.trim()).filter(Boolean);
+      if (parts.length !== 2) continue;
+      for (const t of parts) if (t.length <= 60 && !(t in known)) { known[t] = e.deporte || ""; added++; }
+    }
+    if (!added) return;
+    const names = Object.keys(known);
+    // Como mucho 4000 (se quitan los más antiguos).
+    for (const n of names.slice(0, Math.max(0, names.length - 4000))) delete known[n];
+    await env.USERS.put("agenda:teams", JSON.stringify(known));
+  } catch { /* no es importante */ }
 }
 
 // ---------- avisos del administrador ----------
@@ -507,6 +528,14 @@ async function handleApi(request, env, url, ctx) {
     if (!who) return json({ error: "Sesión no válida" }, 401);
     const r = await getAgenda(env, ctx);
     return r.error ? json({ error: r.error }, r.status) : json(r.data);
+  }
+
+  // Todos los equipos vistos en la agenda (para «Mis equipos»).
+  if (path === "/api/agenda/teams" && method === "GET") {
+    const who = await userFromToken(env, request);
+    if (!who) return json({ error: "Sesión no válida" }, 401);
+    const known = (await env.USERS.get("agenda:teams", "json").catch(() => null)) || {};
+    return json({ teams: Object.entries(known).map(([name, sport]) => ({ name, sport })) });
   }
 
   // Avisos del administrador para este usuario (cifrados).
@@ -765,7 +794,7 @@ async function handleApi(request, env, url, ctx) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/notices"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",

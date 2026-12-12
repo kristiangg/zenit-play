@@ -436,6 +436,60 @@ export function teamsToday(events: SportsEvent[]): string[] {
     return Array.from(new Set(all)).sort((a, b) => a.localeCompare(b, 'es'));
 }
 
+/** Equipos que han salido alguna vez en la agenda (los guarda el panel). */
+export interface KnownTeam {
+    name: string;
+    sport: string;
+}
+let knownTeams: { at: number; list: KnownTeam[] } | null = null;
+
+export async function loadKnownTeams(): Promise<KnownTeam[]> {
+    if (knownTeams && Date.now() - knownTeams.at < 30 * 60 * 1000)
+        return knownTeams.list;
+    try {
+        const token = getFamilyToken();
+        if (!token) return [];
+        const res = await fetch(withAppId(familyApi('api/agenda/teams')), {
+            cache: 'no-store',
+            headers: { authorization: `Bearer ${token}` },
+        });
+        const body = (await res.json().catch(() => ({}))) as {
+            teams?: KnownTeam[];
+        };
+        const list = Array.isArray(body.teams) ? body.teams : [];
+        knownTeams = { at: Date.now(), list };
+        return list;
+    } catch {
+        return knownTeams?.list ?? [];
+    }
+}
+
+/** Equipos que coinciden con lo escrito (de hoy y de otros días), con su deporte. */
+export function searchTeams(
+    query: string,
+    known: KnownTeam[],
+    events: SportsEvent[]
+): KnownTeam[] {
+    const q = plain(query);
+    const all = new Map<string, KnownTeam>();
+    for (const t of known) all.set(t.name, t);
+    for (const e of events)
+        for (const name of eventTeams(e))
+            all.set(name, { name, sport: e.deporte });
+    const hits = [...all.values()].filter(
+        (t) => !q || ` ${plain(t.name)}`.includes(` ${q}`)
+    );
+    // Primero los que empiezan por lo escrito.
+    return hits
+        .sort(
+            (a, b) =>
+                Number(!plain(b.name).startsWith(q)) -
+                    Number(!plain(a.name).startsWith(q)) ||
+                a.name.localeCompare(b.name, 'es')
+        )
+        .slice(0, 60);
+}
+
 const sportReminderId = (e: SportsEvent) => `sport|${e.id}`;
 
 /**

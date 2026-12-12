@@ -16,10 +16,12 @@ import {
     installFavoriteReminders,
     isLive,
     loadAgenda,
+    loadKnownTeams,
     readSportFilter,
     readTeams,
     saveChoice,
     saveTeams,
+    searchTeams,
     similarChannels,
     teamsToday,
     upcoming,
@@ -176,11 +178,16 @@ export async function openChannel(
 
 /** «⭐ Mis equipos»: sus partidos salen los primeros y avisan antes de empezar. */
 async function manageTeams(events: SportsEvent[]): Promise<void> {
+    const known = loadKnownTeams();
+    const add = (team: string) => {
+        saveTeams([...readTeams(), team]);
+        toast(`⭐ ${team} añadido`);
+    };
     for (;;) {
         const teams = readTeams();
         const labels = [
-            '➕ Añadir un equipo que juega hoy…',
-            '⌨ Escribir un equipo…',
+            '➕ Elegir de los que juegan hoy…',
+            '🔍 Buscar un equipo (aunque hoy no juegue)…',
             ...teams.map((t) => `✖ Quitar ${t}`),
         ];
         const i = await choose(
@@ -195,7 +202,7 @@ async function manageTeams(events: SportsEvent[]): Promise<void> {
             const today = teamsToday(events).filter((t) => !teams.includes(t));
             if (!today.length) {
                 toast(
-                    'Hoy no hay partidos de equipos en la agenda. Escríbelo tú.'
+                    'Hoy no hay partidos de equipos en la agenda. Búscalo por su nombre.'
                 );
                 continue;
             }
@@ -204,23 +211,35 @@ async function manageTeams(events: SportsEvent[]): Promise<void> {
                 today,
                 'Elige uno para añadirlo a Mis equipos.'
             );
-            if (j >= 0) {
-                saveTeams([...teams, today[j]]);
-                toast(`⭐ ${today[j]} añadido`);
-            }
+            if (j >= 0) add(today[j]);
             continue;
         }
         if (i === 1) {
             const text = (
-                await promptText(
-                    'Nombre del equipo (como sale en la agenda)',
-                    ''
-                )
+                await promptText('Buscar equipo (por ejemplo, Betis)', '')
             )?.trim();
-            if (text) {
-                saveTeams([...teams, text]);
-                toast(`⭐ ${text} añadido`);
-            }
+            if (!text) continue;
+            const hits = searchTeams(text, await known, events).filter(
+                (t) => !teams.includes(t.name)
+            );
+            const exact = hits.some(
+                (t) => t.name.toLowerCase() === text.toLowerCase()
+            );
+            const options = [
+                ...hits.map((t) =>
+                    t.sport ? `${t.name}  ·  ${t.sport}` : t.name
+                ),
+                ...(exact ? [] : [`➕ Añadir «${text}» tal cual`]),
+            ];
+            const j = await choose(
+                `Equipos con «${text}»`,
+                options,
+                hits.length
+                    ? 'Elige el tuyo. Salen los que han aparecido alguna vez en la agenda.'
+                    : 'No ha salido ninguno con ese nombre en la agenda. Puedes añadirlo tal cual.'
+            );
+            if (j < 0) continue;
+            add(j < hits.length ? hits[j].name : text);
             continue;
         }
         const team = teams[i - 2];

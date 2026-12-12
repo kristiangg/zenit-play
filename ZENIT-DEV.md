@@ -110,6 +110,8 @@ Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifr
 (texto cifrado; `to` = "all" o ids). Agenda: `/api/agenda` pide `<URL del Worker>/events` (la URL se pone en
 el admin, «Agenda deportiva», KV `meta:agendaurl`, o la variable `AGENDA_URL`), la deja en formato corto con
 `start` en ms (hora de Madrid) y la guarda 15 min en la caché de Cloudflare (respaldo del día en KV `agenda:last`).
+Equipos para elegir en «Mis equipos»: el panel guarda en KV `agenda:teams` ({nombre: deporte}, máx. 4000, solo
+escribe si hay nuevos) los de cada agenda que baja, y los da en `GET /api/agenda/teams`.
 Los canales elegidos a mano y «Mis equipos» van en el documento sincronizado (`sports`: `map` y `teams`, gana el
 más reciente). También van ahí los recordatorios (`reminders`: id → `{at, r|null, end}`, gana cada uno por su
 hora; `r: null` = quitado) y el tiempo de hoy del modo peques (`kids`: `{day, used: {aparato: ms}, allow,
