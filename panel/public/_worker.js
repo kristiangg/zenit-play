@@ -60,18 +60,106 @@ const now = () => new Date().toISOString();
 
 // "Último acceso" y en qué aparatos y versión usa cada uno la app: se apunta
 // cuando una app abre o sincroniza, como mucho cada 3 horas (o si cambia de
-// aparato o de versión) para no gastar escrituras del plan gratuito.
+// aparato o de versión). Con la base D1 (SYNC) va ahí; si no, en KV.
 const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows)\/(\d{1,6})$/;
 async function touchSeen(env, id, data, url) {
   const app = APP_RE.exec(String(url?.searchParams.get("app") || ""));
-  const apps = data.apps || {};
+  const seen = (await getSeen(env, id)) || {};
+  const apps = seen.apps || data.apps || {};
   const known = app ? apps[app[1]] : null;
   const appChanged = app && (!known || known.build !== Number(app[2]));
-  const last = Date.parse(data.lastSeen || data.lastLogin || 0) || 0;
+  const last = Date.parse(seen.lastSeen || data.lastSeen || data.lastLogin || 0) || 0;
   if (!appChanged && Date.now() - last < 3 * 60 * 60 * 1000) return;
-  data.lastSeen = now();
-  if (app) data.apps = { ...apps, [app[1]]: { build: Number(app[2]), at: data.lastSeen } };
+  const lastSeen = now();
+  const nextApps = app ? { ...apps, [app[1]]: { build: Number(app[2]), at: lastSeen } } : apps;
+  if (await putSeen(env, id, lastSeen, nextApps)) return;
+  data.lastSeen = lastSeen;
+  data.apps = nextApps;
   await putUser(env, id, data);
+}
+
+// ---------- base D1 (opcional, binding SYNC) ----------
+// El plan gratis de KV solo deja 1.000 escrituras al día; D1 deja 100.000.
+// Si está conectada, la sincronización y el "último acceso" van a D1.
+let d1Ready = false;
+async function d1(env) {
+  if (!env.SYNC) return null;
+  if (!d1Ready) {
+    await env.SYNC.batch([
+      env.SYNC.prepare("CREATE TABLE IF NOT EXISTS sync (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, blob TEXT NOT NULL, at INTEGER NOT NULL)"),
+      env.SYNC.prepare("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, last_seen TEXT, apps TEXT)"),
+    ]);
+    d1Ready = true;
+  }
+  return env.SYNC;
+}
+
+async function getSeen(env, id) {
+  const db = await d1(env).catch(() => null);
+  if (!db) return null;
+  const row = await db.prepare("SELECT last_seen, apps FROM seen WHERE id = ?").bind(id).first();
+  return row ? { lastSeen: row.last_seen, apps: JSON.parse(row.apps || "{}") } : null;
+}
+
+async function putSeen(env, id, lastSeen, apps) {
+  const db = await d1(env).catch(() => null);
+  if (!db) return false;
+  await db
+    .prepare("INSERT INTO seen (id, last_seen, apps) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET last_seen = ?2, apps = ?3")
+    .bind(id, lastSeen, JSON.stringify(apps))
+    .run();
+  return true;
+}
+
+async function allSeen(env) {
+  const db = await d1(env).catch(() => null);
+  if (!db) return new Map();
+  const { results } = await db.prepare("SELECT id, last_seen, apps FROM seen").all();
+  return new Map(results.map((r) => [r.id, { lastSeen: r.last_seen, apps: JSON.parse(r.apps || "{}") }]));
+}
+
+// Datos sincronizados de un usuario: { rev, blob, at }.
+const D1_MAX = 1_900_000;
+async function getSync(env, id) {
+  const db = await d1(env).catch(() => null);
+  if (db) {
+    const row = await db.prepare("SELECT rev, blob, at FROM sync WHERE id = ?").bind(id).first();
+    if (row) {
+      if (row.blob === "kv") return (await env.USERS.get(`s2:${id}`, "json")) || { rev: row.rev };
+      return { rev: row.rev, blob: row.blob, at: row.at };
+    }
+  }
+  // Lo que había en KV (antes de D1) sigue valiendo hasta la primera escritura.
+  return (await env.USERS.get(`s2:${id}`, "json")) || { rev: 0 };
+}
+
+/** Guarda si nadie ha guardado antes (rev = base). Devuelve false si hay conflicto. */
+async function putSync(env, id, base, next) {
+  const db = await d1(env).catch(() => null);
+  if (!db) {
+    await env.USERS.put(`s2:${id}`, JSON.stringify(next));
+    return true;
+  }
+  const big = next.blob.length > D1_MAX;
+  if (big) await env.USERS.put(`s2:${id}`, JSON.stringify(next));
+  const res = await db
+    .prepare(
+      "INSERT INTO sync (id, rev, blob, at) VALUES (?1, ?2, ?3, ?4) " +
+        "ON CONFLICT(id) DO UPDATE SET rev = ?2, blob = ?3, at = ?4 WHERE sync.rev = ?5"
+    )
+    .bind(id, next.rev, big ? "kv" : next.blob, next.at, base)
+    .run();
+  return (res.meta?.changes ?? 1) > 0;
+}
+
+async function deleteSync(env, id) {
+  await env.USERS.delete(`s2:${id}`);
+  const db = await d1(env).catch(() => null);
+  if (db)
+    await db.batch([
+      db.prepare("DELETE FROM sync WHERE id = ?").bind(id),
+      db.prepare("DELETE FROM seen WHERE id = ?").bind(id),
+    ]);
 }
 
 // ---------- tokens firmados ----------
@@ -253,8 +341,7 @@ async function handleApi(request, env, url) {
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
     await touchSeen(env, p.u, data, url).catch(() => undefined);
-    const key = `s2:${p.u}`;
-    const current = (await env.USERS.get(key, "json")) || { rev: 0 };
+    const current = await getSync(env, p.u);
     if (method === "GET") return json(current);
     if (method !== "POST") return json({ error: "Método no permitido" }, 405);
     const body = await readJson(request);
@@ -263,7 +350,7 @@ async function handleApi(request, env, url) {
     if (blob.length > 4_000_000) return json({ error: "Demasiados datos" }, 413);
     if (Number(body.base) !== (current.rev || 0)) return json(current, 409);
     const next = { rev: (current.rev || 0) + 1, blob, at: Date.now() };
-    await env.USERS.put(key, JSON.stringify(next));
+    if (!(await putSync(env, p.u, current.rev || 0, next))) return json(await getSync(env, p.u), 409);
     return json({ rev: next.rev, at: next.at });
   }
 
@@ -401,8 +488,9 @@ async function handleApi(request, env, url) {
 
   // Usuarios
   if (path === "/api/admin/users" && method === "GET") {
-    const users = (await listPrefix(env, "u2:")).map(([id, d]) => publicUser(id, d));
-    return json({ users });
+    const seen = await allSeen(env).catch(() => new Map());
+    const users = (await listPrefix(env, "u2:")).map(([id, d]) => publicUser(id, { ...d, ...(seen.get(id) || {}) }));
+    return json({ users, syncStore: env.SYNC ? "d1" : "kv" });
   }
 
   if (path === "/api/admin/users" && method === "POST") {
@@ -452,7 +540,7 @@ async function handleApi(request, env, url) {
     if (!d) return json({ error: "Usuario no encontrado" }, 404);
     if (method === "DELETE") {
       await env.USERS.delete(`u2:${id}`);
-      await env.USERS.delete(`s2:${id}`);
+      await deleteSync(env, id);
       return json({ ok: true });
     }
     if (method === "PATCH") {
@@ -467,7 +555,7 @@ async function handleApi(request, env, url) {
         d.tokenVersion = (d.tokenVersion || 0) + 1; // cierra sus sesiones abiertas
       }
       await putUser(env, id, d);
-      return json({ user: publicUser(id, d) });
+      return json({ user: publicUser(id, { ...d, ...((await getSeen(env, id).catch(() => null)) || {}) }) });
     }
   }
 

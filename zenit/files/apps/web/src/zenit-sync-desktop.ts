@@ -101,7 +101,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         favorites,
         positions,
         history: [...history.values()]
-            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
+            .filter((p) => !expired(p) && !forgotten(tombs, p.item.id, p.updated))
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
@@ -366,7 +366,7 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
         });
     }
     doc.history = doc.history.filter(
-        (p) => !expired(p.updated) && !forgotten(doc.tombs, p.item.id, p.updated)
+        (p) => !expired(p) && !forgotten(doc.tombs, p.item.id, p.updated)
     );
     return { doc, favorites, recent, positions };
 }
@@ -440,7 +440,9 @@ async function applyToDesktop(
     for (const r of local.recent) {
         const id = tvId(r.type, r.xtream_id);
         const at = time(r.viewed_at);
-        if (forgotten(tombs, id, at) || expired(at)) {
+        const pos = local.doc.positions[id];
+        const gone = expired({ updated: at, item: { kind: r.type }, seconds: pos?.seconds, duration: pos?.duration });
+        if (forgotten(tombs, id, at) || gone) {
             await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
             dropped.push(id);
         }

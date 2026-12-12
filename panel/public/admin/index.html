@@ -120,6 +120,7 @@
   </div>
 
   <div id="legacy" class="msg warn hidden"></div>
+  <div id="storeWarn" class="msg warn hidden">La sincronización (favoritos, historial, por dónde vas) está usando KV, que en el plan gratis solo admite unas 1.000 escrituras al día. Con muchos usuarios conecta la base D1 (mira LEEME.md, apartado «Base D1»).</div>
   <div id="msg" class="msg"></div>
 
   <div class="card">
@@ -375,6 +376,7 @@ async function load() {
       url: (await open_(u.urlEnc))?.url || null,
     })));
     users.sort((a, b) => a.name.localeCompare(b.name));
+    $("#storeWarn").classList.toggle("hidden", us.syncStore !== "kv");
     const lg = $("#legacy");
     if (legacy.count) {
       lg.classList.remove("hidden");

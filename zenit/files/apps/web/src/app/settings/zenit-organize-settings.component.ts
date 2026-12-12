@@ -28,6 +28,13 @@ import {
     type Org,
 } from '../../zenit-org-desktop';
 import { syncDesktop } from '../../zenit-sync-desktop';
+import {
+    kidsCats,
+    kidsKindOf,
+    kidsOnDesktop,
+    setKidsDesktop,
+    toggleKidsCategory,
+} from '../../zenit-kids-desktop';
 
 interface Channel {
     key: string;
@@ -52,6 +59,25 @@ interface Db {
                     "Mis categorías" salen arriba del todo en TV en directo con una ★.
                 </p>
 
+                <h4>👶 Modo peques</h4>
+                <p class="zorg__hint">
+                    Marca abajo con "👶 Peques" las categorías infantiles. Al activar el modo
+                    peques, en este ordenador solo se ven esas categorías (sin Inicio, buscar,
+                    favoritos ni historial). Para salir hace falta el PIN. Las categorías
+                    marcadas valen para todos tus aparatos; el modo se pone en cada uno.
+                </p>
+                <div class="zorg__row">
+                    @if (kidsOn()) {
+                        <button type="button" class="on" (click)="kids(false)">Salir del modo peques</button>
+                    } @else {
+                        <button type="button" [disabled]="!kidsCount()" (click)="kids(true)">Activar modo peques</button>
+                    }
+                    <span class="zorg__hint">{{ kidsCount() }} categoría(s) para peques</span>
+                </div>
+                @if (kidsMessage()) {
+                    <p class="zorg__hint">{{ kidsMessage() }}</p>
+                }
+
                 <h4>Categorías</h4>
                 <p class="zorg__hint">
                     Ocultar quita la categoría de la lista. Bloquear la esconde hasta que se
@@ -74,6 +100,9 @@ interface Db {
                             </button>
                             <button type="button" [class.on]="c.locked" [disabled]="busy()" (click)="lockCat(c)">
                                 {{ c.locked ? 'Desbloquear' : 'Bloquear' }}
+                            </button>
+                            <button type="button" [class.on]="isKids(c)" [disabled]="busy()" (click)="kidsCat(c)">
+                                {{ isKids(c) ? '✓ 👶 Peques' : '👶 Peques' }}
                             </button>
                         </div>
                     } @empty {
@@ -206,8 +235,16 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     readonly busy = signal(false);
     readonly catMessage = signal('');
 
+    readonly kidsOn = signal(kidsOnDesktop());
+    readonly kidsMessage = signal('');
+    readonly kidsCount = computed(() => {
+        this.org();
+        return Object.keys(kidsCats()).length;
+    });
+
     private readonly onChange = () => {
         this.org.set(desktopOrg());
+        this.kidsOn.set(kidsOnDesktop());
         void this.loadCats(this.catType());
     };
 
@@ -247,6 +284,25 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
             return;
         }
         return this.change(() => setCategoryLocked(this.catType(), c, !c.locked));
+    }
+
+    isKids(c: DesktopCategory): boolean {
+        this.org();
+        return `${kidsKindOf(this.catType())}:${c.xtreamId}` in kidsCats();
+    }
+
+    async kidsCat(c: DesktopCategory): Promise<void> {
+        if (!(await confirmDesktopPin())) return;
+        toggleKidsCategory(this.catType(), c.xtreamId, c.name);
+        void syncDesktop();
+    }
+
+    async kids(on: boolean): Promise<void> {
+        this.kidsMessage.set('');
+        const r = await setKidsDesktop(on);
+        if (r === 'no-cats') this.kidsMessage.set('Marca antes alguna categoría con "👶 Peques".');
+        else if (r === 'no-pin') this.kidsMessage.set('Hace falta un PIN para poder salir luego del modo peques.');
+        this.kidsOn.set(kidsOnDesktop());
     }
 
     ngOnDestroy(): void {

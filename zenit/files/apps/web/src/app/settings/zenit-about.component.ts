@@ -3,6 +3,7 @@
  * y buscar actualizaciones (las del panel). Sin enlaces a proyectos ajenos.
  */
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { familyApi } from '../../family-config';
 import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
 
 @Component({
@@ -24,6 +25,7 @@ import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
                     <button type="button" [disabled]="checking()" (click)="check()">
                         {{ checking() ? 'Buscando…' : 'Buscar actualizaciones' }}
                     </button>
+                    <button type="button" class="ghost" (click)="guide()">Cómo funciona (guía)</button>
                 </div>
                 <p class="zabout__hint">Incluye software de código abierto con licencia MIT.</p>
             </div>
@@ -39,6 +41,8 @@ import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
             border-radius: 999px; padding: 7px 16px; cursor: pointer;
         }
         .zabout button:disabled { opacity: 0.6; cursor: default; }
+        .zabout button.ghost { background: transparent; color: inherit; border-color: rgba(128, 128, 128, 0.45); }
+        .zabout__row { display: flex; flex-wrap: wrap; gap: 10px; }
     `,
 })
 export class ZenitAboutComponent {
@@ -49,6 +53,11 @@ export class ZenitAboutComponent {
           ? 'Mac (Intel)'
           : 'Mac (Apple)';
     readonly checking = signal(false);
+
+    /** La guía completa, en el navegador. */
+    guide(): void {
+        window.open(familyApi('guia/'), '_blank', 'noopener');
+    }
 
     async check(): Promise<void> {
         this.checking.set(true);

@@ -13,6 +13,7 @@ interface ZenitOrg {
     hiddenCh?: Record<string, string>;
     lockedCh?: Record<string, string>;
     mine?: { id: string; name: string; items: { key: string; title: string }[] }[];
+    kidsCats?: Record<string, string>;
 }
 
 interface ParentalHook {
@@ -115,4 +116,49 @@ export function zenitFilterLive(items: XtreamSelectionItem[]): XtreamSelectionIt
         const key = `live:${streamId(item)}`;
         return !(key in hidden) && !(lockActive && key in locked);
     });
+}
+
+// ------------------------------------------------------------ modo peques
+
+/** Modo peques puesto en este ordenador (solo las categorías marcadas 👶). */
+export function zenitKidsActive(): boolean {
+    const kids = org()?.kidsCats ?? {};
+    try {
+        const user = localStorage.getItem('family.user') ?? '';
+        return localStorage.getItem(`zenit.kids:${user}`) === '1' && Object.keys(kids).length > 0;
+    } catch {
+        return false;
+    }
+}
+
+const kidsKind = (type: string) =>
+    type === 'vod' || type === 'movies' || type === 'movie' ? 'movie' : type === 'series' ? 'series' : 'live';
+
+/** Id de la categoría en el proveedor (escritorio: xtream_id; web: category_id). */
+const catXtreamId = (c: XtreamSelectionCategory) => String(c['xtream_id'] ?? c.category_id ?? c.id);
+
+/** En modo peques, solo las categorías marcadas para peques. */
+export function zenitKidsCategories(
+    type: string,
+    categories: XtreamSelectionCategory[]
+): XtreamSelectionCategory[] {
+    if (!zenitKidsActive()) return categories;
+    const kids = org()?.kidsCats ?? {};
+    const kind = kidsKind(type);
+    return categories.filter(
+        (c) => !isZenitMineCategory(Number(c.id)) && `${kind}:${catXtreamId(c)}` in kids
+    );
+}
+
+/** En modo peques, solo lo que está en categorías para peques. */
+export function zenitKidsItems(
+    type: string,
+    items: XtreamSelectionItem[],
+    categories: XtreamSelectionCategory[]
+): XtreamSelectionItem[] {
+    if (!zenitKidsActive()) return items;
+    const allowed = new Set(
+        zenitKidsCategories(type, categories).map((c) => Number(c.category_id ?? c.id))
+    );
+    return items.filter((item) => allowed.has(Number(item.category_id)));
 }

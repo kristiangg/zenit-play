@@ -776,7 +776,10 @@ body.zenit-kids [data-rail='new-episodes'],
 body.zenit-kids section[aria-label='Recent channels'],
 body.zenit-kids [data-focus='nav:favorites'],
 body.zenit-kids [data-focus='nav:history'],
-body.zenit-kids [data-focus='nav:downloads'] {
+body.zenit-kids [data-focus='nav:downloads'],
+body.zenit-kids [data-focus='nav:sources'],
+body.zenit-kids [data-focus='nav:search'],
+body.zenit-kids .metadata-credits {
     display: none !important;
 }
 body.zenit-kids::after {
@@ -796,4 +799,45 @@ body.zenit-kids::after {
 .zenit-pick strong {
     color: var(--tv-text, #fff);
     font-size: 20px;
+}
+
+/* Ajustes → Cómo funciona */
+.zenit-guide__cols {
+    display: flex;
+    gap: 36px;
+    align-items: flex-start;
+}
+.zenit-guide__qr {
+    margin: 0;
+    flex: 0 0 260px;
+    text-align: center;
+}
+.zenit-guide__qr img {
+    width: 240px;
+    height: 240px;
+    border-radius: 16px;
+    background: #fff;
+}
+.zenit-guide__qr figcaption {
+    margin-top: 10px;
+    font-size: 18px;
+    opacity: 0.75;
+}
+.zenit-guide__tips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+}
+.zenit-guide__tips li {
+    display: flex;
+    gap: 14px;
+    margin: 0 0 14px;
+    font-size: 21px;
+    line-height: 1.4;
+}
+.zenit-guide__tips li span {
+    flex: 0 0 34px;
+    text-align: center;
+    color: #f5c451;
 }

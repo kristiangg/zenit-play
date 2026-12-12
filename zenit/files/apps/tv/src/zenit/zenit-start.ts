@@ -340,6 +340,8 @@ function installLoginKeys(): void {
 /** Se ejecuta antes de pintar la interfaz de TV. */
 export async function zenitStart(): Promise<void> {
     document.title = 'Zenit Play';
+    // Guía para el móvil (Ajustes → Cómo funciona), en el panel.
+    (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl = familyApi('guia/');
     installSpanish();
     installAndroidShell(isAndroidShell());
     if (isAndroidShell()) {

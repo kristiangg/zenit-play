@@ -4,8 +4,8 @@
  * panel, un borrado se apunta con su hora ("lápida"): todo lo visto antes de
  * esa hora no vuelve. Lo visto después, sí (es una visita nueva).
  *
- * Además el historial se limpia solo: lo que lleva más de 4 meses sin verse
- * desaparece.
+ * Además el historial se limpia solo: los canales y lo ya terminado se van a
+ * las 2 semanas; lo que dejaste a medias (Seguir viendo) aguanta 2 meses.
  */
 export interface HistoryTombs {
     /** "Borrar todo": todo lo visto hasta esta hora fuera. */
@@ -14,7 +14,10 @@ export interface HistoryTombs {
     removed: Record<string, number>;
 }
 
-export const HISTORY_KEEP_DAYS = 120;
+/** Canales y lo ya terminado. */
+export const HISTORY_KEEP_DAYS = 14;
+/** Películas y capítulos a medias ("Seguir viendo"). */
+export const UNFINISHED_KEEP_DAYS = 60;
 const DAY = 86_400_000;
 
 export const emptyTombs = (): HistoryTombs => ({ cleared: 0, removed: {} });
@@ -31,7 +34,7 @@ export function mergeTombs(a?: HistoryTombs, b?: HistoryTombs): HistoryTombs {
 
 /** Las lápidas viejas (o tapadas por un "borrar todo") ya no hacen falta. */
 export function pruneTombs(t: HistoryTombs): HistoryTombs {
-    const oldest = Date.now() - HISTORY_KEEP_DAYS * DAY;
+    const oldest = Date.now() - UNFINISHED_KEEP_DAYS * DAY;
     const removed: Record<string, number> = {};
     for (const [id, at] of Object.entries(t.removed))
         if (at > oldest && at > t.cleared) removed[id] = at;
@@ -44,5 +47,23 @@ export function forgotten(t: HistoryTombs | undefined, id: string, updated: numb
     return updated <= t.cleared || updated <= (t.removed[id] ?? 0);
 }
 
+export interface HistoryLike {
+    updated: number;
+    seconds?: number;
+    duration?: number;
+    item: { kind: string };
+}
+
+/** Película o capítulo empezado y sin terminar. */
+export function unfinished(p: HistoryLike): boolean {
+    if (p.item.kind !== 'movie' && p.item.kind !== 'episode') return false;
+    const s = p.seconds ?? 0;
+    const d = p.duration ?? 0;
+    return s > 60 && (d <= 0 || s / d < 0.92);
+}
+
 /** Más viejo que lo que se guarda en el historial. */
-export const expired = (updated: number) => updated < Date.now() - HISTORY_KEEP_DAYS * DAY;
+export function expired(p: HistoryLike): boolean {
+    const days = unfinished(p) ? UNFINISHED_KEEP_DAYS : HISTORY_KEEP_DAYS;
+    return p.updated < Date.now() - days * DAY;
+}

@@ -190,7 +190,7 @@ function localDoc(data: UserData): SyncDoc {
         favorites,
         positions,
         history: data.history
-            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
+            .filter((p) => !expired(p) && !forgotten(tombs, p.item.id, p.updated))
             .slice(0, HISTORY_MAX)
             .map(slimProgress),
         ...(org.at ? { org } : {}),
@@ -221,7 +221,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         favorites,
         positions,
         history: [...history.values()]
-            .filter((p) => !expired(p.updated) && !forgotten(tombs, p.item.id, p.updated))
+            .filter((p) => !expired(p) && !forgotten(tombs, p.item.id, p.updated))
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
@@ -276,7 +276,7 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
         if (newer(p, seen)) merged.set(p.item.id, keepItem(p, historyLocal.get(p.item.id)));
     }
     const history = [...merged.values()]
-        .filter((p) => !expired(p.updated) && !forgotten(doc.tombs, p.item.id, p.updated))
+        .filter((p) => !expired(p) && !forgotten(doc.tombs, p.item.id, p.updated))
         .sort((x, y) => y.updated - x.updated)
         .slice(0, 200);
     return { ...data, favorites, positions, history };

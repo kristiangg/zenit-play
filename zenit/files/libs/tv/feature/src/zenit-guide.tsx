@@ -1,0 +1,58 @@
+/**
+ * Zenit Play: Ajustes → Cómo funciona. Lo más útil en la tele y un QR para
+ * abrir la guía completa en el móvil (página /guia del panel).
+ */
+import QRCode from 'qrcode';
+import { useEffect, useState } from 'preact/hooks';
+
+const guideUrl = () =>
+    (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl ?? '';
+
+const TIPS: [string, string][] = [
+    ['♥', 'Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).'],
+    ['◀', 'Desde el borde izquierdo, ◀ abre el menú. Atrás vuelve a lo anterior.'],
+    ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
+    ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
+    ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
+    ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y el modo peques.'],
+    ['🗑', 'En Historial puedes borrar una cosa, varias o todo.'],
+];
+
+export function ZenitGuide() {
+    const [qr, setQr] = useState('');
+    const url = guideUrl();
+    useEffect(() => {
+        if (!url) return;
+        let alive = true;
+        QRCode.toDataURL(url, { width: 320, margin: 3, errorCorrectionLevel: 'M' })
+            .then((data) => alive && setQr(data))
+            .catch(() => undefined);
+        return () => {
+            alive = false;
+        };
+    }, [url]);
+    return (
+        <div class="zenit-guide">
+            <h2>Cómo funciona</h2>
+            <div class="zenit-guide__cols">
+                {qr ? (
+                    <figure class="zenit-guide__qr">
+                        <img src={qr} alt="" width={240} height={240} />
+                        <figcaption>
+                            Escanéalo con el móvil para ver la guía completa (y pásasela a quien
+                            quieras).
+                        </figcaption>
+                    </figure>
+                ) : null}
+                <ul class="zenit-guide__tips">
+                    {TIPS.map(([icon, text]) => (
+                        <li key={icon}>
+                            <span aria-hidden="true">{icon}</span>
+                            {text}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </div>
+    );
+}

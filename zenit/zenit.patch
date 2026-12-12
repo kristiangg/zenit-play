@@ -200,6 +200,27 @@ index 5dfef7b..1861800 100644
  
          this.initSettings();
      }
+diff --git a/apps/web/src/app/app.routes.ts b/apps/web/src/app/app.routes.ts
+index 9e39c14..6382c31 100644
+--- a/apps/web/src/app/app.routes.ts
++++ b/apps/web/src/app/app.routes.ts
+@@ -15,6 +15,7 @@ import {
+     profilePickerRouteGuard,
+ } from './profiles/profile-picker.guard';
+ import { settingsUnsavedChangesGuard } from './settings/settings-unsaved-changes.guard';
++import { zenitKidsGuard } from '../zenit-kids-desktop';
+ 
+ // The workspace activates only once settings AND the parental lock state
+ // (PIN, lock store) are known: before that the lock reads as off and a
+@@ -86,6 +87,8 @@ export const routes: Routes = [
+     {
+         path: 'workspace',
+         canActivate: [serverAccessGuard, profilePickerGuard],
++        // Zenit: en modo peques solo las categorías para peques.
++        canActivateChild: [zenitKidsGuard],
+         resolve: {
+             settingsReady: settingsReadyResolver,
+         },
 diff --git a/apps/web/src/app/services/app-menu-actions.ts b/apps/web/src/app/services/app-menu-actions.ts
 index deaf967..59274e8 100644
 --- a/apps/web/src/app/services/app-menu-actions.ts
@@ -371,7 +392,7 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..3c39c9b 100644
+index 4802425..2905f0e 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
@@ -403,7 +424,7 @@ index 4802425..3c39c9b 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,54 @@ Promise.all([
+@@ -27,9 +49,56 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -449,6 +470,8 @@ index 4802425..3c39c9b 100644
 +        });
 +        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
 +        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
++        // Modo peques (por ordenador), como en la tele.
++        void import('./zenit-kids-desktop').then((m) => m.installKidsDesktop());
 +        // La lista (películas, series y canales) al día sola, como en la tele.
 +        void import('./zenit-catalog-refresh').then((m) => m.installCatalogRefresh(appRef));
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
@@ -730,16 +753,19 @@ index 25b4d6d..bb6e2c7 100644
                          mat-icon-button
                          type="button"
 diff --git a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
-index 2141fa3..7aa0477 100644
+index 2141fa3..6a8ca1e 100644
 --- a/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
 +++ b/libs/portal/xtream/data-access/src/lib/stores/features/with-selection.feature.ts
-@@ -26,6 +26,13 @@ import {
+@@ -26,6 +26,16 @@ import {
      matchesCurrentSelection,
  } from './with-selection.models';
  import { findSelectedCategory } from './with-selection-category.util';
 +import {
 +    isZenitMineCategory,
 +    zenitFilterLive,
++    zenitKidsActive,
++    zenitKidsCategories,
++    zenitKidsItems,
 +    zenitMineCategories,
 +    zenitMineCounts,
 +    zenitMineItems,
@@ -747,16 +773,25 @@ index 2141fa3..7aa0477 100644
  import {
      sortByMode,
      filterBySearchTerm,
-@@ -85,7 +92,7 @@ export function withSelection() {
+@@ -84,8 +94,16 @@ export function withSelection() {
+ 
                  // API-backed data sources do not support category visibility;
                  // preserve streams with missing or unknown category IDs there.
++                // Zenit: en modo peques, solo lo de las categorías para peques.
++                const kidsCats = () =>
++                    contentType === 'live'
++                        ? storeAny.liveCategories?.() || []
++                        : contentType === 'vod'
++                          ? storeAny.vodCategories?.() || []
++                          : storeAny.serialCategories?.() || [];
                  if (!runtime.supportsXtreamSqliteDataSource) {
 -                    return content;
-+                    return contentType === 'live' ? zenitFilterLive(content) : content;
++                    const all = contentType === 'live' ? zenitFilterLive(content) : content;
++                    return zenitKidsItems(contentType, all, kidsCats());
                  }
  
                  const categories =
-@@ -102,9 +109,11 @@ export function withSelection() {
+@@ -102,9 +120,12 @@ export function withSelection() {
                          )
                  );
  
@@ -765,11 +800,12 @@ index 2141fa3..7aa0477 100644
                      visibleCategoryIds.has(Number(item.category_id))
                  );
 +                // Zenit: canales ocultos (y bloqueados con el PIN puesto).
-+                return contentType === 'live' ? zenitFilterLive(visible) : visible;
++                const shown = contentType === 'live' ? zenitFilterLive(visible) : visible;
++                return zenitKidsItems(contentType, shown, categories);
              };
  
              // Memoized sorted content - only recalculates when visible content/type changes
-@@ -188,6 +197,14 @@ export function withSelection() {
+@@ -188,6 +209,14 @@ export function withSelection() {
                      return filterBySearchTerm(sortedContent(), searchTerm);
                  }
  
@@ -784,7 +820,7 @@ index 2141fa3..7aa0477 100644
                  const filtered = getVisibleContentForType(categoryType).filter(
                      (item) => Number(item.category_id) === categoryId
                  );
-@@ -218,6 +235,13 @@ export function withSelection() {
+@@ -218,6 +247,13 @@ export function withSelection() {
                   */
                  getSelectedCategory: computed(() => {
                      const categoryId = store.selectedCategoryId();
@@ -798,7 +834,7 @@ index 2141fa3..7aa0477 100644
                      // Every item: the view supplies the translated title.
                      if (!categoryId) {
                          return {
-@@ -321,9 +345,15 @@ export function withSelection() {
+@@ -321,9 +357,15 @@ export function withSelection() {
                   */
                  getCategoryItemCounts: computed(() => {
                      const type = store.selectedContentType();
@@ -817,10 +853,21 @@ index 2141fa3..7aa0477 100644
                            ? vodItemCounts()
                            : seriesItemCounts();
                  }),
-@@ -336,8 +366,14 @@ export function withSelection() {
+@@ -336,8 +378,25 @@ export function withSelection() {
  
                      // Access parent store categories (from withContent)
                      const storeAny = store as ParentSelectionStoreLike;
++                    // Zenit: en modo peques, solo las categorías para peques.
++                    if (zenitKidsActive()) {
++                        return zenitKidsCategories(
++                            type,
++                            type === 'live'
++                                ? storeAny.liveCategories?.() || []
++                                : type === 'vod'
++                                  ? storeAny.vodCategories?.() || []
++                                  : storeAny.serialCategories?.() || []
++                        );
++                    }
 +                    // Zenit: "Mis categorías" arriba del todo, como en la tele.
                      return type === 'live'
 -                        ? storeAny.liveCategories?.() || []
@@ -1625,7 +1672,7 @@ index 2ec91e6..2752bbc 100644
                      {diagnostics.entries.map((entry) => (
                          <li class={`log-entry log-${entry.level}`}>
 diff --git a/libs/tv/feature/src/history.tsx b/libs/tv/feature/src/history.tsx
-index 143b5be..4cee1f9 100644
+index 143b5be..8fecadf 100644
 --- a/libs/tv/feature/src/history.tsx
 +++ b/libs/tv/feature/src/history.tsx
 @@ -1,8 +1,14 @@
@@ -1701,8 +1748,8 @@ index 143b5be..4cee1f9 100644
 +                                Borrar todo
 +                            </button>
 +                            <span class="muted">
-+                                Se borra también en tus otros aparatos. Lo de hace más de 4 meses
-+                                se quita solo.
++                                Se borra también en tus otros aparatos. Se limpia solo: a las 2
++                                semanas (lo que dejaste a medias, a los 2 meses).
 +                            </span>
 +                        </>
 +                    )}
@@ -2309,16 +2356,17 @@ index 9549f9f..6d4bbb2 100644
                          <HorizontalRail label={title}>
                              <div class="rail" data-tv-horizontal>
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..2e8253a 100644
+index 984ca05..17fb768 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
-@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+@@ -4,11 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
  import type { JSX } from 'preact';
  
  export const settingsCategories = [
 -    ['connection', 'Connection', 'Home server & diagnostics'],
 -    ['library', 'Library & sync', 'Shared sources'],
 +    // Zenit Play: sin "Connection" ni "Library & sync" (la fuente la da el panel).
++    ['guide', 'Cómo funciona', 'Guía rápida y en el móvil'],
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
      ['playback', 'Playback', 'Autoplay next episode'],
@@ -2327,7 +2375,7 @@ index 984ca05..2e8253a 100644
      ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
      ['remote', 'Your remote', 'Buttons & navigation'],
      ['diagnostics', 'Diagnostics', 'Activity log'],
-@@ -118,7 +119,13 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -118,7 +120,13 @@ export function useSettingsNavigation(memory: SettingsMemory) {
          ) {
              event.preventDefault();
              event.stopPropagation();
@@ -2342,7 +2390,7 @@ index 984ca05..2e8253a 100644
          } else if (
              inPanel &&
              key === 'Enter' &&
-@@ -143,7 +150,17 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -143,7 +151,17 @@ export function useSettingsNavigation(memory: SettingsMemory) {
              event.stopPropagation();
              const candidates = controls();
              const index = candidates.indexOf(target);
@@ -2361,7 +2409,7 @@ index 984ca05..2e8253a 100644
              if (next) {
                  next.focus();
                  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-@@ -188,3 +205,41 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -188,3 +206,41 @@ export function useSettingsNavigation(memory: SettingsMemory) {
      };
      return { root, category, select, onFocus, onKeyDown };
  }
@@ -2404,22 +2452,25 @@ index 984ca05..2e8253a 100644
 +    return row[0]?.el;
 +}
 diff --git a/libs/tv/feature/src/settings.tsx b/libs/tv/feature/src/settings.tsx
-index c2c25a8..70cc094 100644
+index c2c25a8..cff6bfe 100644
 --- a/libs/tv/feature/src/settings.tsx
 +++ b/libs/tv/feature/src/settings.tsx
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  import { useState } from 'preact/hooks';
 +import { ZenitSubtitleSettings } from './zenit-subtitle-settings';
++import { ZenitGuide } from './zenit-guide';
 +import { ZenitOrganize } from './zenit-organize';
  import { LibrarySettings } from './library-settings';
  import { PhoneSetup } from './phone-setup';
  import { BackendConnection } from './backend-connection';
-@@ -108,6 +110,10 @@ export function Settings({
+@@ -108,6 +111,12 @@ export function Settings({
                                  tv={tv}
                                  category="playback"
                              />
 +                        ) : id === 'subtitles' ? (
 +                            <ZenitSubtitleSettings />
++                        ) : id === 'guide' ? (
++                            <ZenitGuide />
 +                        ) : id === 'organize' ? (
 +                            <ZenitOrganize />
                          ) : id === 'metadata' ? (
