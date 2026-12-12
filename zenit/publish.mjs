@@ -41,7 +41,7 @@ const fail = (m) => {
 };
 
 if (!env.DROPBOX_REFRESH_TOKEN || !env.DROPBOX_APP_KEY || !env.DROPBOX_APP_SECRET) {
-    notice('Sin secretos de Dropbox: no se publica (las apps están en Releases).');
+    notice('Sin secretos de Dropbox: no se publica nada.');
     process.exit(0);
 }
 if (!build) fail('Falta el número de compilación.');
@@ -92,7 +92,7 @@ async function content(token, path, arg, bytes) {
         });
         const text = await res.text();
         if (res.ok) return text ? JSON.parse(text) : {};
-        if (attempt >= 3 || res.status < 500) fail(`Dropbox rechazó la subida (${path}): ${text.slice(0, 300)}`);
+        if (attempt >= 3 || res.status < 500) fail(`Dropbox rechazó la subida: ${text.slice(0, 200)}`);
         await new Promise((r) => setTimeout(r, 3000 * attempt));
     }
 }
@@ -133,7 +133,7 @@ async function sharedLink(token, path) {
             settings: { requested_visibility: 'public', audience: 'public', access: 'viewer' },
         });
         url = made.ok ? made.data.url : made.data.error?.shared_link_already_exists?.metadata?.url;
-        if (!url) fail(`No se pudo crear el enlace de ${path}: ${made.data.error_summary || ''}`);
+        if (!url) fail(`No se pudo crear el enlace: ${made.data.error_summary || ''}`);
     }
     const u = new URL(url);
     u.searchParams.set('dl', '1');
@@ -147,7 +147,7 @@ async function panelRequest(path, token, body) {
         body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) fail(`El panel respondió: ${data.error || res.status} (${path})`);
+    if (!res.ok) fail(`El panel respondió: ${data.error || res.status}`);
     return data;
 }
 
@@ -163,10 +163,9 @@ for (const file of found) {
     const { platform, name } = FILES[file];
     const target = `${folder}/${name}`;
     const mb = (statSync(join(dir, file)).size / 1e6).toFixed(0);
-    console.log(`Subiendo ${file} (${mb} MB) a Dropbox: ${target}`);
+    console.log(`Subiendo ${file} (${mb} MB) a Dropbox`); // sin ruta ni enlace: los registros son públicos
     await upload(token, join(dir, file), target);
     published[platform] = await sharedLink(token, target);
-    console.log(`  enlace: ${published[platform]}`);
 }
 
 if (!env.ZENIT_PANEL_PASSWORD) {

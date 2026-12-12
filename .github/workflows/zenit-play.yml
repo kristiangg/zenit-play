@@ -8,7 +8,8 @@ name: Compilar Zenit Play
 #   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
 #   - Mac con Intel                    -> Zenit-Play-x64.dmg
 # Se lanza a mano desde la pestaña "Actions" (botón "Run workflow").
-# Al terminar, los archivos aparecen en "Artifacts" y como una "Release" del repositorio.
+# Al terminar, cada app se sube a Dropbox y el panel avisa a las apps (el repositorio es público:
+# no se guardan apps en Releases ni en Artifacts, y los registros no muestran enlaces).
 
 on:
   workflow_dispatch:
@@ -89,7 +90,7 @@ jobs:
     name: Android (apk)
     needs: preparar
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -176,31 +177,7 @@ jobs:
           mkdir -p ../../salida
           cp app/build/outputs/apk/release/app-release.apk ../../salida/Zenit-Play-Android.apk
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Zenit-Play-Android
-          path: salida/Zenit-Play-Android.apk
-          if-no-files-found: error
-          retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
 
-      # Se publica en cuanto termina esta app, sin esperar a las demás.
-      - name: Subir a Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VER="${{ needs.preparar.outputs.ref }}"
-          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "${{ github.event.repository.default_branch }}" \
-              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
-              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
-              || true  # otra app la ha creado a la vez
-          fi
-          gh release upload "$TAG" salida/* --clobber
 
       - name: Descargar el publicador de Zenit Play
         uses: actions/checkout@v7
@@ -225,7 +202,7 @@ jobs:
     name: Mac ${{ matrix.arch }}
     needs: preparar
     permissions:
-      contents: write
+      contents: read
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -360,34 +337,6 @@ jobs:
           ls -lh salida
           test -n "$(ls salida/*.dmg)"
 
-      - if: ${{ matrix.enabled }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: Zenit-Play-Mac-${{ matrix.arch }}
-          path: salida/*.dmg
-          if-no-files-found: error
-          retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
-
-      # Se publica en cuanto termina esta app, sin esperar a las demás.
-      - name: Subir a Releases
-        if: ${{ matrix.enabled }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VER="${{ needs.preparar.outputs.ref }}"
-          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "${{ github.event.repository.default_branch }}" \
-              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
-              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
-              || true  # otra app la ha creado a la vez
-          fi
-          gh release upload "$TAG" salida/* --clobber
-
       - name: Descargar el publicador de Zenit Play
         if: ${{ matrix.enabled }}
         uses: actions/checkout@v7
@@ -414,7 +363,7 @@ jobs:
     name: Windows x64
     needs: preparar
     permissions:
-      contents: write
+      contents: read
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
@@ -509,31 +458,7 @@ jobs:
           ls -lh salida
           test -n "$(ls salida/*.exe)"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Zenit-Play-Windows-x64
-          path: salida/*.exe
-          if-no-files-found: error
-          retention-days: 1 # se guardan en Releases; así no se llena el espacio gratuito
 
-      # Se publica en cuanto termina esta app, sin esperar a las demás.
-      - name: Subir a Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VER="${{ needs.preparar.outputs.ref }}"
-          TAG="zenit-play-${VER}-${GITHUB_RUN_NUMBER}"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --target "${{ github.event.repository.default_branch }}" \
-              --title "Zenit Play (IPTVnator ${VER}, compilación ${GITHUB_RUN_NUMBER})" \
-              --notes "Apps de Zenit Play. Android/Fire TV: instala el .apk. Mac: Zenit-Play-arm64.dmg para Apple M1/M2/M3/M4, Zenit-Play-x64.dmg para Intel. Windows: Zenit-Play-Windows-x64-setup.exe." \
-              || true  # otra app la ha creado a la vez
-          fi
-          gh release upload "$TAG" salida/* --clobber
 
       - name: Descargar el publicador de Zenit Play
         uses: actions/checkout@v7

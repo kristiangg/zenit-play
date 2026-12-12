@@ -20,7 +20,8 @@ limpia de IPTVnator en cada compilación. Así se pueden aprovechar sus versione
 ## Compilar las apps
 
 **Actions → Compilar Zenit Play → Run workflow.** Marca lo que quieras (Android, Mac Apple, Mac Intel,
-Windows). Los archivos aparecen en **Releases**. Necesita el secreto **ZENIT_KEY** (la clave del panel).
+Windows). Cada app se sube a Dropbox en cuanto termina y el panel avisa a las apps (el repositorio es
+público: no se guardan apps en Releases). Necesita el secreto **ZENIT_KEY** (la clave del panel).
 
 ## Versiones nuevas de IPTVnator
 
