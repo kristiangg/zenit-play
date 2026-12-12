@@ -16,3 +16,9 @@ PLAYLIST_TITLE = "Mi lista"
 #   ADMIN_PASSWORD  -> tu contraseña del panel
 #   SESSION_SECRET  -> cadena aleatoria larga
 # La clave de cifrado NO se guarda en Cloudflare: la tienen tu navegador y las apps.
+
+# Sincronización (favoritos, historial, por dónde vas) y último acceso: base D1.
+[[d1_databases]]
+binding = "SYNC"
+database_name = "zenit-sync"
+database_id = "a01f058e-5878-40cd-bf61-9574158a56a2"
