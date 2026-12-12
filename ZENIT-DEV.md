@@ -1,0 +1,122 @@
+# Zenit Play · notas para seguir el desarrollo
+
+Documento para retomar el trabajo en una conversación nueva (con Claude o con quien sea) sin perder
+nada. Lo de uso diario está en `README.md`; aquí está cómo está hecho, cómo se prueba y qué falta.
+
+## Qué es
+
+Reproductor privado para familia y amigos basado en IPTVnator (MIT). Cada persona entra con el usuario
+y contraseña que le da el administrador. El panel (`panel/`, Cloudflare Pages,
+https://zenit-play-app.pages.dev/admin) guarda los datos de los proveedores **cifrados**: la clave la
+tienen solo el navegador del administrador y las apps (secreto `ZENIT_KEY`). Las apps hablan
+**directamente** con el proveedor; Cloudflare nunca ve servidores, credenciales ni vídeo.
+
+Apps: Android TV / Fire TV (APK), Mac Apple (arm64), Mac Intel (x64) y Windows. **Toda función nueva
+tiene que estar en todas.** La tele usa la interfaz de TV de IPTVnator (Preact, `apps/tv`, `libs/tv`)
+dentro de un "tv-shell" Android con el reproductor nativo (ExoPlayer, `ZenitVideo.java`). Mac/Windows
+usan la app de escritorio (Angular + Electron); en Mac también el reproductor «MPV integrado».
+
+## Reglas que no se rompen
+
+- Nada del proveedor (dominio, servidores, credenciales, vídeo) pasa por Cloudflare.
+- No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
+- No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, Dropbox,
+  contraseña del panel). Nunca pedirlos por chat.
+- No lanzar compilaciones de GitHub por API: el dueño compila (Actions → Compilar Zenit Play).
+- En las apps no se ve IPTVnator ni su GitHub, ni la URL o el usuario del proveedor.
+- Textos para el usuario, en español de España y sencillos.
+- **Cada novedad se añade también a la guía** (`panel/public/guia/index.html`) y, si toca, a la pantalla
+  «Cómo funciona» de la tele (`libs/tv/feature/src/zenit-guide.tsx`).
+
+## Cómo está montado el repositorio
+
+- `zenit/IPTVNATOR_VERSION`: versión de IPTVnator sobre la que se compila (ahora `v0.26.0`).
+- `zenit/files/**`: ficheros propios; se copian encima de IPTVnator tal cual (todo lo que empieza por
+  `zenit-…`, `family-…`, Java de `tv-shell`, iconos…).
+- `zenit/zenit.patch`: los cambios dentro de ficheros de IPTVnator (diff contra la versión fijada).
+- `zenit/apply.mjs`: copia `files/`, aplica el parche y cambia nombre, idioma e instalador.
+- `zenit/publish.mjs`: al terminar cada app la sube a Dropbox y avisa al panel de la versión nueva.
+- `.github/workflows/zenit-play.yml`: compilación (cada app publica en cuanto acaba).
+- `.github/workflows/zenit-actualizar.yml`: cada día mira si hay IPTVnator nuevo (ver más abajo).
+- `panel/`: el panel (`public/_worker.js` = API; `public/admin/` = administración;
+  `public/guia/` = guía de uso; `wrangler.toml` con KV `USERS` y D1 `SYNC`). El dueño lo publica desde
+  su Mac (`~/Downloads/panel-reproductor/zenit-panel`, no es git) con
+  `npx wrangler pages deploy --branch main`: al cambiar el panel, copiar allí los ficheros cambiados.
+
+## Montar el entorno de trabajo
+
+```bash
+git clone https://github.com/4gray/iptvnator.git src/iptvnator && cd src/iptvnator
+git worktree add -f /tmp/wt-test "$(cat ../../zenit-play/zenit/IPTVNATOR_VERSION)"
+cd /tmp/wt-test && node /ruta/zenit-play/zenit/apply.mjs . && pnpm install
+```
+
+Comprobaciones (los 2 errores de `libs/tv/feature/src/settings.tsx` son de IPTVnator, se ignoran):
+
+```bash
+npx tsc -p apps/tv/tsconfig.app.json --noEmit
+npx tsc -p apps/web/tsconfig.app.json --noEmit
+npx tsc -p apps/electron-backend/tsconfig.app.json --noEmit
+npx nx build web --configuration=pwa --skip-nx-cache        # plantillas Angular
+npx vite build --config apps/tv/vite.config.ts              # interfaz de la tele
+npx jest -c <proyecto>/jest.config.ts <patrón>
+```
+
+Java de la tele: copiar a un proyecto Android ya generado y
+`./gradlew --no-daemon -q :app:compileReleaseJavaWithJavac -x buildMedia3Ffmpeg`.
+
+### Probar sin aparatos
+
+- Servidor Xtream de pruebas: `PORT=43331 npx tsx --tsconfig tsconfig.base.json apps/xtream-mock-server/src/main.ts`
+  (usuario `user`, contraseña `pass`).
+- Panel local: `npx wrangler pages dev --port 8788` en la carpeta del panel (con `.dev.vars`).
+- Interfaz de la tele: servidor local del tv-shell (`LocalMain`) en el puerto 43330 sirviendo
+  `dist/apps/tv`, y Playwright simulando el reproductor nativo con un `window.TvShell` falso
+  (responde a `zenitVideo load/pause/play/seek/stop` con eventos `ready/playing/timeupdate…`).
+- Escritorio: `npx esbuild apps/web/src/zenit-sync-desktop.ts --bundle --format=iife --global-name=ZD`
+  y probarlo en una página con un `window.electron` falso.
+
+### Subir cambios
+
+1. Copiar a `zenit/files/` los ficheros propios cambiados o nuevos.
+2. Rehacer el parche con los ficheros de IPTVnator modificados:
+   `git diff -- <ficheros> > zenit/zenit.patch` (los diffs de `tv-shell/` van al final, igual que ahora).
+3. Comprobar en un worktree limpio: `node zenit/apply.mjs .` y que cada fichero queda idéntico.
+4. `git commit` y `git push`. El dueño compila.
+
+## Piezas principales (dónde mirar)
+
+| Qué | Tele | Mac / Windows |
+|---|---|---|
+| Entrada, lista y servidor | `apps/tv/src/zenit/zenit-start.ts` | `apps/web/src/family-playlist-sync.ts` |
+| Favoritos, por dónde vas, historial (cifrado, panel `/api/sync`) | `apps/tv/src/zenit/zenit-sync.ts` | `apps/web/src/zenit-sync-desktop.ts` |
+| Borrar historial / caducidad (2 semanas; a medias, 2 meses) | `apps/web/src/zenit-history.ts` | igual |
+| Organizar, PIN, Mis categorías, modo peques | `apps/tv/src/zenit/zenit-org.ts`, `libs/tv/feature/src/zenit-organize.tsx` | `apps/web/src/zenit-org-desktop.ts`, `zenit-kids-desktop.ts`, `app/settings/zenit-organize-settings.component.ts` |
+| Reproductor | `apps/tv/src/zenit/zenit-video.ts` + `ZenitVideo.java` | Video.js / MPV integrado |
+| Servidor caído → siguiente | `apps/tv/src/zenit/zenit-failover.ts` | `apps/web/src/zenit-failover-desktop.ts`, `apps/electron-backend/src/app/zenit-failover.ts` |
+| Común de servidores | `apps/web/src/zenit-servers.ts` | |
+| Grabar / descargar / lo emitido | `zenit-recordings.ts`, `zenit-downloads.ts`, `zenit-catchup.ts` | de IPTVnator |
+| Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
+| Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
+| Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |
+
+Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). La sincronización
+y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
+
+## Pendiente (pedido el 12-12-2026)
+
+1. **Deportes hoy** en Inicio: agenda de todos los deportes (la que ya saca su Worker de
+   futbolenlatv.es para Telegram), con selector de deporte y, con OK, al canal de su lista que lo emite.
+   El panel haría de intermediario (`/api/agenda`, con caché) para que las apps no llamen a otro
+   dominio. Los canales de la agenda se emparejan con los de la lista en el propio aparato; si no se
+   encuentra uno, se elige a mano una vez y se guarda en la cuenta.
+2. **Recordatorios** desde la guía de programación: aviso al empezar y OK para cambiar de canal.
+3. **Canal anterior**: saltar entre los dos últimos canales.
+4. **Avisos desde el panel**: mensaje para todos o para usuarios elegidos, que sale en la app.
+5. **Caducidad de la línea**: la fecha la da el propio proveedor (`user_info.exp_date` de
+   `player_api.php`); la app avisa 3 días antes y la muestra en Ajustes. Opcional: mandarla cifrada al
+   panel para que el administrador vea en su lista cuándo caduca cada uno.
+6. **Tiempo límite en el modo peques** (p. ej. 2 h al día; después pide el PIN).
+
+Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor en la tele y
+en MPV integrado, y el modo peques en Mac/Windows.
