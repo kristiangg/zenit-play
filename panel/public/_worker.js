@@ -58,6 +58,15 @@ const BLOB_RE = /^v1\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/; // dato cifrado
 const isBlob = (v) => typeof v === "string" && v.length < 20000 && BLOB_RE.test(v);
 const now = () => new Date().toISOString();
 
+// "Último acceso": se apunta cuando una app abre o sincroniza (no solo al
+// iniciar sesión), como mucho una vez por hora para no gastar escrituras.
+async function touchSeen(env, id, data) {
+  const last = Date.parse(data.lastSeen || data.lastLogin || 0) || 0;
+  if (Date.now() - last < 60 * 60 * 1000) return;
+  data.lastSeen = now();
+  await putUser(env, id, data);
+}
+
 // ---------- tokens firmados ----------
 async function hmacKey(env) {
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 16) throw new Error("Falta SESSION_SECRET (mín. 16 caracteres)");
@@ -150,6 +159,7 @@ const publicUser = (id, d) => ({
   enabled: d.enabled !== false,
   createdAt: d.createdAt || null,
   lastLogin: d.lastLogin || null,
+  lastSeen: d.lastSeen || d.lastLogin || null,
   mode: d.mode,
   providerId: d.providerId || null,
   credEnc: d.credEnc || null,
@@ -209,6 +219,7 @@ async function handleApi(request, env, url) {
     if (data.enabled === false) return json({ error: "Cuenta desactivada. Habla con el administrador." }, 403);
     await clearFails(env, "user", ip);
     data.lastLogin = now();
+    data.lastSeen = data.lastLogin;
     await putUser(env, id, data);
     const days = parseInt(env.SESSION_DAYS || "30", 10);
     return json({ token: await signToken(env, { role: "user", u: id, v: data.tokenVersion || 0, exp: Date.now() + days * 864e5 }) });
@@ -219,6 +230,7 @@ async function handleApi(request, env, url) {
     if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
+    await touchSeen(env, p.u, data).catch(() => undefined);
     if (path === "/api/me") return json({ listVersion: await listVersion(env, data) });
     const src = await sourceFor(env, data);
     if (src.error) return json({ error: src.error }, 409);
@@ -232,6 +244,7 @@ async function handleApi(request, env, url) {
     if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
+    await touchSeen(env, p.u, data).catch(() => undefined);
     const key = `s2:${p.u}`;
     const current = (await env.USERS.get(key, "json")) || { rev: 0 };
     if (method === "GET") return json(current);

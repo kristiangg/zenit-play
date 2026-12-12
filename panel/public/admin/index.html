@@ -515,7 +515,7 @@ function renderUsers() {
       <td><strong>${esc(u.name)}</strong></td>
       <td><span class="pill ${u.enabled ? "on" : "off"}">${u.enabled ? "Activo" : "Bloqueado"}</span></td>
       <td>${listCell(u)}</td>
-      <td class="muted">${fmt(u.lastLogin)}</td>
+      <td class="muted">${fmt(u.lastSeen || u.lastLogin)}</td>
       <td class="muted">${esc(u.note)}</td>
       <td class="actions"><button class="small ghost" data-act="edit">Editar</button><button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button><button class="small danger" data-act="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="7" class="empty">Todavía no hay usuarios.</td></tr>`;

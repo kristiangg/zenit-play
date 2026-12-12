@@ -1571,13 +1571,20 @@ index f3df4c4..0d2df24 100644
                              class="tv-toggle"
                              data-focus="favorite"
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
-index e412b98..02ad5de 100644
+index e412b98..e7ee4c3 100644
 --- a/libs/tv/feature/src/live-channels.tsx
 +++ b/libs/tv/feature/src/live-channels.tsx
-@@ -1,36 +1,47 @@
+@@ -1,36 +1,56 @@
 -import { ChannelLogo, Empty, VirtualCollection } from '@iptvnator/tv/ui';
 +import { useRef } from 'preact/hooks';
-+import { ChannelLogo, Empty, VirtualCollection, zenitRemember } from '@iptvnator/tv/ui';
++import {
++    ChannelLogo,
++    Empty,
++    isZenitFavorite,
++    useZenitFavoritesVersion,
++    VirtualCollection,
++    zenitRemember,
++} from '@iptvnator/tv/ui';
  import type { TvModel } from './use-tv';
  import { categoryKey, useLiveBrowse } from './use-live-browse';
  export function LiveChannels({
@@ -1592,6 +1599,8 @@ index e412b98..02ad5de 100644
 +    /** Zenit Play: con la columna fija de categorías, la cabecera va a ella. */
 +    onHeader?: () => void;
  }) {
++    // Zenit Play: repintar la ♥ al marcar o quitar un favorito.
++    useZenitFavoritesVersion();
 +    const categoriesOpen = browse.categoriesOpen && !onHeader;
      const pinned =
          tv.playing &&
@@ -1628,7 +1637,7 @@ index e412b98..02ad5de 100644
                          aria-label="Back to categories"
                      >
                          <span aria-hidden="true">← </span>
-@@ -38,7 +49,7 @@ export function LiveChannels({
+@@ -38,7 +58,7 @@ export function LiveChannels({
                      </button>
                  )}
                  <span class="muted">
@@ -1637,7 +1646,7 @@ index e412b98..02ad5de 100644
                          ? 'Choose a category'
                          : overlay
                            ? 'OK: switch channel · Back: close'
-@@ -47,9 +58,9 @@ export function LiveChannels({
+@@ -47,9 +67,9 @@ export function LiveChannels({
              </div>
              <div
                  class="channels"
@@ -1649,7 +1658,7 @@ index e412b98..02ad5de 100644
                      <VirtualCollection
                          layout="channels"
                          items={browse.categories}
-@@ -76,12 +87,13 @@ export function LiveChannels({
+@@ -76,12 +96,13 @@ export function LiveChannels({
                          layout="channels"
                          items={items}
                          more={tv.hasMore}
@@ -1664,12 +1673,14 @@ index e412b98..02ad5de 100644
                              <button
                                  class={`channel ${tv.playing?.id === item.id && tv.player.current?.hasConfirmedPlayback ? 'is-playing' : ''}`}
                                  data-focus={item.id}
-@@ -101,7 +113,21 @@ export function LiveChannels({
+@@ -101,7 +122,23 @@ export function LiveChannels({
                                  </span>
                                  <ChannelLogo src={item.poster} />
                                  <span>
 -                                    <strong>{item.title}</strong>
 +                                    <strong>
++                                        {/* Zenit Play: ♥ si está en favoritos */}
++                                        {isZenitFavorite(item.id) ? '♥ ' : ''}
 +                                        {/* Zenit Play: reloj en canales con lo emitido */}
 +                                        {Number(
 +                                            (item.raw as Record<string, unknown> | undefined)
@@ -1687,7 +1698,7 @@ index e412b98..02ad5de 100644
                                      <small>
                                          {tv.playing?.id === item.id
                                              ? tv.player.current
-@@ -119,13 +145,13 @@ export function LiveChannels({
+@@ -119,13 +156,13 @@ export function LiveChannels({
                          )}
                      />
                  )}
@@ -1876,6 +1887,25 @@ index 28e91b4..2980290 100644
          </div>
      );
  }
+diff --git a/libs/tv/feature/src/metadata-chips.tsx b/libs/tv/feature/src/metadata-chips.tsx
+index 7c249c0..36173de 100644
+--- a/libs/tv/feature/src/metadata-chips.tsx
++++ b/libs/tv/feature/src/metadata-chips.tsx
+@@ -1,7 +1,14 @@
+ import { detailChips, type Media } from '@iptvnator/tv/util';
++import { zenitAddedWhen } from '@iptvnator/tv/ui';
+ 
+ export function MetadataChips({ item }: { item: Media }) {
+     const chips = detailChips(item);
++    // Zenit Play: cuándo entró en tu lista.
++    if (item.addedAt && item.kind !== 'episode' && item.kind !== 'live')
++        chips.push({
++            label: 'Añadida',
++            value: `${item.kind === 'series' ? 'Actualizada' : 'Añadida'} el ${zenitAddedWhen(item.addedAt, true)}`,
++        });
+     if (!chips.length) return null;
+     return (
+         <ul class="metadata-chips" aria-label="Title information">
 diff --git a/libs/tv/feature/src/native-player-view.tsx b/libs/tv/feature/src/native-player-view.tsx
 index 272bdb4..69ac37e 100644
 --- a/libs/tv/feature/src/native-player-view.tsx
@@ -2156,6 +2186,30 @@ index 746ff61..fd3d817 100644
          sourceId,
          finishFocus,
          route.kind === 'movie' || route.kind === 'series'
+diff --git a/libs/tv/feature/src/use-favorites-sync.ts b/libs/tv/feature/src/use-favorites-sync.ts
+index 0cb9a58..e4009e5 100644
+--- a/libs/tv/feature/src/use-favorites-sync.ts
++++ b/libs/tv/feature/src/use-favorites-sync.ts
+@@ -28,6 +28,7 @@ import {
+     type UserData,
+ } from '@iptvnator/tv/util';
+ import { useEffect, useRef, useState } from 'preact/hooks';
++import { setZenitFavorites } from '@iptvnator/tv/ui';
+ 
+ export function shareableFavorites(data: UserData): Media[] {
+     return data.favorites.filter(
+@@ -380,6 +381,11 @@ export function useFavoritesSync(
+         playing,
+     ]);
+ 
++    // Zenit Play: marca ♥ en carátulas y canales.
++    useEffect(() => {
++        setZenitFavorites(favoriteItems(data).map((item) => item.id));
++    }, [data]);
++
+     return {
+         bindings: {
+             favorite: async (item: Media) => {
 diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
 index 938e72b..3af2479 100644
 --- a/libs/tv/feature/src/use-tv.ts
@@ -2256,11 +2310,38 @@ index 9a0ddd4..d90511e 100644
          </>
      );
  }
+diff --git a/libs/tv/ui/src/channel-card.tsx b/libs/tv/ui/src/channel-card.tsx
+index d7edee5..77d94b9 100644
+--- a/libs/tv/ui/src/channel-card.tsx
++++ b/libs/tv/ui/src/channel-card.tsx
+@@ -1,5 +1,9 @@
+ import { Media } from '@iptvnator/tv/util';
+ import { TvIcon } from './icon';
++
++/** Zenit Play: ♥ delante del nombre si el canal está en favoritos. */
++const zenitChannelFavorite = (id: string) =>
++    !!(window as unknown as { __zenitFavIds?: Set<string> }).__zenitFavIds?.has(id);
+ /** A local vector remains visible when a channel has no logo or its URL fails. */
+ export function ChannelLogo({ src }: { src?: string }) {
+     return (
+@@ -41,7 +45,10 @@ export function ChannelCard({
+         >
+             <ChannelLogo src={item.poster} />
+             <span class="channel-card-copy">
+-                <strong>{item.title}</strong>
++                <strong>
++                    {zenitChannelFavorite(item.id) ? '♥ ' : ''}
++                    {item.title}
++                </strong>
+                 <small>{sourceName ?? 'Live TV'}</small>
+             </span>
+         </button>
 diff --git a/libs/tv/ui/src/components.tsx b/libs/tv/ui/src/components.tsx
-index dd87fce..f1ec07d 100644
+index dd87fce..13ca868 100644
 --- a/libs/tv/ui/src/components.tsx
 +++ b/libs/tv/ui/src/components.tsx
-@@ -1,6 +1,25 @@
+@@ -1,6 +1,94 @@
++import { useEffect, useState } from 'preact/hooks';
  import { ChannelCard } from './channel-card';
  import { Media } from '@iptvnator/tv/util';
  export * from './focus';
@@ -2270,6 +2351,74 @@ index dd87fce..f1ec07d 100644
 + * y no en su tamaño original (hasta 2000 px): la tele las descodifica mucho
 + * antes y moverse por películas y series va fluido.
 + */
++// Zenit Play: marca ♥ en las carátulas de lo que está en favoritos.
++let zenitFavoriteIds = new Set<string>();
++const zenitFavoriteListeners = new Set<() => void>();
++
++export function setZenitFavorites(ids: string[]): void {
++    const next = new Set(ids);
++    if (next.size === zenitFavoriteIds.size && [...next].every((id) => zenitFavoriteIds.has(id)))
++        return;
++    zenitFavoriteIds = next;
++    (window as unknown as { __zenitFavIds?: Set<string> }).__zenitFavIds = next;
++    zenitFavoriteListeners.forEach((listener) => listener());
++}
++
++export function useZenitFavorite(id: string): boolean {
++    const [, setTick] = useState(0);
++    useEffect(() => {
++        const listener = () => setTick((n) => n + 1);
++        zenitFavoriteListeners.add(listener);
++        return () => {
++            zenitFavoriteListeners.delete(listener);
++        };
++    }, []);
++    return zenitFavoriteIds.has(id);
++}
++
++/** Vuelve a pintar el componente cuando cambian los favoritos. */
++export function useZenitFavoritesVersion(): number {
++    const [tick, setTick] = useState(0);
++    useEffect(() => {
++        const listener = () => setTick((n) => n + 1);
++        zenitFavoriteListeners.add(listener);
++        return () => {
++            zenitFavoriteListeners.delete(listener);
++        };
++    }, []);
++    return tick;
++}
++
++export function isZenitFavorite(id: string): boolean {
++    return zenitFavoriteIds.has(id);
++}
++
++const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
++const DAY = 24 * 60 * 60 * 1000;
++
++/** Cuándo entró en la lista: "hoy", "ayer", "hace 3 días", "11 dic", "11 dic 2025". */
++export function zenitAddedWhen(at: number | undefined, long = false): string {
++    if (!at || !Number.isFinite(at)) return '';
++    const date = new Date(at);
++    const today = new Date();
++    today.setHours(0, 0, 0, 0);
++    const days = Math.floor((today.getTime() - new Date(at).setHours(0, 0, 0, 0)) / DAY);
++    if (!long) {
++        if (days <= 0) return 'hoy';
++        if (days === 1) return 'ayer';
++        if (days < 7) return `hace ${days} días`;
++    }
++    const base = `${date.getDate()} ${MONTHS[date.getMonth()]}`;
++    return long || date.getFullYear() !== today.getFullYear()
++        ? `${base} ${date.getFullYear()}`
++        : base;
++}
++
++/** Recién llegada a la lista (últimos 3 días). */
++export function zenitIsNew(at: number | undefined): boolean {
++    return !!at && Date.now() - at < 3 * DAY && Date.now() >= at - DAY;
++}
++
 +export function zenitRemember(item: Media): void {
 +    const w = window as unknown as { __zenitItems?: Map<string, Media> };
 +    const map = (w.__zenitItems ??= new Map());
@@ -2286,16 +2435,17 @@ index dd87fce..f1ec07d 100644
  export function Poster({
      item,
      open,
-@@ -16,6 +35,8 @@ export function Poster({
+@@ -16,6 +104,9 @@ export function Poster({
      focusKey?: string;
      'data-virtual-index'?: number;
  }) {
-+    // Zenit Play: para "mantener OK = favorito".
++    // Zenit Play: para "mantener OK = favorito" y la marca ♥.
 +    zenitRemember(item);
++    const favorite = useZenitFavorite(item.id);
      if (item.kind === 'live')
          return (
              <ChannelCard
-@@ -36,8 +57,9 @@ export function Poster({
+@@ -36,8 +127,9 @@ export function Poster({
              <span class="poster-art">
                  {item.poster ? (
                      <img
@@ -2306,6 +2456,46 @@ index dd87fce..f1ec07d 100644
                          alt=""
                          onError={(e) => {
                              e.currentTarget.style.display = 'none';
+@@ -45,18 +137,31 @@ export function Poster({
+                     />
+                 ) : null}
+                 <span class="poster-fallback">{item.title}</span>
+-                <small>
+-                    {item.kind === 'series'
+-                        ? 'SERIES'
+-                        : item.kind === 'episode'
+-                          ? 'EPISODE'
+-                          : 'FILM'}
+-                </small>
++                {zenitIsNew(item.addedAt) && item.kind !== 'episode' ? (
++                    <small class="zenit-new">{item.kind === 'series' ? 'NOVEDAD' : 'NUEVA'}</small>
++                ) : (
++                    <small>
++                        {item.kind === 'series'
++                            ? 'SERIES'
++                            : item.kind === 'episode'
++                              ? 'EPISODE'
++                              : 'FILM'}
++                    </small>
++                )}
++                {favorite || saved ? (
++                    <span class="zenit-fav-badge" aria-label="En favoritos">
++                        ♥
++                    </span>
++                ) : null}
+             </span>
+             <strong>{item.title}</strong>
+             <span class="muted">
+                 {sourceName ??
+-                    (saved ? '♥ Saved' : item.year || 'From your source')}
++                    (item.addedAt && item.kind !== 'episode'
++                        ? `${item.kind === 'series' ? 'Actualizada' : 'Añadida'} ${zenitAddedWhen(item.addedAt)}`
++                        : saved
++                          ? '♥ Saved'
++                          : item.year || 'From your source')}
+             </span>
+         </button>
+     );
 diff --git a/libs/tv/ui/src/resume-card.tsx b/libs/tv/ui/src/resume-card.tsx
 index ef7b27b..5e49242 100644
 --- a/libs/tv/ui/src/resume-card.tsx
@@ -2808,6 +2998,43 @@ index 94af7cf..9ce04d7 100644
                      <button mat-flat-button type="button" (click)="onClose()">
                          <mat-icon>close</mat-icon>
                          {{ 'PORTALS.CLOSE_PLAYER' | translate }}
+diff --git a/libs/ui/playback/src/lib/vod-details/vod-details.component.html b/libs/ui/playback/src/lib/vod-details/vod-details.component.html
+index d6f5898..255f771 100644
+--- a/libs/ui/playback/src/lib/vod-details/vod-details.component.html
++++ b/libs/ui/playback/src/lib/vod-details/vod-details.component.html
+@@ -74,6 +74,10 @@
+                 >★ {{ meta.ratingImdb }}</app-meta-chip
+             >
+         }
++        <!-- Zenit Play: cuándo entró en tu lista -->
++        @if (zenitAdded(); as added) {
++            <app-meta-chip>Añadida el {{ added }}</app-meta-chip>
++        }
+         @if (isDownloaded()) {
+             <app-meta-chip variant="status">
+                 {{ 'DOWNLOADS.OFFLINE' | translate }}
+diff --git a/libs/ui/playback/src/lib/vod-details/vod-details.component.ts b/libs/ui/playback/src/lib/vod-details/vod-details.component.ts
+index 4bb744c..a866a43 100644
+--- a/libs/ui/playback/src/lib/vod-details/vod-details.component.ts
++++ b/libs/ui/playback/src/lib/vod-details/vod-details.component.ts
+@@ -116,6 +116,17 @@ export class VodDetailsComponent {
+ 
+     /** VOD item with discriminated union type */
+     readonly item = input.required<VodDetailsItem>();
++
++    /** Zenit Play: fecha en que la película entró en la lista ("11 dic 2026"). */
++    readonly zenitAdded = computed(() => {
++        const item = this.item();
++        if (item.type !== 'xtream') return null;
++        const raw = item.data?.movie_data?.added;
++        const n = Number(raw);
++        const ms = Number.isFinite(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(raw ?? ''));
++        if (!ms || !Number.isFinite(ms) || ms > Date.now() + 864e5) return null;
++        return new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
++    });
+     readonly playbackSessionKey = input.required<string>();
+ 
+     /** Whether this item is in favorites (managed by parent) */
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
 index f833cf7..c500a70 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts

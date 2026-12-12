@@ -115,9 +115,9 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
                 )}
             </div>
             <p class="muted">
-                Tus favoritos, por dónde vas y el historial se guardan cifrados
-                en tu cuenta: los tendrás en cualquier Android TV o Fire TV donde
-                entres con tu usuario.
+                Tus favoritos, por dónde vas, el historial y lo que organices se
+                guardan cifrados en tu cuenta: los tendrás en todos los aparatos
+                donde entres con tu usuario (teles, Mac y Windows).
             </p>
         </div>
     );
