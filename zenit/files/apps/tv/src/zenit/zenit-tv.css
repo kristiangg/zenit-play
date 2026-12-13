@@ -504,6 +504,11 @@ html.zenit-video-fs #zenit-osd {
     gap: 14px;
     margin-top: 18px;
 }
+/* Seleccionado: letra oscura y en negrita, que se lea bien sobre el dorado. */
+.zenit-update-actions button:focus {
+    color: #1a0f00 !important;
+    font-weight: 700;
+}
 /* Descargando: sigue seleccionado (para el mando) pero se ve en espera. */
 .zenit-update-actions button.zenit-update-busy,
 .zenit-update-actions button.zenit-update-busy:focus {
