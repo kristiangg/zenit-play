@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 26
+
 - El aviso «A continuación» se ve mejor: el título del siguiente capítulo entero (con «T1 · E3»), la cuenta atrás arriba y ya no se sale nada de la tarjeta.
 - [tele] Al actualizar se ve una barra con cómo va la descarga, y el mando no pierde la selección mientras descarga.
 
