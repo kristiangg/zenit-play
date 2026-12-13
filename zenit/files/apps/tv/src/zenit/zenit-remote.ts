@@ -8,6 +8,7 @@
  * En la barra de reproducción, derecha/izquierda mueven la posición y, al
  * soltar (o con OK), sigue la reproducción desde ahí.
  */
+import { clockText, realNow } from './zenit-clock';
 
 interface ZenitTv {
     playing?: { kind: string; title: string };
@@ -95,10 +96,6 @@ function arrow(event: KeyboardEvent): number {
 
 // ---------------------------------------------------------------- hora de fin
 
-function hhmm(date: Date): string {
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
 /** Posición y duración tal como las enseñan los controles («125:26 / 149:21»). */
 function shownTimes(): { now: number; total: number } | null {
     const spans = document.querySelectorAll<HTMLElement>('.native-player .player-controls span');
@@ -135,7 +132,8 @@ function installEndTime(): void {
         // (El <video> que se lee aquí a veces trae una duración distinta a la de los
         // controles: en la tele salía justo una hora de más.)
         const left = shown && shown.total > 0 ? shown.total - shown.now : total - now;
-        const end = hhmm(new Date(Date.now() + Math.max(0, left) * 1000));
+        // Con la hora y la zona del panel: hay teles con la zona mal puesta.
+        const end = clockText(realNow() + Math.max(0, left) * 1000);
         box.textContent = v!.paused
             ? `En pausa · si sigues ahora, acabas a las ${end}`
             : `Acabas a las ${end}`;

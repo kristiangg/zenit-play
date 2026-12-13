@@ -563,6 +563,12 @@ async function handleApi(request, env, url, ctx) {
     return json({ token: await signToken(env, { role: "admin", exp: Date.now() + 12 * 3600e3 }) });
   }
 
+  // La hora de verdad y la zona horaria de la conexión: hay teles con la hora mal
+  // puesta y «acabas a las…» salía desplazado. No guarda nada.
+  if (path === "/api/clock" && method === "GET") {
+    return json({ now: Date.now(), tz: (request.cf && request.cf.timezone) || "Europe/Madrid" });
+  }
+
   // Última versión de cada app (no tiene nada secreto): las apps avisan si hay una nueva.
   if (path === "/api/app-version" && method === "GET") {
     return json((await env.USERS.get("appversion", "json")) || {});
@@ -794,7 +800,7 @@ async function handleApi(request, env, url, ctx) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",

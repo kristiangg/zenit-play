@@ -118,6 +118,10 @@ hora; `r: null` = quitado) y el tiempo de hoy del modo peques (`kids`: `{day, us
 allowAt}`; se suma lo de todos los aparatos y el permiso del PIN gana por hora). Ese código común está en
 `apps/web/src/zenit-sync-extras.ts`. Cada aparato tiene un id al azar en `localStorage` `zenit.device`. La sincronización
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
+Hora: `GET /api/clock` da `{now, tz}` (hora del Worker y `request.cf.timezone` de la conexión). La tele
+(`apps/tv/src/zenit/zenit-clock.ts`) la usa para «acabas a las…» (`realNow()`, `clockText()`), porque hay teles
+con la hora o la zona mal (en la de Cristian salía una hora de más), y avisa una vez al día si la tele va
+desplazada más de 30 min. El resto (guía, recordatorios) sigue usando la hora de la tele.
 
 ## Pendiente
 

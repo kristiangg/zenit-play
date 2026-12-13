@@ -693,6 +693,12 @@ main.live-page { position: relative; }
     pointer-events: none;
 }
 
+.zenit-clock-warn {
+    max-width: 1300px;
+    text-align: center;
+    line-height: 1.35;
+}
+
 /* ♥ en la carátula de lo que está en favoritos. */
 .poster-art { position: relative; }
 .zenit-fav-badge {

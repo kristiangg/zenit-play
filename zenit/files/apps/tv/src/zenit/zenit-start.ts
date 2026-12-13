@@ -28,6 +28,7 @@ import {
     signalShellReady,
 } from './android-shell';
 import { installSpanish } from './es';
+import { installClock } from './zenit-clock';
 import { installCatchup } from './zenit-catchup';
 import { installNativeVideo } from './zenit-video';
 import { installDownloads } from './zenit-downloads';
@@ -409,6 +410,7 @@ export async function zenitStart(): Promise<void> {
         installNativeVideo();
         installDownloads();
         installRecordings();
+        installClock();
         installRemote();
         installCatchup();
     }
