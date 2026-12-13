@@ -600,10 +600,10 @@ index 4802425..276825b 100644
          // immediately instead of a blank Material-grey background. Once Angular
          // is bootstrapped, AppComponent has rendered and we can drop the
 diff --git a/apps/web/src/styles.scss b/apps/web/src/styles.scss
-index 1f92aec..836ef6f 100644
+index 1f92aec..254623b 100644
 --- a/apps/web/src/styles.scss
 +++ b/apps/web/src/styles.scss
-@@ -416,3 +416,14 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
+@@ -416,3 +416,24 @@ body:has(.app-notification--above-save-bar) app-pwa-update-notification {
  .channel-scroll-focus:focus-visible {
      @include focus-ring.focus-ring-declarations($offset: -2px);
  }
@@ -617,6 +617,16 @@ index 1f92aec..836ef6f 100644
 +/* Zenit Play: fichas de la cuenta del proveedor, nunca visibles. */
 +.zenit-hidden-dialog {
 +    display: none !important;
++}
++
++/* Zenit Play (Mac y Windows): la lista viene de la cuenta; no se añaden fuentes. */
++html.zenit-installed {
++    [data-test-id='header-add-source'],
++    [data-test-id='header-add-source-menu-item'],
++    [data-test-id='sources-add-playlist'],
++    [data-test-id='playlist-switcher-add'] {
++        display: none !important;
++    }
 +}
 diff --git a/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts b/libs/playlist/shared/ui/src/lib/recent-playlists/playlist-info/playlist-info-dialog.ts
 index a91f248..c5ccb9a 100644
@@ -2055,7 +2065,7 @@ index 143b5be..8fecadf 100644
              {pages > 1 ? (
                  <div class="pager" aria-label="History pages">
 diff --git a/libs/tv/feature/src/live-channels.tsx b/libs/tv/feature/src/live-channels.tsx
-index e412b98..e7ee4c3 100644
+index e412b98..11cb691 100644
 --- a/libs/tv/feature/src/live-channels.tsx
 +++ b/libs/tv/feature/src/live-channels.tsx
 @@ -1,36 +1,56 @@
@@ -2142,7 +2152,7 @@ index e412b98..e7ee4c3 100644
                      <VirtualCollection
                          layout="channels"
                          items={browse.categories}
-@@ -76,12 +96,13 @@ export function LiveChannels({
+@@ -76,17 +96,29 @@ export function LiveChannels({
                          layout="channels"
                          items={items}
                          more={tv.hasMore}
@@ -2157,7 +2167,23 @@ index e412b98..e7ee4c3 100644
                              <button
                                  class={`channel ${tv.playing?.id === item.id && tv.player.current?.hasConfirmedPlayback ? 'is-playing' : ''}`}
                                  data-focus={item.id}
-@@ -101,7 +122,23 @@ export function LiveChannels({
+                                 aria-pressed={tv.selected?.id === item.id}
+                                 onFocus={() => tv.setSelected(item)}
++                                onKeyDown={(event) => {
++                                    // Zenit Play: en el último canal, ▼ se queda ahí
++                                    // (no salta a la columna de categorías).
++                                    const down =
++                                        event.key === 'ArrowDown' ||
++                                        event.keyCode === 40;
++                                    if (down && n === items.length - 1 && !tv.hasMore) {
++                                        event.preventDefault();
++                                        event.stopPropagation();
++                                    }
++                                }}
+                                 onClick={() => {
+                                     tv.setSelected(item);
+                                     void tv.play(item);
+@@ -101,7 +133,23 @@ export function LiveChannels({
                                  </span>
                                  <ChannelLogo src={item.poster} />
                                  <span>
@@ -2182,7 +2208,7 @@ index e412b98..e7ee4c3 100644
                                      <small>
                                          {tv.playing?.id === item.id
                                              ? tv.player.current
-@@ -119,13 +156,13 @@ export function LiveChannels({
+@@ -119,13 +167,13 @@ export function LiveChannels({
                          )}
                      />
                  )}

@@ -4,6 +4,9 @@
  * pantalla de «Añadir una fuente» (M3U, Xtream, Stalker…): se vuelve a pedir la
  * lista al panel y, si tampoco llega, sale una pantalla propia con el motivo,
  * «Reintentar» y «Entrar con otro usuario».
+ * Quitar la lista a mano («Cerrar sesión» en el menú de la fuente) cierra la
+ * sesión y vuelve a pedir usuario y contraseña, como en la tele. Los botones de
+ * añadir fuentes se ocultan (html.zenit-installed, en styles.scss).
  */
 import type { ApplicationRef } from '@angular/core';
 import {
@@ -38,6 +41,7 @@ export async function keepFamilySource(
     firstError: string | null
 ): Promise<void> {
     if (!isInstalledApp() || !getFamilyToken()) return;
+    document.documentElement.classList.add('zenit-installed');
     const store = appRef.injector.get(Store);
     await firstValueFrom(
         store.select(selectPlaylistsLoadingFlag).pipe(filter(Boolean), timeout(30000))
@@ -67,13 +71,36 @@ export async function keepFamilySource(
     };
 
     await ensure(firstError);
-    // Si luego se queda sin lista (p. ej. alguien la borra), se recupera sola.
+    // Quitar la lista de la cuenta = cerrar sesión (no se vuelve a cargar sola).
+    let before = await ids();
+    store.select(selectAllPlaylistsMeta).subscribe((list) => {
+        const now = list.map((p) => p._id);
+        const family = familyPlaylistId();
+        if (!busy && family && before.includes(family) && !now.includes(family)) {
+            signOutFamily();
+            return;
+        }
+        before = now;
+    });
+    // Si se queda sin lista por otra cosa, se recupera sola.
     store
         .select(selectAllPlaylistsMeta)
         .pipe(skip(1), debounceTime(3000))
         .subscribe((list) => {
-            if (!list.length) void ensure(null);
+            if (!list.length && getFamilyToken()) void ensure(null);
         });
+
+    async function ids(): Promise<string[]> {
+        return (await firstValueFrom(store.select(selectAllPlaylistsMeta))).map((p) => p._id);
+    }
+}
+
+function familyPlaylistId(): string | null {
+    try {
+        return localStorage.getItem('family.playlistId');
+    } catch {
+        return null;
+    }
 }
 
 function hideOverlay(): void {

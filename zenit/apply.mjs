@@ -64,7 +64,15 @@ function edit(file, rules) {
 const NAME = 'Zenit Play';
 const allIptvnator = { from: /IPTVnator/g, to: NAME };
 
-edit('apps/web/src/assets/i18n/es.json', [allIptvnator]);
+edit('apps/web/src/assets/i18n/es.json', [
+    allIptvnator,
+    // Mac y Windows: quitar la lista de la cuenta es cerrar sesión (zenit-no-source.ts).
+    { from: /"REMOVE": "Quitar fuente"/, to: '"REMOVE": "Cerrar sesión"' },
+    {
+        from: /"MESSAGE": "¿Estás seguro de quitar esta fuente por completo\?"/,
+        to: '"MESSAGE": "¿Cerrar sesión en este ordenador? Luego entras con tu usuario y contraseña."',
+    },
+]);
 edit('apps/web/src/assets/i18n/en.json', [allIptvnator]);
 edit('apps/web/src/manifest.webmanifest', [allIptvnator]);
 edit('apps/web/src/index.html', [
