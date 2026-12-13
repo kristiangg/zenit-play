@@ -128,7 +128,9 @@ function installEndTime(): void {
         // Se usa la misma posición que se ve en pantalla («125:26 / 149:21»): así,
         // al adelantar o retrasar, la hora de fin cambia a la vez que el contador.
         const shown = shownTimes();
-        const left = shown && Math.abs(shown.total - total) < 5 ? shown.total - shown.now : total - now;
+        // (El <video> que se lee aquí a veces trae una duración distinta a la de los
+        // controles: en la tele salía justo una hora de más.)
+        const left = shown && shown.total > 0 ? shown.total - shown.now : total - now;
         const end = hhmm(new Date(Date.now() + Math.max(0, left) * 1000));
         box.textContent = v!.paused
             ? `En pausa · si sigues ahora, acabas a las ${end}`
