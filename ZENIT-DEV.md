@@ -130,6 +130,8 @@ Por hacer (cuando el dueño avise, no antes):
 - **App web para iPhone**: que se abra en Safari y se añada a la pantalla de inicio (como una app), con entrada
   por usuario y contraseña igual que en el resto. Pedido el 13-12-2026; el dueño lo ve bien pero quiere hacerlo
   más adelante.
+- **Teles Samsung (Tizen) y LG (webOS)**: partiendo de la app web, una vez hecha la de iPhone. Tiene que ser
+  fácil de instalar para alguien sin experiencia. Pedido el 13-12-2026; tampoco empezar hasta que avise.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
