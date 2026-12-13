@@ -23,12 +23,15 @@ import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
                     <dd>{{ device }}</dd>
                     <dt>Tu lista</dt>
                     <dd>{{ expiry }}</dd>
+                    <dt>Usuario</dt>
+                    <dd>{{ user || '—' }}</dd>
                 </dl>
                 <div class="zabout__row">
                     <button type="button" [disabled]="checking()" (click)="check()">
                         {{ checking() ? 'Buscando…' : 'Buscar actualizaciones' }}
                     </button>
                     <button type="button" class="ghost" (click)="guide()">Cómo funciona (guía)</button>
+                    <button type="button" class="ghost" (click)="signOut()">Cerrar sesión</button>
                 </div>
                 <p class="zabout__hint">Incluye software de código abierto con licencia MIT.</p>
             </div>
@@ -57,6 +60,21 @@ export class ZenitAboutComponent {
           : 'Mac (Apple)';
     readonly checking = signal(false);
     readonly expiry = expiryText();
+
+    readonly user = (() => {
+        try {
+            return localStorage.getItem('family.user') ?? '';
+        } catch {
+            return '';
+        }
+    })();
+
+    /** Como en la tele: vuelve a la pantalla de usuario y contraseña. */
+    async signOut(): Promise<void> {
+        if (!confirm('¿Cerrar sesión en este ordenador? Luego entras con tu usuario y contraseña (o con otro).')) return;
+        const { signOutFamily } = await import('../../zenit-no-source');
+        signOutFamily();
+    }
 
     /** La guía completa, en el navegador. */
     guide(): void {

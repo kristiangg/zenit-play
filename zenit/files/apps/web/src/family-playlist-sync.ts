@@ -250,12 +250,13 @@ async function removePlaylist(injector: Injector, id: string): Promise<void> {
         .dispatch(PlaylistActions.playlistRemovalCommitted({ playlistId: id }));
 }
 
+/** Devuelve el motivo si no se ha podido cargar la lista (o null si va bien). */
 export async function syncFamilyPlaylist(
     appRef: ApplicationRef,
     force: boolean
-): Promise<void> {
+): Promise<string | null> {
     const token = getFamilyToken();
-    if (!token) return;
+    if (!token) return null;
 
     const injector = appRef.injector;
     const store = injector.get(Store);
@@ -284,7 +285,7 @@ export async function syncFamilyPlaylist(
         if (!force && existing && !changed && !stale) {
             restoreServers(injector, existing);
             expiryChecks(token);
-            return;
+            return null;
         }
 
         // La primera vez, pantalla de carga; si ya hay fuente, aviso discreto.
@@ -333,23 +334,23 @@ export async function syncFamilyPlaylist(
         write(LAST_SYNC_KEY, String(Date.now()));
         if (me.listVersion) write(SYNCED_VERSION_KEY, me.listVersion);
         expiryChecks(token);
+        return null;
     } catch (error) {
         if (error instanceof SessionExpired) {
             clearFamilySession();
             location.reload();
-            return;
+            return null;
         }
         console.warn('[familia] Fuente no actualizada', error);
         if (existing) restoreServers(injector, existing);
-        // Con fuente guardada se sigue usando; sin ella, se avisa.
-        if (!existing) {
+        // Con fuente guardada se sigue usando; sin ella, se avisa (en Mac y
+        // Windows, con la pantalla de zenit-no-source.ts).
+        if (!existing && !isInstalledApp()) {
             showFamilyNotice(
-                isInstalledApp()
-                    ? 'No se ha podido cargar tu lista. Comprueba la conexión o avisa al administrador.'
-                    : (error as Error)?.message ||
-                          'No se ha podido cargar tu lista.'
+                (error as Error)?.message || 'No se ha podido cargar tu lista.'
             );
         }
+        return (error as Error)?.message || 'No se ha podido cargar tu lista.';
     } finally {
         hideFamilyLoading();
     }

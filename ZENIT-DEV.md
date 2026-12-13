@@ -89,7 +89,8 @@ Java de la tele: copiar a un proyecto Android ya generado y
 
 | Qué | Tele | Mac / Windows |
 |---|---|---|
-| Entrada, lista y servidor | `apps/tv/src/zenit/zenit-start.ts` | `apps/web/src/family-playlist-sync.ts` |
+| Entrada, lista y servidor | `apps/tv/src/zenit/zenit-start.ts` | `apps/web/src/family-playlist-sync.ts`; sin lista, `zenit-no-source.ts` la vuelve a pedir y si no llega enseña «No se ha podido cargar tu lista» (nunca el «Añadir una fuente» de IPTVnator) |
+| Cerrar sesión | Descargas → Mi cuenta (`libs/tv/feature/src/zenit-account.tsx`) | Ajustes → Acerca de (`app/settings/zenit-about.component.ts` → `signOutFamily()`) |
 | Favoritos, por dónde vas, historial (cifrado, panel `/api/sync`) | `apps/tv/src/zenit/zenit-sync.ts` | `apps/web/src/zenit-sync-desktop.ts` |
 | Borrar historial / caducidad (2 semanas; a medias, 2 meses) | `apps/web/src/zenit-history.ts` | igual |
 | Organizar, PIN, Mis categorías, modo peques | `apps/tv/src/zenit/zenit-org.ts`, `libs/tv/feature/src/zenit-organize.tsx` | `apps/web/src/zenit-org-desktop.ts`, `zenit-kids-desktop.ts`, `app/settings/zenit-organize-settings.component.ts` |
