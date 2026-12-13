@@ -36,6 +36,13 @@
   table { width:100%; border-collapse:collapse; margin:8px 0; font-size:15px; }
   td { padding:7px 6px; border-top:1px solid var(--line); vertical-align:top; }
   td:first-child { white-space:nowrap; width:1%; padding-right:14px; }
+  /* En el móvil, la tecla arriba y la explicación debajo, a todo el ancho. */
+  @media (max-width: 640px) {
+    table, tbody, tr, td { display:block; width:auto; }
+    tr { border-top:1px solid var(--line); padding:8px 0; }
+    td { border-top:0; padding:2px 0; }
+    td:first-child { white-space:normal; width:auto; padding:0 0 4px; font-weight:600; }
+  }
   footer { text-align:center; color:var(--muted); font-size:14px; padding:10px 16px 40px; }
 </style>
 </head>
@@ -118,7 +125,7 @@
     <li>El primer <span class="key">OK</span> sobre un canal lo pone en pequeño con su programación; el segundo, a pantalla completa.</li>
     <li><b>★ Mis categorías</b>: tus propias listas de canales, arriba del todo (se crean en Ajustes → Organizar).</li>
     <li><b>⏪ Con lo emitido</b>: los canales que guardan lo que ya se ha emitido. En el canal, pulsa <b>⏪ Lo emitido</b> y elige un programa de días anteriores para verlo desde el principio.</li>
-    <li>La <b>guía de programación</b> se actualiza sola. Si un canal no la muestra, es que el proveedor no la da.</li>
+    <li>La <b>guía de programación</b> se actualiza sola. Si un canal no la muestra, es que ese canal no envía su programación: no es cosa de la app.</li>
     <li><b>🔔 Recordatorios</b>: en la guía de programación, sobre un programa que aún no ha empezado, pulsa <b>🔔 Recordar</b> (en el Mac y en Windows, la campanita del programa). Cuando vaya a empezar sale un aviso; con <b>Ver ahora</b> te cambia a ese canal. Se guarda en tu cuenta: si lo pones en el Mac, también te avisa la tele. Avisa con la app abierta; si la abres cuando el programa ya ha empezado, te avisa al abrirla.</li>
     <li><b>↩ Canal anterior</b>: salta entre los dos últimos canales que has visto. En la tele, manteniendo pulsado <span class="key">OK</span> mientras ves el canal (o con <span class="key">≡</span> si tu mando lo tiene, o con «Canal anterior» en los controles); en el Mac y en Windows, con el botón de arriba a la derecha o la tecla <span class="key">⌫</span> (borrar).</li>
   </ul>
@@ -137,7 +144,7 @@
   <h2><span class="ico">🗣️</span>Audio y subtítulos</h2>
   <ul>
     <li>Mientras ves algo, puedes cambiar el idioma del audio y los subtítulos desde el reproductor.</li>
-    <li><b>Fútbol con la radio</b>: en algunos canales (por ejemplo, Movistar LaLiga) el proveedor a veces mete la narración de la radio como otro audio. Mira en el botón de audio si hay más de una pista y prueba. Si eliges una y no se oye nada, vuelve a la de antes.</li>
+    <li><b>Fútbol con la radio</b>: algunos canales (por ejemplo, Movistar LaLiga) a veces mandan la narración de la radio como otro audio. Depende de lo que envíe el canal ese día. Mira en el botón de audio si hay más de una pista y prueba. Si eliges una y no se oye nada, vuelve a la de antes.</li>
     <li>En Ajustes → <b>Audio y subtítulos</b> eliges tu idioma preferido y el tamaño y color de los subtítulos.</li>
     <li>Cuando la película trae subtítulos «forzados» en español (los que solo traducen carteles o frases en otro idioma), se ponen solos.</li>
   </ul>
@@ -156,9 +163,10 @@
   <h2><span class="ico">⏺</span>Descargar y grabar</h2>
   <h3>Descargar películas y capítulos (tele, Mac y Windows)</h3>
   <ul>
-    <li>En la ficha, pulsa <b>⬇ Descargar</b>. Así lo ves aunque vaya mal internet.</li>
+    <li>En la ficha, pulsa <b>⬇ Descargar</b>. Luego lo ves <b>sin internet</b>: cuando la conexión va mal, en el avión, en el coche, en una casa sin wifi…</li>
+    <li>Todo lo descargado está en <b>Descargas</b>, en el menú. La app se abre aunque no haya internet.</li>
+    <li><b>Para el viaje</b>: lo más fácil es descargarlo en el portátil (Mac o Windows) antes de salir y verlo desde Descargas. Con la tele, elige guardarlo en un <b>pen</b> y llévatelo: son archivos de vídeo normales y se ven en un portátil o una tablet con un reproductor como VLC. En el pen están dentro de la carpeta <b>Android → data</b>, en la carpeta de la app, en <b>files → Movies</b> (lo grabado, en Movies → Grabaciones).</li>
     <li>En la tele eliges si se guarda en la tele, en un pen o en una tarjeta.</li>
-    <li>Todo lo descargado está en <b>Descargas</b>, en el menú.</li>
   </ul>
   <h3>Grabar un canal</h3>
   <ul>
@@ -173,6 +181,7 @@
     <li><b>El canal que estás grabando sí lo puedes ver</b>: la app te lo enseña desde la propia grabación, sin gastar otra conexión.</li>
     <li>Si intentas ver otra cosa mientras graba o descarga, la app te avisa y te deja elegir: abrirlo igualmente, parar la grabación (o pausar la descarga, que luego reanudas en Descargas) o cancelar.</li>
     <li>Lo mejor: programa las grabaciones o deja las descargas para cuando no vayas a ver nada (por ejemplo, por la noche).</li>
+    <li><b>Para que sigan, el aparato tiene que estar encendido</b>. En la tele puedes salir de la app y la descarga sigue, pero si apagas la tele se pausa (al volver, la sigues en Descargas). Las grabaciones programadas también necesitan la tele encendida a esa hora, aunque no tengas la app abierta. En el Mac y en Windows, el ordenador encendido (que no se duerma) y la app abierta.</li>
   </ul>
   <p class="tip">Las películas y grabaciones ocupan bastante: si la tele tiene poco espacio, mejor guárdalas en un pen.</p>
 </section>
@@ -195,7 +204,7 @@
     <li>Pulsa <b>Activar modo peques</b>: en ese aparato solo se ven esas categorías, sin favoritos, historial, búsqueda ni descargas. Abajo sale «👶 Modo peques».</li>
     <li>Para salir hace falta el <b>PIN</b>. Si aún no tienes, la app te pide crear uno.</li>
     <li>Se activa en cada aparato por separado: puedes tener la tele de los niños en modo peques y la del salón normal.</li>
-    <li><b>Tiempo al día</b>: en el mismo sitio eliges cuánto pueden ver al día (30 min, 1 h, 2 h…). Cinco minutos antes avisa; al acabarse se para lo que se ve y hace falta el <b>PIN</b> para dar más tiempo (30 minutos, 1 hora o sin límite ese día). El tiempo se suma entre todos tus aparatos (si ven media hora en la tele del salón, en la otra les queda menos) y el tiempo extra que des con el PIN también vale en todos. Al día siguiente empieza de cero.</li>
+    <li><b>Tiempo al día</b>: en el mismo sitio eliges cuánto pueden ver al día (30 min, 1 h, 2 h…) o lo dejas en <b>Sin límite</b>, que es como viene, y lo ven sin tiempo. Cinco minutos antes avisa; al acabarse se para lo que se ve y hace falta el <b>PIN</b> para dar más tiempo (30 minutos, 1 hora o sin límite ese día). El tiempo se suma entre todos tus aparatos (si ven media hora en la tele del salón, en la otra les queda menos) y el tiempo extra que des con el PIN también vale en todos. Al día siguiente empieza de cero.</li>
   </ul>
 </section>
 
@@ -217,8 +226,8 @@
 <section id="problemas">
   <h2><span class="ico">🛠️</span>Si algo falla</h2>
   <ul>
-    <li><b>«Reconectando…»</b>: si se corta la conexión o se cae el servidor del proveedor, la app vuelve a conectar sola y, si hace falta, pasa a otro servidor y sigue por donde ibas. No tienes que hacer nada.</li>
-    <li><b>Se corta o va a saltos</b>: comprueba que la tele tenga espacio libre (más de 1 GB) y prueba a reiniciar el router. Si solo pasa con un canal o una película, prueba otro: puede ser del proveedor.</li>
+    <li><b>«Reconectando…»</b>: si se corta la conexión o falla el servidor, la app vuelve a conectar sola y, si hace falta, pasa a otro servidor y sigue por donde ibas. No tienes que hacer nada.</li>
+    <li><b>Se corta o va a saltos</b>: comprueba que la tele tenga espacio libre (más de 1 GB) y prueba a reiniciar el router. Si solo pasa con un canal o una película, prueba otro: puede que ese esté mal subido. Avisa a quien te dio la cuenta para que lo revise.</li>
     <li><b>No carga nada</b>: cierra la app del todo y ábrela otra vez. Mira si hay una versión nueva en Ajustes → Acerca de.</li>
     <li><b>La hora sale mal</b> (por ejemplo, «acabas a las…» una hora más tarde o la guía desplazada): la tele tiene mal la hora o la zona horaria. La app te avisa al abrirla y «acabas a las…» ya sale bien de todas formas, pero para la guía arréglalo en los ajustes de la tele: <b>Fecha y hora</b> → hora automática y zona horaria Madrid (o Canarias).</li>
     <li><b>No puedo entrar</b>: revisa el usuario y la contraseña. Si tu cuenta está desactivada, habla con quien te la dio.</li>
