@@ -122,7 +122,10 @@ y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYN
 Hora: `GET /api/clock` da `{now, tz}` (hora del Worker y `request.cf.timezone` de la conexión). La tele
 (`apps/tv/src/zenit/zenit-clock.ts`) la usa para «acabas a las…» (`realNow()`, `clockText()`), porque hay teles
 con la hora o la zona mal (en la de Cristian salía una hora de más), y avisa una vez al día si la tele va
-desplazada más de 30 min. El resto (guía, recordatorios) sigue usando la hora de la tele.
+desplazada más de 30 min. Deportes hoy («En directo», qué se enseña) y los recordatorios usan `appNow()`
+(`apps/web/src/zenit-now.ts`), que en la tele es `realNow()` (`installClock` llama a `setNowSource`); en Mac/Windows
+es la hora del ordenador. La guía de programación sigue usando la hora de la tele. (13-12: en la tele de Cristian el
+Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban la hora de la tele.)
 
 ## Pendiente
 

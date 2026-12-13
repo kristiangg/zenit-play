@@ -14,6 +14,7 @@ import {
     toggleReminder,
     type Reminder,
 } from '../../../web/src/zenit-reminders';
+import { appNow } from '../../../web/src/zenit-now';
 import { button, dialog, line } from './zenit-downloads';
 import { kidsOn } from './zenit-org';
 import { openChannel } from './zenit-sports-tv';
@@ -72,7 +73,7 @@ export function installRemindersTv(): void {
             channel: Media,
             p: { title: string; start: number; end: number }
         ) => {
-            if (p.start <= Date.now()) return false;
+            if (p.start <= appNow()) return false;
             const on = toggleReminder({
                 title: p.title,
                 channelTitle: channel.title,

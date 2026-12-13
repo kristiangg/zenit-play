@@ -17,6 +17,7 @@ import {
     readEntries,
     removeReminder,
 } from './zenit-reminders';
+import { appNow } from './zenit-now';
 
 export interface SportsEvent {
     id: string;
@@ -106,19 +107,19 @@ export function loadAgenda(force = false): Promise<SportsAgenda | null> {
 /** Lo que aún interesa: lo que no ha empezado y lo que empezó hace menos de 2 h 30. */
 export function upcoming(
     events: SportsEvent[],
-    now = Date.now()
+    now = appNow()
 ): SportsEvent[] {
     return events.filter(
         (e) => e.start == null || e.start > now - 150 * 60 * 1000
     );
 }
 
-export function isLive(e: SportsEvent, now = Date.now()): boolean {
+export function isLive(e: SportsEvent, now = appNow()): boolean {
     return e.start != null && e.start <= now && e.start > now - 150 * 60 * 1000;
 }
 
 /** «21:00», «En directo · 21:00» o «Mañana 00:30». */
-export function whenText(e: SportsEvent, now = Date.now()): string {
+export function whenText(e: SportsEvent, now = appNow()): string {
     if (isLive(e, now)) return `En directo · ${e.hora}`;
     if (e.start != null) {
         const day = (ms: number) => new Date(ms).toDateString();
@@ -162,7 +163,12 @@ export function channelWords(name: string): string[] {
             /\bliga de campeones\b|\bchampions league\b|\bchampions\b/g,
             ' campeones '
         )
-        .replace(/\bhypermotion\b/g, ' hypermotion ')
+        // «LaLiga TV Hypermotion», «M+ LaLiga Hypermotion», «Liga Hypermotion»,
+        // «Hypermotion 1» o el nombre antiguo «LaLiga SmartBank»: el mismo canal.
+        .replace(
+            /\b(?:(?:la\s+)?liga\s+(?:tv\s+)?)?(?:hyper\s*motion|smartbank)\b/g,
+            ' la liga hypermotion '
+        )
         .replace(/\bgol\s*play\b/g, ' gol ')
         .replace(/\bvamos\b/g, ' vamos ')
         .replace(/\bea\s*sports?\b/g, ' ')
@@ -518,7 +524,7 @@ const sportReminderId = (e: SportsEvent) => `sport|${e.id}`;
  * Pone solos los recordatorios de los partidos de «Mis equipos» (una vez cada
  * uno: si se quita, no vuelve). Lo hace cualquier aparato y va a todos.
  */
-export function remindFavorites(events: SportsEvent[], now = Date.now()): void {
+export function remindFavorites(events: SportsEvent[], now = appNow()): void {
     const teams = readTeams();
     if (!teams.length) return;
     for (const e of events) {

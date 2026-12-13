@@ -9,6 +9,8 @@
  *
  * También los pone solos «Mis equipos» de Deportes hoy (campo `event`).
  */
+import { appNow } from './zenit-now';
+
 export interface Reminder {
     id: string;
     title: string;
@@ -49,7 +51,7 @@ export const reminderId = (channelTitle: string, start: number): string =>
     `${channelTitle.trim().toLowerCase()}|${start}`;
 
 /** Quita lo que ya terminó (y las bajas de programas ya terminados). */
-function prune(entries: ReminderEntries, now = Date.now()): ReminderEntries {
+function prune(entries: ReminderEntries, now = appNow()): ReminderEntries {
     const out: ReminderEntries = {};
     for (const [id, e] of Object.entries(entries)) {
         if (!e || typeof e.at !== 'number') continue;
@@ -129,7 +131,7 @@ export function toggleReminder(
         removeReminder(id);
         return false;
     }
-    if (r.start <= Date.now()) return false;
+    if (r.start <= appNow()) return false;
     addReminder({ ...r, id });
     return true;
 }
@@ -206,7 +208,7 @@ export function reminderSetText(r: { start: number }): string {
 }
 
 export function reminderText(r: Reminder): string {
-    const started = r.start <= Date.now();
+    const started = r.start <= appNow();
     const fav = r.team ? `⭐ ${r.team}: ` : '';
     return started
         ? `${fav}Ya ha empezado «${r.title}» en ${r.channelTitle} (${hhmm(r.start)}).`
@@ -230,7 +232,7 @@ function readFired(): string[] {
  */
 export function installReminders(notify: (r: Reminder) => void): void {
     const check = () => {
-        const now = Date.now();
+        const now = appNow();
         const list = reminders();
         const fired = new Set(readFired());
         const due = list.filter(

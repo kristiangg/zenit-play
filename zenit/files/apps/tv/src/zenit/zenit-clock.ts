@@ -9,6 +9,7 @@
  */
 import { familyApi } from '../../../web/src/family-config';
 import { withAppId } from '../../../web/src/zenit-app-id';
+import { setNowSource } from '../../../web/src/zenit-now';
 
 const KEY = 'zenit.clock';
 
@@ -68,6 +69,8 @@ export function clockText(ms: number): string {
 
 /** Pregunta la hora al panel (al arrancar y cada 6 horas). */
 export function installClock(): void {
+    // Deportes hoy y los recordatorios usan también esta hora.
+    setNowSource(realNow);
     const sync = async () => {
         const sent = Date.now();
         try {
