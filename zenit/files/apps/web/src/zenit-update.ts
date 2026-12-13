@@ -10,6 +10,13 @@ import { ZENIT_ARCH, ZENIT_BUILD } from './zenit-build';
 
 export type UpdatePlatform = 'android' | 'mac' | 'macx64' | 'windows';
 
+interface AndroidUpdateEvent {
+    state: string;
+    done?: number;
+    total?: number;
+    message?: string;
+}
+
 export interface UpdateInfo {
     build: number;
     url?: string;
@@ -136,7 +143,39 @@ export function isDirectFile(url: string | undefined, ext: string): boolean {
 
 // ---------------------------------------------------------------- Mac / Windows
 
+/**
+ * Móvil o tablet Android: la app de Android abre ahí esta misma interfaz (la
+ * de la tele es solo para aparatos con mando), servida desde la propia app y
+ * con el puente `TvShell` para descargar e instalar la versión nueva.
+ */
+function androidShell(): { postMessage(message: string): void } | null {
+    const shell = (window as unknown as { TvShell?: { postMessage?: unknown } }).TvShell;
+    if (!shell || typeof shell.postMessage !== 'function') return null;
+    if (!/Android/i.test(navigator.userAgent) || !isInstalledApp()) return null;
+    return shell as { postMessage(message: string): void };
+}
+
+export function isAndroidPhone(): boolean {
+    return !!androidShell();
+}
+
+/** Dropbox: el enlace para compartir (dl=0) abre una web; dl=1 da el archivo. */
+function directUrl(url: string | undefined): string | undefined {
+    if (!url) return url;
+    try {
+        const u = new URL(url);
+        if (/(^|\.)dropbox\.com$/i.test(u.hostname)) {
+            u.searchParams.set('dl', '1');
+            return u.toString();
+        }
+        return url;
+    } catch {
+        return url;
+    }
+}
+
 function desktopPlatform(): UpdatePlatform | null {
+    if (androidShell()) return 'android';
     const w = window as Window & { electron?: unknown };
     if (!w.electron && location.protocol !== 'file:') return null;
     const ua = navigator.userAgent;
@@ -166,7 +205,7 @@ export async function desktopUpdateCheck({ manual = false } = {}): Promise<boole
             'right:20px',
             'bottom:20px',
             'z-index:100000',
-            'max-width:380px',
+            'max-width:min(380px, calc(100vw - 40px))',
             'padding:16px 18px',
             'border-radius:14px',
             'background:#1b1530',
@@ -191,19 +230,76 @@ export async function desktopUpdateCheck({ manual = false } = {}): Promise<boole
         b.style.cssText = `border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;${primary ? 'background:#f5c451;color:#1b1530;font-weight:600' : 'background:rgba(255,255,255,.12);color:#fff'}`;
         b.addEventListener('click', onClick);
         actions.append(b);
+        return b;
     };
     button('Más tarde', false, () => {
         snoozeUpdate(info.build);
         box.remove();
     });
-    if (info.url)
+    const status = document.createElement('div');
+    status.style.cssText = 'color:#f5c451;font-weight:600;margin-bottom:10px';
+    status.hidden = true;
+    const shell = platform === 'android' ? androidShell() : null;
+    const apk = directUrl(info.url);
+    if (shell && apk && isDirectFile(apk, '.apk')) {
+        // Móvil Android: la descarga y el instalador los hace la app, como en la tele.
+        let busy = false;
+        let downloaded = false;
+        const say = (message: string) => {
+            status.textContent = message;
+            status.hidden = !message;
+        };
+        const post = (op: string) => {
+            try {
+                shell.postMessage(JSON.stringify(['zenitUpdate', op, { url: apk }]));
+            } catch {
+                busy = false;
+                say('No se ha podido actualizar. Inténtalo otra vez.');
+            }
+        };
+        let update: HTMLButtonElement;
+        (window as unknown as { __zenitUpdateEvent?: (e: AndroidUpdateEvent) => void }).__zenitUpdateEvent =
+            (e) => {
+                if (e.state === 'downloading') {
+                    const pct =
+                        e.total && e.total > 0
+                            ? ` ${Math.floor(((e.done ?? 0) / e.total) * 100)} %`
+                            : '';
+                    say(`Descargando la versión nueva…${pct}`);
+                } else if (e.state === 'ready') {
+                    downloaded = true;
+                    say('Descargada. Abriendo el instalador…');
+                } else if (e.state === 'permission') {
+                    busy = false;
+                    say('La primera vez, Android pide permiso: activa «Permitir» para Zenit Play, vuelve atrás y pulsa otra vez «Actualizar ahora».');
+                } else if (e.state === 'installing') {
+                    busy = false;
+                    update.textContent = 'Abrir el instalador';
+                    say('Sigue los pasos del instalador y pulsa «Actualizar». Si no lo ves, pulsa «Abrir el instalador».');
+                } else if (e.state === 'error') {
+                    busy = false;
+                    say(`${e.message || 'No se ha podido actualizar'}. Inténtalo otra vez.`);
+                }
+            };
+        update = button('Actualizar ahora', true, () => {
+            if (busy) return;
+            busy = true;
+            if (downloaded) {
+                say('Abriendo el instalador…');
+                post('open');
+                return;
+            }
+            say('Descargando la versión nueva…');
+            post('install');
+        });
+    } else if (info.url)
         button('Descargar', true, () => {
             window.open(info.url, '_blank');
             box.remove();
         });
     box.append(title, text);
     if (news.length) box.append(newsList('Qué trae:', news));
-    box.append(actions);
+    box.append(status, actions);
     document.body.append(box);
     return true;
 }
@@ -237,7 +333,7 @@ export async function desktopWhatsNew(): Promise<boolean> {
     box.id = 'zenit-update';
     box.setAttribute(
         'style',
-        'position:fixed;right:20px;bottom:20px;z-index:100000;max-width:380px;padding:16px 18px;border-radius:14px;background:#1b1530;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.45);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif'
+        'position:fixed;right:20px;bottom:20px;z-index:100000;max-width:min(380px, calc(100vw - 40px));padding:16px 18px;border-radius:14px;background:#1b1530;color:#fff;box-shadow:0 10px 40px rgba(0,0,0,.45);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif'
     );
     const title = document.createElement('strong');
     title.textContent = 'Zenit Play se ha actualizado';

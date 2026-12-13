@@ -1,5 +1,5 @@
 /**
- * Zenit Play (Mac y Windows): Ajustes → Acerca de. Solo lo nuestro: versión
+ * Zenit Play (Mac, Windows y móvil Android): Ajustes → Acerca de. Solo lo nuestro: versión
  * y buscar actualizaciones (las del panel). Sin enlaces a proyectos ajenos.
  */
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -53,11 +53,13 @@ import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
 })
 export class ZenitAboutComponent {
     readonly build = ZENIT_BUILD;
-    readonly device = /Windows/i.test(navigator.userAgent)
-        ? 'Windows'
-        : ZENIT_ARCH === 'x64'
-          ? 'Mac (Intel)'
-          : 'Mac (Apple)';
+    readonly device = /Android/i.test(navigator.userAgent)
+        ? 'Móvil o tablet Android'
+        : /Windows/i.test(navigator.userAgent)
+          ? 'Windows'
+          : ZENIT_ARCH === 'x64'
+            ? 'Mac (Intel)'
+            : 'Mac (Apple)';
     readonly checking = signal(false);
     readonly expiry = expiryText();
 
