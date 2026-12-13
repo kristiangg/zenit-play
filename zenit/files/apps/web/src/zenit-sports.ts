@@ -364,7 +364,8 @@ function channelTiers(event: SportsEvent): string[][] {
 
 /** Canales del evento en orden de preferencia (el de bares, al final). */
 export function preferredChannels(event: SportsEvent): string[] {
-    return channelTiers(event).flat();
+    // Sin .flat(): la versión web compila para un lib antiguo.
+    return ([] as string[]).concat(...channelTiers(event));
 }
 
 /**
