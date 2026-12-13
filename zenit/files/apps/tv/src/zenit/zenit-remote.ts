@@ -208,6 +208,13 @@ function installLongPressFavorite(): void {
 }
 
 function toggleFavorite(el: HTMLElement): void {
+    // En Deportes hoy, mantener OK es «Cambiar canal» (zenit-sports.tsx).
+    if (el.classList.contains('zenit-sport-card')) {
+        window.dispatchEvent(
+            new CustomEvent('zenit-sport-long', { detail: el.dataset.focus ?? '' })
+        );
+        return;
+    }
     const w = window as unknown as {
         __zenitItems?: Map<string, unknown>;
         __zenitTv?: { favorite(item: unknown): Promise<void> | void; isFavorite(item: unknown): boolean };

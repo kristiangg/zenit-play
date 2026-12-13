@@ -12,12 +12,14 @@ import {
     agendaChannelNames,
     channelForEvent,
     choiceFor,
+    eventChannelOptions,
     favoriteOf,
     favoritesFirst,
     installFavoriteReminders,
     isLive,
     loadAgenda,
     loadKnownTeams,
+    preferChannel,
     preferredChannels,
     readSportFilter,
     readTeams,
@@ -189,6 +191,10 @@ async function openEvent(router: Router, event: SportsEvent): Promise<void> {
         found?.channel ??
         (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
+    await openChannelItem(router, channel);
+}
+
+async function openChannelItem(router: Router, channel: Channel): Promise<void> {
     const target = buildXtreamNavigationTarget({
         playlistId: playlistId(),
         type: 'live',
@@ -197,6 +203,69 @@ async function openEvent(router: Router, event: SportsEvent): Promise<void> {
         imageUrl: channel.poster ?? null,
     });
     await router.navigate(target.link, { state: target.state });
+}
+
+/**
+ * «⇄» en una tarjeta (o clic derecho): los canales que echan el evento, con
+ * las versiones de tu lista, para elegir otro. Se pone y se recuerda.
+ */
+async function chooseEventChannel(
+    router: Router,
+    event: SportsEvent
+): Promise<void> {
+    const list = await channels();
+    if (!list.length) {
+        toast(
+            'No encuentro los canales de tu lista. Abre TV en directo una vez y vuelve a probar.'
+        );
+        return;
+    }
+    const first = preferredChannels(event)[0] ?? event.titulo;
+    const options = eventChannelOptions(event, list);
+    const back = document.createElement('div');
+    back.className = 'zenit-sports-modal';
+    back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
+        <h3>¿Por qué canal lo quieres ver?</h3>
+        <p>${esc(event.titulo)}. ✓ = el que se pone al pulsar. El que elijas se recuerda (también en la tele).</p>
+        <input type="search" placeholder="Buscar otro canal de tu lista…">
+        <div class="zenit-sports-options"></div>
+        <div class="zenit-sports-actions"><button data-act="close">Cancelar</button></div></div>`;
+    const input = back.querySelector('input')!;
+    const box = back.querySelector('.zenit-sports-options')!;
+    let shown: { agendaChannel: string; channel: Channel; current: boolean }[] = [];
+    const draw = () => {
+        const q = input.value.trim().toLowerCase();
+        shown = q
+            ? list
+                  .filter((c) => c.title.toLowerCase().includes(q))
+                  .slice(0, 60)
+                  .map((channel) => ({ agendaChannel: first, channel, current: false }))
+            : options;
+        box.innerHTML =
+            shown
+                .map(
+                    (o, i) =>
+                        `<button data-i="${i}">${o.current ? '✓ ' : ''}${esc(o.channel.title)}${q ? '' : ` <span style="opacity:.55">· ${esc(o.agendaChannel)}</span>`}</button>`
+                )
+                .join('') ||
+            `<p>${q ? 'No hay canales con ese nombre.' : 'No encuentro sus canales en tu lista. Búscalo arriba.'}</p>`;
+    };
+    back.addEventListener('click', (ev) => {
+        const t = ev.target as HTMLElement;
+        const btn = t.closest('button');
+        if (t === back || btn?.dataset['act'] === 'close') return back.remove();
+        const o = btn ? shown[Number(btn.dataset['i'])] : undefined;
+        if (!o) return;
+        back.remove();
+        preferChannel(o.agendaChannel, o.channel);
+        toast(`Recordado: la próxima vez irá a ${o.channel.title}`);
+        void openChannelItem(router, o.channel);
+    });
+    back.addEventListener('keydown', (ev) => ev.key === 'Escape' && back.remove());
+    input.addEventListener('input', draw);
+    document.body.append(back);
+    draw();
+    input.focus();
 }
 
 let mainRouter: Router | null = null;
@@ -370,7 +439,8 @@ function render(router: Router): void {
                 <span class="when">${favoriteOf(e) ? '⭐ ' : ''}${e.emoji} ${esc(whenText(e))}</span>
                 <strong>${esc(e.titulo)}</strong>
                 ${e.competicion ? `<small>${esc(e.competicion)}</small>` : ''}
-                <small class="ch">📺 ${esc(preferredChannels(e).join(' · '))}</small></button>`
+                <small class="ch">📺 ${esc(preferredChannels(e).join(' · '))}</small>
+                <span class="swap" data-swap="${i}" role="button" title="Elegir otro canal de los que lo echan">⇄ Cambiar canal</span></button>`
             )
             .join('')}</div>`;
     let box = old as HTMLElement | null;
@@ -379,7 +449,20 @@ function render(router: Router): void {
         box = document.createElement('section');
         box.className = BOX;
         host.prepend(box);
+        box.addEventListener('contextmenu', (ev) => {
+            const card = (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]');
+            const e = card ? shownEvents[Number(card.dataset['ev'])] : undefined;
+            if (!e) return;
+            ev.preventDefault();
+            void chooseEventChannel(router, e);
+        });
         box.addEventListener('click', (ev) => {
+            const swap = (ev.target as HTMLElement).closest<HTMLElement>('[data-swap]');
+            const se = swap ? shownEvents[Number(swap.dataset['swap'])] : undefined;
+            if (se) {
+                ev.stopPropagation();
+                return void chooseEventChannel(router, se);
+            }
             const btn = (ev.target as HTMLElement).closest('button');
             if (!btn || !agenda) return;
             const list = upcoming(agenda.events);
@@ -415,6 +498,8 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 .zenit-sport-card .when{font-weight:700;font-size:13px;color:#8f84ff}
 .zenit-sport-card.live .when{color:#e5484d}
 .zenit-sport-card.fav{border-color:#f5b400}
+.zenit-sport-card .swap{align-self:flex-start;margin-top:4px;font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(127,127,127,.18);opacity:.75}
+.zenit-sport-card .swap:hover{opacity:1;background:#6d5dfc;color:#fff}
 .zenit-sports-options>p{margin:6px 0 2px;font-size:12px}
 .zenit-sport-card strong{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .zenit-sport-card small{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

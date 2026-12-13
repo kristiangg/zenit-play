@@ -154,6 +154,10 @@ Limitaciones conocidas:
   tras el cambio, y al abrir la app).
 - Deportes hoy: los canales con la palabra «bar» (LaLiga TV Bar) van después de los demás del mismo evento
   (`preferredChannels`/`channelForEvent`); solo se usan si no hay otro en la lista.
+- Deportes hoy, «Cambiar canal» (13-12): mantener OK en la tarjeta (tele; `toggleFavorite` de `zenit-remote.ts` lanza
+  `zenit-sport-long`) o «⇄ Cambiar canal»/clic derecho (escritorio). Opciones: `eventChannelOptions`; al elegir,
+  `preferChannel` guarda el canal para ese nombre y lo pone primero en `sports.prefer` (vale para todos los eventos con
+  ese nombre y va por encima de la regla de «bar»).
 - Mis equipos: el nombre se compara con los equipos de la agenda («Real Madrid» también marca «Real Madrid
   Castilla»); en eventos sin dos equipos, con el título.
 - Actualizar en la tele: en alguna tele el instalador de Android no se veía a la primera (había que pulsar

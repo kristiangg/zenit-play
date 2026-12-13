@@ -988,3 +988,10 @@ html.zenit-video-fs #zenit-net-toast {
     color: #fff;
     font-size: 22px;
 }
+
+/* Deportes hoy: «Mantén pulsado OK…» debajo de los deportes. */
+.zenit-sports-hint {
+    margin: -10px 0 -14px;
+    color: var(--tv-muted);
+    font-size: 0.9em;
+}

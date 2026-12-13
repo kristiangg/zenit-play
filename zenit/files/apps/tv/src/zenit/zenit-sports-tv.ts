@@ -11,12 +11,14 @@ import {
     bestChannel,
     channelForEvent,
     choiceFor,
+    eventChannelOptions,
     favoriteOf,
     favoritesFirst,
     installFavoriteReminders,
     isLive,
     loadAgenda,
     loadKnownTeams,
+    preferChannel,
     preferredChannels,
     readSportFilter,
     readTeams,
@@ -129,6 +131,59 @@ async function openEvent(event: SportsEvent): Promise<void> {
         (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
     tv()?.open?.(channel.media);
+}
+
+/**
+ * Mantener OK en un evento: los canales que lo echan (con las versiones de tu
+ * lista) para elegir otro. El elegido se pone y se recuerda en la cuenta.
+ */
+async function chooseEventChannel(event: SportsEvent): Promise<void> {
+    const list = await channels();
+    if (!list.length) {
+        toast(
+            'Todavía se está cargando tu lista de canales. Prueba en un momento.'
+        );
+        return;
+    }
+    let options = eventChannelOptions(event, list);
+    const first = preferredChannels(event)[0] ?? event.titulo;
+    const go = (agendaChannel: string, channel: Channel) => {
+        preferChannel(agendaChannel, channel);
+        toast(`Recordado: la próxima vez irá a ${channel.title}`);
+        tv()?.open?.(channel.media);
+    };
+    for (;;) {
+        const labels = [
+            ...options.map(
+                (o) =>
+                    `${o.current ? '✓ ' : ''}${o.channel.title}  ·  ${o.agendaChannel}`
+            ),
+            '🔍 Buscar otro canal…',
+        ];
+        const i = await choose(
+            '¿Por qué canal lo quieres ver?',
+            labels,
+            options.length
+                ? `${event.titulo}. ✓ = el que se pone con OK. El que elijas se recuerda para la próxima vez.`
+                : `No encuentro ninguno de sus canales en tu lista. Búscalo por su nombre.`
+        );
+        if (i < 0) return;
+        if (i < options.length) return go(options[i].agendaChannel, options[i].channel);
+        const text = (await promptText('Buscar canal', ''))?.trim().toLowerCase();
+        if (!text) continue;
+        const found = list
+            .filter((c) => c.title.toLowerCase().includes(text))
+            .slice(0, 40);
+        if (!found.length) {
+            toast(`No hay canales con «${text}»`);
+            continue;
+        }
+        options = found.map((channel) => ({
+            agendaChannel: first,
+            channel,
+            current: false,
+        }));
+    }
 }
 
 /** «Canales de la agenda»: revisar y cambiar a qué canal va cada nombre. */
@@ -257,6 +312,7 @@ export function installSportsTv(): void {
         whenText,
         isLive,
         openEvent,
+        chooseEventChannel,
         manageChannels,
         manageTeams,
         favoritesFirst,

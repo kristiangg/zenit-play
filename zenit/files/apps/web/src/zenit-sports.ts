@@ -52,6 +52,11 @@ export interface SportsChoices {
     map: Record<string, ChannelRef>;
     /** «Mis equipos»: sus partidos salen primero y con recordatorio. */
     teams?: string[];
+    /**
+     * Nombres de la agenda (normalizados) que se prefieren cuando un evento va
+     * por varios: el último elegido con «Cambiar canal», el primero.
+     */
+    prefer?: string[];
 }
 
 const user = (): string => {
@@ -306,6 +311,9 @@ export function applyRemoteChoices(remote: SportsChoices | undefined): boolean {
         at: remote.at,
         map: { ...(remote.map ?? {}) },
         ...(Array.isArray(remote.teams) ? { teams: [...remote.teams] } : {}),
+        ...(Array.isArray(remote.prefer)
+            ? { prefer: [...remote.prefer] }
+            : {}),
     });
     window.dispatchEvent(new Event('zenit-sports-remote'));
     return true;
@@ -330,12 +338,27 @@ export function localChoices(): SportsChoices | undefined {
 const isBarChannel = (name: string): boolean =>
     channelWords(name).includes('bar');
 
+/**
+ * Canales del evento por grupos: primero los elegidos con «Cambiar canal» (el
+ * último elegido delante), después los demás y al final los de bares.
+ */
+function channelTiers(event: SportsEvent): string[][] {
+    const prefer = readChoices().prefer ?? [];
+    const rank = (n: string) => prefer.indexOf(choiceKey(n));
+    const chosen = event.canales
+        .filter((n) => rank(n) >= 0)
+        .sort((a, b) => rank(a) - rank(b));
+    const rest = event.canales.filter((n) => rank(n) < 0);
+    return [
+        chosen,
+        rest.filter((n) => !isBarChannel(n)),
+        rest.filter((n) => isBarChannel(n)),
+    ];
+}
+
 /** Canales del evento en orden de preferencia (el de bares, al final). */
 export function preferredChannels(event: SportsEvent): string[] {
-    return [
-        ...event.canales.filter((n) => !isBarChannel(n)),
-        ...event.canales.filter((n) => isBarChannel(n)),
-    ];
+    return channelTiers(event).flat();
 }
 
 /**
@@ -347,11 +370,7 @@ export function channelForEvent<T extends { key: string; title: string }>(
     list: T[]
 ): { channel: T; agendaChannel: string } | undefined {
     const byKey = new Map(list.map((c) => [c.key, c]));
-    const tiers = [
-        event.canales.filter((n) => !isBarChannel(n)),
-        event.canales.filter((n) => isBarChannel(n)),
-    ];
-    for (const names of tiers) {
+    for (const names of channelTiers(event)) {
         for (const name of names) {
             const chosen = choiceFor(name);
             const hit = chosen && byKey.get(chosen.key);
@@ -363,6 +382,66 @@ export function channelForEvent<T extends { key: string; title: string }>(
         }
     }
     return undefined;
+}
+
+/** Una opción de «Cambiar canal»: un canal de la lista y el nombre de la agenda al que corresponde. */
+export interface EventChannelOption<T> {
+    agendaChannel: string;
+    channel: T;
+    /** Es el que se pone ahora con OK. */
+    current: boolean;
+}
+
+/**
+ * «Cambiar canal» de un evento: por cada canal de la agenda que lo echa, los
+ * de tu lista que encajan (FHD, HD, otra versión…), el que se pone ahora el
+ * primero. Sin repetir canales.
+ */
+export function eventChannelOptions<T extends { key: string; title: string }>(
+    event: SportsEvent,
+    list: T[],
+    perName = 5
+): EventChannelOption<T>[] {
+    const now = channelForEvent(event, list);
+    const byKey = new Map(list.map((c) => [c.key, c]));
+    const seen = new Set<string>();
+    const out: EventChannelOption<T>[] = [];
+    const add = (agendaChannel: string, channel: T) => {
+        if (seen.has(channel.key)) return;
+        seen.add(channel.key);
+        out.push({
+            agendaChannel,
+            channel,
+            current: channel.key === now?.channel.key,
+        });
+    };
+    if (now) add(now.agendaChannel, now.channel);
+    for (const name of preferredChannels(event)) {
+        const chosen = choiceFor(name);
+        const hit = chosen && byKey.get(chosen.key);
+        if (hit) add(name, hit);
+        list.map((c) => ({ c, s: channelScore(name, c.title) }))
+            .filter((x) => x.s > 0)
+            .sort((a, b) => b.s - a.s || a.c.title.localeCompare(b.c.title))
+            .slice(0, perName)
+            .forEach((x) => add(name, x.c));
+    }
+    return out;
+}
+
+/**
+ * Elegido con «Cambiar canal»: ese canal de la lista para ese nombre de la
+ * agenda y, si un evento va por varios, ese nombre primero. Se guarda en la
+ * cuenta (vale en todos los aparatos).
+ */
+export function preferChannel(agendaChannel: string, channel: ChannelRef): void {
+    const c = readChoices();
+    const k = choiceKey(agendaChannel);
+    c.map[k] = { key: channel.key, title: channel.title };
+    c.prefer = [k, ...(c.prefer ?? []).filter((x) => x !== k)].slice(0, 40);
+    c.at = Date.now();
+    writeChoices(c);
+    window.dispatchEvent(new Event('zenit-sports-changed'));
 }
 
 /** Deporte elegido en el selector (en este aparato). */

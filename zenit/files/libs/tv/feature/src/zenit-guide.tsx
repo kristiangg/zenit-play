@@ -10,6 +10,7 @@ const guideUrl = () =>
 
 const TIPS: [string, string][] = [
     ['🏟', 'En el menú, «Deportes hoy»: elige el deporte y pulsa OK en un evento para verlo a pantalla completa (Atrás te devuelve a la lista).'],
+    ['⇄', 'En «Deportes hoy», mantén pulsado OK en un partido para verlo por otro de sus canales. El que elijas se recuerda para la próxima vez.'],
     ['⭐', 'En «Deportes hoy», «Mis equipos»: sus partidos salen los primeros y te avisa antes de que empiecen.'],
     ['↩', 'Viendo un canal, mantén pulsado OK para volver al canal anterior (y otra vez, vuelves). Si tu mando tiene ≡, también vale.'],
     ['🔔', 'En la guía de programación, «Recordar» te avisa cuando empieza un programa y te cambia de canal (también en tus otros aparatos).'],

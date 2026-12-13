@@ -5,7 +5,7 @@
  * en cuadrícula. OK en un evento pone el canal de tu lista que lo emite
  * (apps/tv/src/zenit/zenit-sports-tv.ts).
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { HorizontalRail } from '@iptvnator/tv/ui';
 
 interface SportsEvent {
@@ -30,6 +30,8 @@ interface SportsApi {
     whenText(e: SportsEvent): string;
     isLive(e: SportsEvent): boolean;
     openEvent(e: SportsEvent): Promise<void>;
+    /** Mantener OK: elegir otro de sus canales (y recordarlo). */
+    chooseEventChannel(e: SportsEvent): Promise<void>;
     manageChannels(events: SportsEvent[]): Promise<void>;
     manageTeams(events: SportsEvent[]): Promise<void>;
     favoritesFirst(events: SportsEvent[]): SportsEvent[];
@@ -52,6 +54,7 @@ export function ZenitSports() {
     const [filter, setFilter] = useState(() => sports?.readSportFilter() ?? '');
     const [, tick] = useState(0);
     const [failed, setFailed] = useState(false);
+    const shownRef = useRef<SportsEvent[]>([]);
 
     useEffect(() => {
         if (!sports || sports.hidden()) return;
@@ -72,12 +75,23 @@ export function ZenitSports() {
         const again = window.setInterval(load, REFRESH);
         // Al cambiar «Mis equipos» (aquí o en otro aparato) se reordena.
         const redraw = () => tick((n) => n + 1);
+        // Mantener OK en un evento (zenit-remote.ts): elegir otro canal.
+        const long = (ev: Event) => {
+            const focus = String((ev as CustomEvent).detail ?? '');
+            const hit = shownRef.current.find(
+                (e) =>
+                    JSON.stringify(['sports', 'event', e.id]) === focus
+            );
+            if (hit) void sports.chooseEventChannel(hit);
+        };
+        window.addEventListener('zenit-sport-long', long);
         window.addEventListener('zenit-sports-changed', redraw);
         window.addEventListener('zenit-sports-remote', redraw);
         return () => {
             alive = false;
             clearInterval(minute);
             clearInterval(again);
+            window.removeEventListener('zenit-sport-long', long);
             window.removeEventListener('zenit-sports-changed', redraw);
             window.removeEventListener('zenit-sports-remote', redraw);
         };
@@ -110,6 +124,7 @@ export function ZenitSports() {
         active ? pending.filter((e) => e.deporte === active) : pending
     );
     const chips = agenda.sports.filter((s) => names.has(s.name));
+    shownRef.current = shown;
     const choose = (name: string) => {
         setFilter(name);
         sports.writeSportFilter(name);
@@ -166,6 +181,9 @@ export function ZenitSports() {
                     </button>
                 </div>
             </HorizontalRail>
+            <p class="zenit-sports-hint">
+                Mantén pulsado OK en un partido para elegir otro de sus canales.
+            </p>
             <div class="zenit-sports-grid">
                 {shown.slice(0, 120).map((e) => (
                     <button
