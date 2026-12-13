@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 27
+
 - [tele] En el móvil o la tablet Android ya te avisa de las versiones nuevas y se actualiza desde la app (también en Ajustes → Acerca de → Buscar actualizaciones).
 
 ## Compilación 26
