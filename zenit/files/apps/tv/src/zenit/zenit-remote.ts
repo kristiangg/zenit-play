@@ -95,6 +95,16 @@ function hhmm(date: Date): string {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Posición y duración tal como las enseñan los controles («125:26 / 149:21»). */
+function shownTimes(): { now: number; total: number } | null {
+    const spans = document.querySelectorAll<HTMLElement>('.native-player .player-controls span');
+    for (const span of Array.from(spans)) {
+        const m = /^\s*(\d+):(\d\d)\s*\/\s*(\d+):(\d\d)\s*$/.exec(span.textContent ?? '');
+        if (m) return { now: +m[1] * 60 + +m[2], total: +m[3] * 60 + +m[4] };
+    }
+    return null;
+}
+
 /** "Acabas a las 22:47" en películas y episodios (se mueve si está en pausa). */
 function installEndTime(): void {
     let box: HTMLElement | null = null;
@@ -115,7 +125,11 @@ function installEndTime(): void {
             box.id = 'zenit-ends';
             document.body.append(box);
         }
-        const end = hhmm(new Date(Date.now() + Math.max(0, total - now) * 1000));
+        // Se usa la misma posición que se ve en pantalla («125:26 / 149:21»): así,
+        // al adelantar o retrasar, la hora de fin cambia a la vez que el contador.
+        const shown = shownTimes();
+        const left = shown && Math.abs(shown.total - total) < 5 ? shown.total - shown.now : total - now;
+        const end = hhmm(new Date(Date.now() + Math.max(0, left) * 1000));
         box.textContent = v!.paused
             ? `En pausa · si sigues ahora, acabas a las ${end}`
             : `Acabas a las ${end}`;
