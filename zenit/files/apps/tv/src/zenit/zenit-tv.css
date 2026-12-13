@@ -250,6 +250,14 @@ html.zenit-native-video .native-player video {
 #zenit-osd.on {
     opacity: 1;
 }
+#zenit-osd em {
+    display: block;
+    margin-top: 8px;
+    font-size: 22px;
+    font-weight: 400;
+    font-style: normal;
+    color: var(--tv-muted, rgb(255 255 255 / 70%));
+}
 #zenit-osd i {
     display: block;
     height: 6px;

@@ -373,7 +373,7 @@ export const EXACT: Record<string, string> = {
     'Right or OK opens a category. Left returns to categories. Text fields keep Left / Right for the caret; Up / Down leaves the field. Select lists keep Up / Down for choices.':
         'Derecha u OK abre una categoría. Izquierda vuelve a las categorías. En los campos de texto, Izquierda/Derecha mueven el cursor y Arriba/Abajo salen del campo. En las listas desplegables, Arriba/Abajo cambian la opción.',
     'Live: first OK starts preview; OK again opens fullscreen. Playback: Play / Pause, Rewind and Fast Forward are supported.':
-        'Directo: el primer OK lo ve en pequeño y el segundo, a pantalla completa. Al reproducir funcionan Play/Pausa, Retroceder y Avanzar. Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).',
+        'Directo: el primer OK lo ve en pequeño y el segundo, a pantalla completa. Al reproducir funcionan Play/Pausa, Retroceder y Avanzar. Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo). Viendo un canal a pantalla completa, mantén pulsado OK para volver al canal anterior (también con ≡ si tu mando lo tiene).',
     'Favorites can stay on this TV or sync with the server library. Viewing progress stays on this TV. Native media compatibility must be checked on your device.':
         'Los favoritos, por dónde vas y el historial se guardan en tu cuenta: los tienes en todos tus aparatos.',
     Diagnostics: 'Diagnóstico',

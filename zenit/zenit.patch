@@ -2468,7 +2468,7 @@ index 272bdb4..69ac37e 100644
                          {current?.kind !== 'live' ? (
                              <label class="seek">
 diff --git a/libs/tv/feature/src/navigation.ts b/libs/tv/feature/src/navigation.ts
-index d480260..db91794 100644
+index d480260..4dc0d90 100644
 --- a/libs/tv/feature/src/navigation.ts
 +++ b/libs/tv/feature/src/navigation.ts
 @@ -2,6 +2,7 @@ import type { Kind, Media } from '@iptvnator/tv/util';
@@ -2488,6 +2488,18 @@ index d480260..db91794 100644
      ['movies', 'Movies'],
      ['series', 'Series'],
      ['favorites', 'Favorites'],
+@@ -24,8 +27,10 @@ export const mainNavigation: [View, string][] = [
+ ];
+ export const isCollectionView = (view?: View) =>
+     view === 'favorites' || view === 'history';
++// Zenit Play: desde Deportes hoy el canal se abre a pantalla completa y
++// Atrás vuelve a Deportes hoy, como desde Inicio o Favoritos.
+ export const isSavedView = (view?: View) =>
+-    view === 'home' || isCollectionView(view);
++    view === 'home' || view === 'sports' || isCollectionView(view);
+ export interface Route {
+     view: View;
+     kind: Kind;
 diff --git a/libs/tv/feature/src/page-header.tsx b/libs/tv/feature/src/page-header.tsx
 index ed1807d..270f619 100644
 --- a/libs/tv/feature/src/page-header.tsx

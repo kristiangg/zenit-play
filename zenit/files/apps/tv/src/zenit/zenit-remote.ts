@@ -14,6 +14,7 @@ interface ZenitTv {
     zap(step: number): { title: string; number: number } | undefined;
     seekBy(seconds: number): void;
     seekTo(seconds: number): void;
+    previousChannel?(): string | undefined;
 }
 
 const tv = () =>
@@ -40,14 +41,17 @@ function clock(seconds: number): string {
 let osd: HTMLElement | null = null;
 let osdTimer: ReturnType<typeof setTimeout> | undefined;
 
-function show(text: string, fraction?: number): void {
+function show(text: string, fraction?: number, hint?: string): void {
     if (!osd) {
         osd = document.createElement('div');
         osd.id = 'zenit-osd';
-        osd.innerHTML = '<span></span><i><b></b></i>';
+        osd.innerHTML = '<span></span><em></em><i><b></b></i>';
         document.body.append(osd);
     }
     (osd.firstElementChild as HTMLElement).textContent = text;
+    const small = osd.querySelector('em') as HTMLElement;
+    small.textContent = hint ?? '';
+    small.style.display = hint ? '' : 'none';
     const bar = osd.querySelector('i') as HTMLElement;
     if (fraction === undefined) bar.style.display = 'none';
     else {
@@ -260,8 +264,93 @@ function installLeftToMenu(): void {
     );
 }
 
+/**
+ * Canal anterior sin botón especial: en directo y con la pantalla limpia,
+ * mantener pulsado OK salta al canal que se veía antes (y otra vez, vuelve).
+ * Pulsar y soltar OK enseguida saca los controles, como siempre.
+ */
+function canJumpBack(): boolean {
+    return (
+        tv()?.playing?.kind === 'live' &&
+        !!document.querySelector('.native-player.fullscreen .player-controls.dormant') &&
+        !document.querySelector('[data-tv-modal], .live-overlay-panel')
+    );
+}
+
+function jumpBack(): void {
+    const title = tv()?.previousChannel?.();
+    show(title ? `↩ ${title}` : 'Aún no hay canal anterior');
+}
+
+let replaying = false;
+
+function installLongPressPrevious(): void {
+    let pressed: { long: boolean; timer: number } | null = null;
+    const isOk = (event: KeyboardEvent) =>
+        event.key === 'Enter' || event.keyCode === 13 || event.keyCode === 23;
+    window.addEventListener(
+        'keydown',
+        (event) => {
+            if (replaying || !isOk(event)) return;
+            if (pressed) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                return;
+            }
+            if (event.repeat || !canJumpBack()) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const state = {
+                long: false,
+                timer: window.setTimeout(() => {
+                    state.long = true;
+                    jumpBack();
+                }, LONG_PRESS_MS),
+            };
+            pressed = state;
+        },
+        true
+    );
+    window.addEventListener(
+        'keyup',
+        (event) => {
+            if (!isOk(event) || !pressed) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const { long, timer } = pressed;
+            clearTimeout(timer);
+            pressed = null;
+            if (long) return;
+            // Pulsación corta: lo de siempre (aparecen los controles).
+            replaying = true;
+            try {
+                document.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+                );
+            } finally {
+                replaying = false;
+            }
+        },
+        true
+    );
+    window.addEventListener('blur', () => {
+        if (pressed) clearTimeout(pressed.timer);
+        pressed = null;
+    });
+}
+
+/** Las primeras veces que se cambia de canal, recuerda cómo volver. */
+function previousHint(before?: string): string | undefined {
+    if (!before) return undefined;
+    const seen = Number(localStorage.getItem('zenit.prevHint') || 0);
+    if (seen >= 5) return undefined;
+    localStorage.setItem('zenit.prevHint', String(seen + 1));
+    return `Mantén pulsado OK para volver a ${before}`;
+}
+
 export function installRemote(): void {
     installEndTime();
+    installLongPressPrevious();
     // Avisos cortos de otras piezas (p. ej. «↩ canal anterior»).
     window.addEventListener('zenit-osd', (event) => show(String((event as CustomEvent).detail ?? '')));
     installLeftToMenu();
@@ -306,8 +395,14 @@ export function installRemote(): void {
             event.preventDefault();
             event.stopImmediatePropagation();
             if (kind === 'live') {
+                const before = model.playing?.title;
                 const next = model.zap(direction);
-                if (next) show(`${String(next.number).padStart(2, '0')} · ${next.title}`);
+                if (next)
+                    show(
+                        `${String(next.number).padStart(2, '0')} · ${next.title}`,
+                        undefined,
+                        previousHint(before)
+                    );
                 else show(direction > 0 ? 'Es el último canal de la lista' : 'Es el primer canal de la lista');
                 return;
             }

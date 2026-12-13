@@ -100,9 +100,9 @@ Java de la tele: copiar a un proyecto Android ya generado y
 | Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
 | Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
 | Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |
-| Deportes hoy (agenda, emparejar canales, elegidos a mano, ⭐ Mis equipos) | pantalla propia del menú (`'sports'` en `navigation.ts`, `app.tsx`, `page-header.tsx`, icono en `libs/tv/ui/src/icon.tsx`): `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | ruta `/workspace/sports` (`app.routes.ts` + `app/zenit-sports-page.component.ts`, enlace en `workspace-shell-route-state.service.ts`): `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
+| Deportes hoy (agenda, emparejar canales, elegidos a mano, ⭐ Mis equipos) | pantalla propia del menú (`'sports'` en `navigation.ts`, que también cuenta como vista «guardada» en `isSavedView` para que el canal se abra a pantalla completa y Atrás vuelva a Deportes hoy; `app.tsx`, `page-header.tsx`, icono en `libs/tv/ui/src/icon.tsx`): `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | ruta `/workspace/sports` (`app.routes.ts` + `app/zenit-sports-page.component.ts`, enlace en `workspace-shell-route-state.service.ts`): `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
-| Canal anterior | botón ≡ del mando (`android-shell.ts` → `__zenitTv.previousChannel`) + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
+| Canal anterior | mantener OK a pantalla completa en directo (`zenit-remote.ts`, con aviso las 5 primeras veces al cambiar de canal) y botón ≡ del mando (`android-shell.ts`), ambos → `__zenitTv.previousChannel`; + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
 | Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
