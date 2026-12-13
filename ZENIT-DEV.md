@@ -168,6 +168,11 @@ Limitaciones conocidas:
   `zenit-sport-long`) o «⇄ Cambiar canal»/clic derecho (escritorio). Opciones: `eventChannelOptions`; al elegir,
   `preferChannel` guarda el canal para ese nombre y lo pone primero en `sports.prefer` (vale para todos los eventos con
   ese nombre y va por encima de la regla de «bar»).
+- «A continuación» (13-12): en la tele arriba solo «A continuación · en 2 min» y el círculo, y el título va con su código
+  («T1 · E3 · título», hasta 2 líneas; `episodeCode` de `watch-state.ts` usa «T» en toda la tele); estilos en `zenit-tv.css`
+  (un solo marco dorado, sin el `outline` general de foco). Escritorio: `player-up-next-card.component.*` (código «T1 · E3»
+  sacado de «S01E03», título en 2 líneas). Aviso de actualizar en la tele: sin `disabled` (perdía el foco), barra de
+  descarga y como mucho 6 novedades («…y N más»), porque con el mando no se puede bajar por la lista.
 - Mis equipos: el nombre se compara con los equipos de la agenda («Real Madrid» también marca «Real Madrid
   Castilla»); en eventos sin dos equipos, con el título.
 - Actualizar en la tele: en alguna tele el instalador de Android no se veía a la primera (había que pulsar

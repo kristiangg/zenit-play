@@ -9,6 +9,11 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- El aviso «A continuación» se ve mejor: el título del siguiente capítulo entero (con «T1 · E3»), la cuenta atrás arriba y ya no se sale nada de la tarjeta.
+- [tele] Al actualizar se ve una barra con cómo va la descarga, y el mando no pierde la selección mientras descarga.
+
+## Compilación 25
+
 - [tele] Deportes hoy: «En directo» y los avisos salen a su hora aunque la tele tenga la hora mal.
 - [tele] Deportes hoy: mantén pulsado OK en un partido para verlo por otro de sus canales. Se recuerda para la próxima vez.
 - [ordenador] Deportes hoy: con «⇄ Cambiar canal» en un partido puedes verlo por otro de sus canales. Se recuerda para la próxima vez.

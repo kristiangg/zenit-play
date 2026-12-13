@@ -276,6 +276,7 @@ export const EXACT: Record<string, string> = {
     'Go to playlist': 'Ir a la lista',
     'Playback position': 'Posición',
     'Restoring saved position…': 'Volviendo a donde lo dejaste…',
+    'Up next': 'A continuación',
     'Up next ·': 'A continuación ·',
     'OK to play · Back to hide': 'OK para ver · Atrás para ocultar',
     'Retry saving progress': 'Reintentar guardar el progreso',

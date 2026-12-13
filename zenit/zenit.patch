@@ -2771,6 +2771,96 @@ index c2c25a8..cff6bfe 100644
                          ) : id === 'metadata' ? (
                              <TmdbSettings
                                  key={`tmdb:${phoneRevision}`}
+diff --git a/libs/tv/feature/src/up-next-card.tsx b/libs/tv/feature/src/up-next-card.tsx
+index 9923a3c..60678d6 100644
+--- a/libs/tv/feature/src/up-next-card.tsx
++++ b/libs/tv/feature/src/up-next-card.tsx
+@@ -342,43 +342,54 @@ export function UpNextCard({
+                 </span>
+             )}
+             <span class="tv-up-next__meta">
++                {/* Zenit Play: arriba solo el aviso y la cuenta atrás, para que
++                    quepa; el número del capítulo va con el título. */}
+                 <span class="tv-up-next__eyebrow">
+-                    Up next · {code}
++                    {collapsed || card.countdown
++                        ? `Up next · ${[
++                              collapsed ? code : '',
++                              card.countdown
++                                  ? upNextCountdownLabel(card.remainingSeconds)
++                                  : '',
++                          ]
++                              .filter(Boolean)
++                              .join(' · ')}`
++                        : 'Up next'}
+                     {card.countdown ? (
+-                        <>
+-                            {' '}
+-                            · {upNextCountdownLabel(card.remainingSeconds)}
+-                            <svg
+-                                class="tv-up-next__ring"
+-                                viewBox="0 0 20 20"
+-                                aria-hidden="true"
+-                            >
+-                                <circle
+-                                    class="tv-up-next__ring-track"
+-                                    cx="10"
+-                                    cy="10"
+-                                    r="8"
+-                                    pathLength="100"
+-                                    fill="none"
+-                                    stroke-width="2.5"
+-                                />
+-                                <circle
+-                                    class="tv-up-next__ring-fill"
+-                                    cx="10"
+-                                    cy="10"
+-                                    r="8"
+-                                    pathLength="100"
+-                                    fill="none"
+-                                    stroke-width="2.5"
+-                                    stroke-dashoffset={100 - share * 100}
+-                                />
+-                            </svg>
+-                        </>
++                        <svg
++                            class="tv-up-next__ring"
++                            viewBox="0 0 20 20"
++                            aria-hidden="true"
++                        >
++                            <circle
++                                class="tv-up-next__ring-track"
++                                cx="10"
++                                cy="10"
++                                r="8"
++                                pathLength="100"
++                                fill="none"
++                                stroke-width="2.5"
++                            />
++                            <circle
++                                class="tv-up-next__ring-fill"
++                                cx="10"
++                                cy="10"
++                                r="8"
++                                pathLength="100"
++                                fill="none"
++                                stroke-width="2.5"
++                                stroke-dashoffset={100 - share * 100}
++                            />
++                        </svg>
+                     ) : null}
+                 </span>
+                 {collapsed ? null : (
+                     <>
+-                        <span class="tv-up-next__title">{card.next.title}</span>
++                        <span class="tv-up-next__title">
++                            {card.next.title
++                                ? `${code} · ${card.next.title}`
++                                : code}
++                        </span>
+                         <span class="tv-up-next__hint">
+                             OK to play · Back to hide
+                         </span>
 diff --git a/libs/tv/feature/src/use-content.ts b/libs/tv/feature/src/use-content.ts
 index 746ff61..ace5bf2 100644
 --- a/libs/tv/feature/src/use-content.ts
@@ -3289,6 +3379,21 @@ index 45db2ee..8508356 100644
  }
  
  /** Share of the lead still to run, 1 → 0, for the countdown ring. */
+diff --git a/libs/tv/util/src/watch-state.ts b/libs/tv/util/src/watch-state.ts
+index 626a4ed..c780dba 100644
+--- a/libs/tv/util/src/watch-state.ts
++++ b/libs/tv/util/src/watch-state.ts
+@@ -38,8 +38,9 @@ export const watchLabel = (p?: Progress) =>
+         : watchState(p) === 'in-progress'
+           ? 'Resume'
+           : 'Watch now';
++// Zenit Play: «T» de temporada, en español.
+ export const episodeCode = (item: Media) =>
+-    `S${item.season ?? 1} · E${item.episode ?? 1}`;
++    `T${item.season ?? 1} · E${item.episode ?? 1}`;
+ 
+ /** A span of viewing time in words: "< 1 min", "42 min", "1 h 12 min". */
+ export function formatSpan(seconds: number): string {
 diff --git a/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html b/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html
 index e075468..86c6768 100644
 --- a/libs/ui/components/src/lib/channel-list-container/channel-details-dialog/channel-details-dialog.component.html
@@ -3764,6 +3869,94 @@ index 3e39174..5dd94ad 100644
                  <span
                      class="web-player-diagnostic__divider"
                      aria-hidden="true"
+diff --git a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html
+index 5ac6800..e4168f2 100644
+--- a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html
++++ b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html
+@@ -39,7 +39,7 @@
+         <span class="player-up-next__eyebrow">
+             {{ 'EMBEDDED_MPV.PLAYER.UP_NEXT' | translate }}
+             @if (collapsed()) {
+-                · {{ item().label }}
++                · {{ code() }}
+             }
+             @if (item().showCountdown !== false) {
+                 · {{ countdown().key | translate: countdown().params }}
+@@ -76,7 +76,11 @@
+         </span>
+         @if (!collapsed()) {
+             <span class="player-up-next__title">
+-                {{ item().title || item().label }}
++                @if (item().title) {
++                    {{ code() }} · {{ item().title }}
++                } @else {
++                    {{ code() }}
++                }
+             </span>
+         }
+     </span>
+diff --git a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.scss b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.scss
+index 0a4b064..a9a4105 100644
+--- a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.scss
++++ b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.scss
+@@ -40,7 +40,7 @@
+     display: flex;
+     align-items: center;
+     gap: var(--app-space-3);
+-    max-width: 320px;
++    max-width: 360px;
+     padding: var(--app-space-2) 14px var(--app-space-2) var(--app-space-2);
+     color: var(--pc-text, #e7ecf3);
+     background: var(--pc-glass-bg, rgba(12, 16, 23, 0.72));
+@@ -121,7 +121,8 @@
+     font-size: var(--app-text-2xs);
+     letter-spacing: 0.04em;
+     text-transform: uppercase;
+-    white-space: nowrap;
++    // Zenit Play: si no cabe, baja de línea en vez de salirse de la tarjeta.
++    white-space: normal;
+ }
+ 
+ // Countdown ring: empties from the moment the card appears to the end.
+@@ -158,11 +159,17 @@
+ }
+ 
+ .player-up-next__title {
++    // Zenit Play: el título entero, hasta dos líneas.
++    display: -webkit-box;
++    -webkit-box-orient: vertical;
++    -webkit-line-clamp: 2;
++    line-clamp: 2;
+     overflow: hidden;
+     font-size: var(--app-text-md);
+     font-weight: 600;
++    line-height: 1.25;
+     text-overflow: ellipsis;
+-    white-space: nowrap;
++    white-space: normal;
+ }
+ 
+ .player-up-next__icon {
+diff --git a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.ts b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.ts
+index ebc2427..e027d6a 100644
+--- a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.ts
++++ b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.ts
+@@ -54,6 +54,15 @@ export class PlayerUpNextCardComponent {
+     /** The episode the owed delay belongs to; a new one starts afresh. */
+     private collapseLabel: string | null = null;
+ 
++    /** Zenit Play: «S01E03» → «T1 · E3» (temporada, en español). */
++    readonly code = computed(() =>
++        this.item().label.replace(
++            /^S0*(\d+)\s*E0*(\d+)$/i,
++            (_all, season: string, episode: string) =>
++                `T${season} · E${episode}`
++        ).replace(/^E0*(\d+)$/i, (_all, episode: string) => `E${episode}`)
++    );
++
+     /** Whole seconds under a minute, otherwise whole minutes (at least 1). */
+     readonly countdown = computed(() => {
+         const seconds = Math.max(0, Math.ceil(this.remainingSeconds()));
 diff --git a/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html b/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html
 index 94af7cf..9ce04d7 100644
 --- a/libs/ui/playback/src/lib/portal-inline-player/portal-inline-player.component.html

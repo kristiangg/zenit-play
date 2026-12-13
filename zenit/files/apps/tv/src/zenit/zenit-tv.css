@@ -478,10 +478,40 @@ html.zenit-video-fs #zenit-osd {
 .zenit-update-status:empty {
     display: none;
 }
+.zenit-update-dialog .zenit-update-status {
+    margin-top: 14px;
+    color: var(--zenit-gold, #f5c451);
+    font-weight: 600;
+}
+.zenit-update-progress {
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    overflow: hidden;
+}
+.zenit-update-progress[hidden] {
+    display: none;
+}
+.zenit-update-progress span {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--zenit-gold, #f5c451);
+    transition: width 0.4s ease-out;
+}
 .zenit-update-actions {
     display: flex;
     gap: 14px;
     margin-top: 18px;
+}
+/* Descargando: sigue seleccionado (para el mando) pero se ve en espera. */
+.zenit-update-actions button.zenit-update-busy,
+.zenit-update-actions button.zenit-update-busy:focus {
+    opacity: 0.6;
+}
+.zenit-update-news .zenit-update-more {
+    list-style: none;
+    color: var(--tv-muted);
 }
 
 /* ---- Grabaciones ---- */
@@ -655,16 +685,20 @@ main.live-page { position: relative; }
 .tv-up-next,
 .tv-up-next:focus,
 .tv-up-next:focus-visible {
-    background: rgba(10, 8, 22, 0.5) !important;
+    background: rgba(10, 8, 22, 0.62) !important;
     color: #fff !important;
-    border: 2px solid rgba(255, 255, 255, 0.25) !important;
-    box-shadow: none !important;
-    backdrop-filter: blur(2px);
-    max-width: 620px;
+    border: 3px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+    backdrop-filter: blur(6px);
+    width: 720px;
+    max-width: calc(100vw - 2 * var(--tv-safe-x));
+    box-sizing: border-box;
 }
+/* Seleccionada: un solo marco dorado (sin el recuadro general de foco encima). */
 .tv-up-next:focus,
 .tv-up-next:focus-visible {
-    border-color: rgba(245, 196, 81, 0.85) !important;
+    outline: none !important;
+    border-color: #f5c451 !important;
 }
 .tv-up-next .tv-up-next__eyebrow,
 .tv-up-next .tv-up-next__title,
@@ -672,8 +706,43 @@ main.live-page { position: relative; }
     color: #fff !important;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
-.tv-up-next__thumb {
-    opacity: 0.85;
+.tv-up-next .tv-up-next__meta {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+/* Arriba: «A continuación · en 2 min» y el círculo; nunca se sale del marco
+   (si un día no cabe, baja de línea en vez de salirse). */
+.tv-up-next .tv-up-next__eyebrow {
+    display: block;
+    white-space: normal;
+    color: #f5c451 !important;
+    font-weight: 700;
+}
+.tv-up-next .tv-up-next__ring {
+    margin-left: 10px;
+}
+/* El título con su «T1 · E3», hasta dos líneas. */
+.tv-up-next .tv-up-next__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.tv-up-next .tv-up-next__hint {
+    opacity: 0.8;
+}
+.tv-up-next .tv-up-next__thumb {
+    width: 224px;
+    height: 126px;
+    opacity: 0.9;
+}
+/* Pastilla (cuando se encoge): sin ancho fijo. */
+.tv-up-next.tv-up-next--collapsed {
+    width: auto;
 }
 
 /* Aviso de "mantener OK = favorito". */

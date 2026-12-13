@@ -57,6 +57,11 @@ function show(raw: UpdateInfo): void {
         return el;
     };
     const status = p('', 'zenit-update-status');
+    const progress = document.createElement('div');
+    progress.className = 'zenit-update-progress';
+    progress.hidden = true;
+    const bar = document.createElement('span');
+    progress.append(bar);
     const body = document.createElement('div');
     body.className = 'zenit-catchup-list';
     body.append(p(`Compilación ${info.build} · tienes la ${currentBuild()}`));
@@ -72,7 +77,7 @@ function show(raw: UpdateInfo): void {
                 ''
             )
         );
-    body.append(status);
+    body.append(status, progress);
     const actions = document.createElement('div');
     actions.className = 'zenit-update-actions';
     const button = (label: string, onClick: () => void) => {
@@ -107,8 +112,17 @@ function show(raw: UpdateInfo): void {
     let first: HTMLButtonElement | null = null;
     if (direct) {
         let downloaded = false;
-        const update = button('⬇ Actualizar ahora', () => {
-            update.disabled = true;
+        // Sin «disabled»: en la tele un botón desactivado pierde el foco y el
+        // mando se queda sin nada seleccionado. Mientras trabaja, se ignora OK.
+        let busy = false;
+        const setBusy = (on: boolean) => {
+            busy = on;
+            update.classList.toggle('zenit-update-busy', on);
+            update.setAttribute('aria-disabled', on ? 'true' : 'false');
+        };
+        const update = button('Actualizar ahora', () => {
+            if (busy) return;
+            setBusy(true);
             if (downloaded) {
                 // Ya está descargada: solo se vuelve a abrir el instalador.
                 status.textContent = 'Abriendo el instalador…';
@@ -127,21 +141,27 @@ function show(raw: UpdateInfo): void {
                             ? ` ${Math.floor(((e.done ?? 0) / e.total) * 100)} %`
                             : '';
                     status.textContent = `Descargando la versión nueva…${pct}`;
+                    if (e.total && e.total > 0)
+                        bar.style.width = `${Math.floor(((e.done ?? 0) / e.total) * 100)}%`;
+                    progress.hidden = false;
                 } else if (e.state === 'ready') {
                     downloaded = true;
+                    bar.style.width = '100%';
                     status.textContent = 'Descargada. Abriendo el instalador…';
                 } else if (e.state === 'permission') {
                     status.textContent =
                         'La primera vez, Android pide permiso: activa «Permitir» para Zenit Play, vuelve atrás y pulsa otra vez «Actualizar ahora».';
-                    update.disabled = false;
+                    setBusy(false);
                 } else if (e.state === 'installing') {
                     status.textContent =
                         'Sigue los pasos del instalador y pulsa «Actualizar». Si no lo ves, pulsa «Abrir el instalador».';
-                    update.textContent = '⬆ Abrir el instalador';
-                    update.disabled = false;
+                    update.textContent = 'Abrir el instalador';
+                    progress.hidden = true;
+                    setBusy(false);
                 } else if (e.state === 'error') {
                     status.textContent = `${e.message || 'No se ha podido actualizar'}. Inténtalo otra vez.`;
-                    update.disabled = false;
+                    progress.hidden = true;
+                    setBusy(false);
                 }
             };
     }
@@ -154,15 +174,26 @@ function show(raw: UpdateInfo): void {
     first.focus();
 }
 
+const MAX_NEWS = 6;
+
 function newsList(heading: string, lines: string[]): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'zenit-update-news';
     const h = document.createElement('p');
     h.textContent = heading;
     const ul = document.createElement('ul');
-    for (const line of lines) {
+    // Con el mando no se puede bajar por la lista: como mucho 6 y «…y N más».
+    const shown = lines.length > MAX_NEWS ? lines.slice(0, MAX_NEWS - 1) : lines;
+    for (const line of shown) {
         const li = document.createElement('li');
         li.textContent = line;
+        ul.append(li);
+    }
+    const rest = lines.length - shown.length;
+    if (rest > 0) {
+        const li = document.createElement('li');
+        li.className = 'zenit-update-more';
+        li.textContent = `…y ${rest} ${rest === 1 ? 'novedad más' : 'novedades más'}.`;
         ul.append(li);
     }
     wrap.append(h, ul);
