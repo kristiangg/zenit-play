@@ -126,6 +126,11 @@ desplazada más de 30 min. El resto (guía, recordatorios) sigue usando la hora 
 
 ## Pendiente
 
+Por hacer (cuando el dueño avise, no antes):
+- **App web para iPhone**: que se abra en Safari y se añada a la pantalla de inicio (como una app), con entrada
+  por usuario y contraseña igual que en el resto. Pedido el 13-12-2026; el dueño lo ve bien pero quiere hacerlo
+  más adelante.
+
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
 tele, Mac y Windows, y en la guía. Para que salga «Deportes hoy» hay que poner la dirección del Worker de la
