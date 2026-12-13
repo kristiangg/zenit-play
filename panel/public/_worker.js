@@ -658,6 +658,7 @@ async function handleApi(request, env, url, ctx) {
   }
   if (path === "/api/admin/app-version" && method === "POST") {
     const body = await request.json().catch(() => ({}));
+    const stored = (await env.USERS.get("appversion", "json")) || {};
     const clean = {};
     for (const p of ["android", "mac", "macx64", "windows"]) {
       const v = body[p] || {};
@@ -669,7 +670,13 @@ async function handleApi(request, env, url, ctx) {
         build,
         url: url || undefined,
         code: String(v.code || "").trim().slice(0, 20) || undefined,
-        notes: String(v.notes || "").trim().slice(0, 300) || undefined,
+        notes: String(v.notes || "").trim().slice(0, 1000) || undefined,
+        // Novedades de las últimas compilaciones (las pone zenit/publish.mjs). Si no
+        // llegan (guardar desde el admin), se quedan las que había.
+        changes: (Array.isArray(v.changes) ? v.changes : stored[p]?.changes || [])
+          .map((c) => ({ build: Math.floor(Number(c?.build)), notes: String(c?.notes || "").trim().slice(0, 1000) }))
+          .filter((c) => Number.isFinite(c.build) && c.build > 0 && c.notes)
+          .slice(0, 10),
       };
     }
     await env.USERS.put("appversion", JSON.stringify(clean));

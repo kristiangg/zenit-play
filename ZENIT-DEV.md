@@ -77,6 +77,14 @@ Java de la tele: copiar a un proyecto Android ya generado y
 - Escritorio: `npx esbuild apps/web/src/zenit-sync-desktop.ts --bundle --format=iife --global-name=ZD`
   y probarlo en una página con un `window.electron` falso.
 
+### Novedades de cada versión
+
+`zenit/NOVEDADES.md`, sección «## Próxima versión»: una línea «- » por novedad, en español sencillo («[tele]» o
+«[ordenador]» delante si es solo de una). `publish.mjs` la pone en el panel (`notes` y `changes`, las 10 últimas
+compilaciones) y las apps la enseñan en el aviso de actualizar y, una vez, al abrir ya actualizada (`notesBetween`,
+`newsSinceLastOpen`, clave `zenit.update.seen`). **Cada cambio que llegue a la gente se apunta ahí.** Tras compilar,
+renombrar la sección a «## Compilación N» y abrir otra «## Próxima versión».
+
 ### Subir cambios
 
 1. Copiar a `zenit/files/` los ficheros propios cambiados o nuevos.

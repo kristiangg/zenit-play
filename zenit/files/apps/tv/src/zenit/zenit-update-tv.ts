@@ -6,6 +6,8 @@ import {
     checkForUpdate,
     currentBuild,
     isDirectFile,
+    newsSinceLastOpen,
+    notesBetween,
     snoozeUpdate,
     type UpdateInfo,
 } from '../../../web/src/zenit-update';
@@ -58,7 +60,8 @@ function show(raw: UpdateInfo): void {
     const body = document.createElement('div');
     body.className = 'zenit-catchup-list';
     body.append(p(`Compilación ${info.build} · tienes la ${currentBuild()}`));
-    if (info.notes) body.append(p(info.notes, ''));
+    const news = notesBetween(info, currentBuild(), info.build);
+    if (news.length) body.append(newsList('Qué trae:', news));
     const direct = isDirectFile(info.url, '.apk');
     if (!direct && (info.code || info.url))
         body.append(
@@ -151,6 +154,71 @@ function show(raw: UpdateInfo): void {
     first.focus();
 }
 
+function newsList(heading: string, lines: string[]): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'zenit-update-news';
+    const h = document.createElement('p');
+    h.textContent = heading;
+    const ul = document.createElement('ul');
+    for (const line of lines) {
+        const li = document.createElement('li');
+        li.textContent = line;
+        ul.append(li);
+    }
+    wrap.append(h, ul);
+    return wrap;
+}
+
+/** Una vez, al abrir ya actualizada: «Zenit Play se ha actualizado» con lo nuevo. */
+async function whatsNew(): Promise<void> {
+    const news = await newsSinceLastOpen('android').catch(() => null);
+    if (!news || open || document.querySelector('[data-tv-modal]')) return;
+    open = true;
+    const previous = document.activeElement as HTMLElement | null;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'tv-dialog-backdrop zenit-catchup-backdrop';
+    const box = document.createElement('div');
+    box.className = 'tv-dialog zenit-catchup zenit-update-dialog';
+    box.setAttribute('data-tv-modal', '');
+    box.setAttribute('role', 'dialog');
+    const h = document.createElement('h2');
+    h.textContent = 'Zenit Play se ha actualizado';
+    const body = document.createElement('div');
+    body.className = 'zenit-catchup-list';
+    body.append(newsList('Novedades:', news.lines));
+    const actions = document.createElement('div');
+    actions.className = 'zenit-update-actions';
+    const ok = document.createElement('button');
+    ok.textContent = 'Vale';
+    actions.append(ok);
+    box.append(h, body, actions);
+    backdrop.append(box);
+    await new Promise<void>((resolve) => {
+        const close = () => {
+            document.removeEventListener('keydown', onKey, true);
+            backdrop.remove();
+            open = false;
+            previous?.focus?.();
+            resolve();
+        };
+        const onKey = (event: KeyboardEvent) => {
+            const back =
+                event.keyCode === 461 ||
+                event.keyCode === 10009 ||
+                event.key === 'Escape' ||
+                event.key === 'BrowserBack';
+            if (!back) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            close();
+        };
+        ok.addEventListener('click', close);
+        document.body.append(backdrop);
+        document.addEventListener('keydown', onKey, true);
+        ok.focus();
+    });
+}
+
 /** Comprueba al abrir (con un pequeño margen) y luego cada 12 horas. */
 export function installUpdateCheck(): void {
     if (!isAndroidShell()) return;
@@ -172,7 +240,8 @@ export function installUpdateCheck(): void {
         lastCheck = Date.now();
         void check();
     };
-    setTimeout(checkNow, 6000);
+    // Primero, si se acaba de actualizar, lo nuevo; luego, si hay otra versión.
+    setTimeout(() => void whatsNew().finally(checkNow), 6000);
     setInterval(checkNow, 12 * 60 * 60 * 1000);
     installResume(() => {
         // Al volver a la app (botón de inicio y luego otra vez a Zenit Play).

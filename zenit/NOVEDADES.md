@@ -1,0 +1,17 @@
+# Novedades de Zenit Play
+
+Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar de cada app y, una vez, al abrirla
+ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compilación.
+
+- Cada línea que empieza por «- » es una novedad, en español sencillo y corta (para la gente, no técnica).
+- «- [tele] …» sale solo en Android TV / Fire TV; «- [ordenador] …» solo en Mac y Windows.
+- Después de compilar, la sección se renombra a «## Compilación N» y se empieza otra «## Próxima versión».
+
+## Próxima versión
+
+- [tele] Deportes hoy: «En directo» y los avisos salen a su hora aunque la tele tenga la hora mal.
+- [tele] Deportes hoy: mantén pulsado OK en un partido para verlo por otro de sus canales. Se recuerda para la próxima vez.
+- [ordenador] Deportes hoy: con «⇄ Cambiar canal» en un partido puedes verlo por otro de sus canales. Se recuerda para la próxima vez.
+- Mis equipos: ahora eliges si quieres que te avise antes de sus partidos.
+- Encuentra mejor los canales de LaLiga Hypermotion en tu lista.
+- Al actualizar, te enseña qué hay de nuevo.

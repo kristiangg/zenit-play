@@ -14,8 +14,9 @@
  *   DROPBOX_ANDROID_NAME  nombre del .apk en Dropbox (por defecto Zenit-Play-Android.apk)
  *   ZENIT_PANEL_URL       por defecto https://zenit-play-app.pages.dev
  */
-import { readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const dir = process.argv[2] || 'salida';
 const env = process.env;
@@ -151,6 +152,30 @@ async function panelRequest(path, token, body) {
     return data;
 }
 
+/**
+ * Novedades de esta compilación para una plataforma: las líneas «- …» de
+ * «## Próxima versión» en zenit/NOVEDADES.md («[tele]» solo Android,
+ * «[ordenador]» solo Mac y Windows).
+ */
+function releaseNotes(platform) {
+    let text = '';
+    try {
+        text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'NOVEDADES.md'), 'utf8');
+    } catch {
+        return '';
+    }
+    const section = /^##\s*Próxima versión\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/m.exec(text)?.[1] ?? '';
+    const lines = [];
+    for (const raw of section.split('\n')) {
+        const m = /^\s*-\s+(?:\[(tele|ordenador)\]\s*)?(.+?)\s*$/.exec(raw);
+        if (!m) continue;
+        if (m[1] === 'tele' && platform !== 'android') continue;
+        if (m[1] === 'ordenador' && platform === 'android') continue;
+        lines.push(m[2]);
+    }
+    return lines.join('\n').slice(0, 1000);
+}
+
 const found = readdirSync(dir).filter((f) => FILES[f]);
 if (!found.length) {
     notice('No hay apps que publicar.');
@@ -179,7 +204,18 @@ for (let attempt = 1; ; attempt++) {
     const versions = await panelRequest('/api/admin/app-version', admin);
     for (const [platform, url] of Object.entries(published)) {
         if ((versions[platform]?.build ?? 0) > build) continue; // ya hay una más nueva
-        versions[platform] = { ...(versions[platform] || {}), build, url };
+        const notes = releaseNotes(platform);
+        const before = versions[platform] || {};
+        // Historial corto: así quien se salta versiones ve todo lo nuevo.
+        const changes = (Array.isArray(before.changes) ? before.changes : []).filter((c) => c.build !== build);
+        if (notes) changes.unshift({ build, notes });
+        versions[platform] = {
+            ...before,
+            build,
+            url,
+            ...(notes ? { notes } : {}),
+            changes: changes.slice(0, 10),
+        };
     }
     await panelRequest('/api/admin/app-version', admin, versions);
     await new Promise((r) => setTimeout(r, 1500 + Math.random() * 2500));

@@ -995,3 +995,18 @@ html.zenit-video-fs #zenit-net-toast {
     color: var(--tv-muted);
     font-size: 0.9em;
 }
+
+/* Aviso de actualizar / «se ha actualizado»: lista de novedades. */
+.zenit-update-news p {
+    margin: 10px 0 4px;
+    font-weight: 600;
+}
+.zenit-update-news ul {
+    margin: 0;
+    padding-left: 1.2em;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+.zenit-update-news li {
+    margin: 4px 0;
+}
