@@ -10,6 +10,7 @@ export const EXACT: Record<string, string> = {
     Movies: 'Películas',
     Series: 'Series',
     Favorites: 'Favoritos',
+    'Sports today': 'Deportes hoy',
     History: 'Historial',
     Search: 'Buscar',
     Sources: 'Descargas',

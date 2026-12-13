@@ -289,7 +289,7 @@ index 5dfef7b..1861800 100644
          this.initSettings();
      }
 diff --git a/apps/web/src/app/app.routes.ts b/apps/web/src/app/app.routes.ts
-index 9e39c14..6382c31 100644
+index 9e39c14..9f10e62 100644
 --- a/apps/web/src/app/app.routes.ts
 +++ b/apps/web/src/app/app.routes.ts
 @@ -15,6 +15,7 @@ import {
@@ -309,6 +309,21 @@ index 9e39c14..6382c31 100644
          resolve: {
              settingsReady: settingsReadyResolver,
          },
+@@ -107,6 +110,14 @@ export const routes: Routes = [
+                         (c) => c.WorkspaceDashboardRailsComponent
+                     ),
+             },
++            {
++                // Zenit Play: «Deportes hoy» en la barra lateral.
++                path: 'sports',
++                loadComponent: () =>
++                    import('./zenit-sports-page.component').then(
++                        (c) => c.ZenitSportsPageComponent
++                    ),
++            },
+             {
+                 path: 'sources',
+                 loadComponent: () =>
 diff --git a/apps/web/src/app/services/app-menu-actions.ts b/apps/web/src/app/services/app-menu-actions.ts
 index deaf967..59274e8 100644
 --- a/apps/web/src/app/services/app-menu-actions.ts
@@ -1651,10 +1666,14 @@ index eae893f..11ef978 100644
              </section>
          </section>
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..a3ee65f 100644
+index efdee1c..7a19e85 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
-@@ -16,10 +16,12 @@ import { mainNavigation } from './navigation';
+@@ -13,13 +13,16 @@ import { usePlayerControls } from './player-controls';
+ import { useEffect, useRef } from 'preact/hooks';
+ import { useTv } from './use-tv';
+ import { mainNavigation } from './navigation';
++import { ZenitSports } from './zenit-sports';
  import { Sources } from './forms';
  import { Settings } from './settings';
  import type { TvBuildInfo } from './about';
@@ -1667,7 +1686,7 @@ index efdee1c..a3ee65f 100644
  import { Live } from './live';
  import { Backdrop, TvIcon } from '@iptvnator/tv/ui';
  import { useMetadata } from './use-metadata';
-@@ -34,7 +36,7 @@ import type { FilmographyMemory } from './use-filmography-search';
+@@ -34,7 +37,7 @@ import type { FilmographyMemory } from './use-filmography-search';
  export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
      const personMemory = useRef<FilmographyMemory>(new WeakMap());
      const settingsMemory = useRef<SettingsMemory>({
@@ -1676,7 +1695,7 @@ index efdee1c..a3ee65f 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +96,73 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +97,73 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -1750,7 +1769,7 @@ index efdee1c..a3ee65f 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +314,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +315,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -1760,6 +1779,15 @@ index efdee1c..a3ee65f 100644
                  ) : r.view === 'settings' ? (
                      <Settings
                          tv={tv}
+@@ -261,6 +332,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+                         openGuide={overlay.openGuide}
+                         openGrid={overlay.openGrid}
+                     />
++                ) : r.view === 'sports' ? (
++                    <ZenitSports />
+                 ) : r.view === 'favorites' ? (
+                     <Favorites tv={tv} actions={homeActions} />
+                 ) : r.view === 'history' ? (
 diff --git a/libs/tv/feature/src/detail.tsx b/libs/tv/feature/src/detail.tsx
 index f3df4c4..0d2df24 100644
 --- a/libs/tv/feature/src/detail.tsx
@@ -2439,8 +2467,29 @@ index 272bdb4..69ac37e 100644
                          </div>
                          {current?.kind !== 'live' ? (
                              <label class="seek">
+diff --git a/libs/tv/feature/src/navigation.ts b/libs/tv/feature/src/navigation.ts
+index d480260..db91794 100644
+--- a/libs/tv/feature/src/navigation.ts
++++ b/libs/tv/feature/src/navigation.ts
+@@ -2,6 +2,7 @@ import type { Kind, Media } from '@iptvnator/tv/util';
+ export type View =
+     | 'home'
+     | 'live'
++    | 'sports'
+     | 'movies'
+     | 'series'
+     | 'favorites'
+@@ -14,6 +15,8 @@ export type View =
+ export const mainNavigation: [View, string][] = [
+     ['home', 'Home'],
+     ['live', 'TV'],
++    // Zenit Play: «Deportes hoy» (libs/tv/feature/src/zenit-sports.tsx).
++    ['sports', 'Sports today'],
+     ['movies', 'Movies'],
+     ['series', 'Series'],
+     ['favorites', 'Favorites'],
 diff --git a/libs/tv/feature/src/page-header.tsx b/libs/tv/feature/src/page-header.tsx
-index ed1807d..9a6f9c2 100644
+index ed1807d..270f619 100644
 --- a/libs/tv/feature/src/page-header.tsx
 +++ b/libs/tv/feature/src/page-header.tsx
 @@ -1,3 +1,4 @@
@@ -2448,7 +2497,14 @@ index ed1807d..9a6f9c2 100644
  import { TvSelect } from '@iptvnator/tv/ui';
  import { TvModel } from './use-tv';
  import { FavoriteSources, favoritesFor } from './favorites';
-@@ -29,12 +30,17 @@ export function PageHeader({
+@@ -23,18 +24,24 @@ export function PageHeader({
+         history: 'History',
+         search: 'Find your next story.',
+         live: 'Live television',
++        sports: 'Sports today',
+         sources: 'Sources',
+         settings: 'Settings',
+         home: '',
          detail: '',
          person: '',
      }[view];
@@ -2498,17 +2554,16 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
-index 9549f9f..3f073af 100644
+index 9549f9f..6d4bbb2 100644
 --- a/libs/tv/feature/src/screens.tsx
 +++ b/libs/tv/feature/src/screens.tsx
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,5 @@
  import { RecentChannels } from './recent-channels';
-+import { ZenitSports } from './zenit-sports';
 +import { newEpisodeSeries } from './zenit-new-episodes';
  import type { HomeFeature } from './use-home-feature';
  import { storedMediaPoster } from '@iptvnator/tv/data-access';
  import { CatalogOrder, CatalogSortNotice } from './catalog-order';
-@@ -36,6 +38,8 @@ export function Home({
+@@ -36,6 +37,8 @@ export function Home({
          tv.data.sources.find((s) => s.id === tv.data.activeId)?.name ??
          'Selected source';
      const rails: [string, string, Media[]][] = [
@@ -2517,7 +2572,7 @@ index 9549f9f..3f073af 100644
          [
              'favorite-channels',
              'Favorite channels',
-@@ -59,14 +63,15 @@ export function Home({
+@@ -59,14 +62,15 @@ export function Home({
                  .slice(-12)
                  .reverse(),
          ],
@@ -2535,19 +2590,16 @@ index 9549f9f..3f073af 100644
              tv.home.filter((m) => m.kind === 'series'),
          ],
          [
-@@ -89,8 +94,10 @@ export function Home({
-                 detailsBusy={detailsBusy}
+@@ -90,7 +94,7 @@ export function Home({
                  compact={tv.data.layout === 'shelf'}
              />
-+            {/* Zenit Play: agenda deportiva de hoy. */}
-+            <ZenitSports />
              {history.length ? (
 -                <section>
 +                <section data-rail="continue">
                      <h2>Continue watching</h2>
                      <HorizontalRail label="Continue watching">
                          <div class="rail" data-tv-horizontal>
-@@ -110,7 +117,7 @@ export function Home({
+@@ -110,7 +114,7 @@ export function Home({
              {rails
                  .filter(([, , list]) => list.length)
                  .map(([railId, title, list]) => (
@@ -3089,6 +3141,18 @@ index dd87fce..7ed8b83 100644
              </span>
          </button>
      );
+diff --git a/libs/tv/ui/src/icon.tsx b/libs/tv/ui/src/icon.tsx
+index 06972e0..253ba6c 100644
+--- a/libs/tv/ui/src/icon.tsx
++++ b/libs/tv/ui/src/icon.tsx
+@@ -1,6 +1,7 @@
+ const paths: Record<string, string> = {
+     home: 'M3 11 12 3 21 11 M5 10v11h5v-7h4v7h5V10',
+     live: 'M3 5h18v14H3z M8 22h8 M8 2l4 3 4-3',
++    sports: 'M8 21h8 M12 17v4 M7 4h10v5a5 5 0 0 1-10 0z M7 6H4a3 3 0 0 0 3 4 M17 6h3a3 3 0 0 1-3 4',
+     movies: 'M3 4h18v17H3z M3 9h18 M7 4l3 5 M14 4l3 5',
+     series: 'M3 3h8v8H3z M14 3h7v8h-7z M3 14h8v7H3z M14 14h7v7h-7z',
+     favorites: 'M12 21S2 15 2 8a5 5 0 0 1 10-1A5 5 0 0 1 22 8c0 7-10 13-10 13z',
 diff --git a/libs/tv/ui/src/resume-card.tsx b/libs/tv/ui/src/resume-card.tsx
 index ef7b27b..5e49242 100644
 --- a/libs/tv/ui/src/resume-card.tsx
@@ -3776,6 +3840,27 @@ index 3a9a218..8668e15 100644
          if (isXtreamAccountPlaylist(playlist)) {
              const isActivePlaylist =
                  this.routeState.activePlaylist()?._id === playlist._id;
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
+index 539cc51..2595eef 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
+@@ -73,6 +73,16 @@ export class WorkspaceShellRouteStateService {
+             });
+         }
+ 
++        // Zenit Play: «Deportes hoy» (apps/web/src/zenit-sports-desktop.ts).
++        if (this.runtime.isElectron) {
++            links.push({
++                icon: 'sports_soccer',
++                tooltip: 'Deportes hoy',
++                path: ['/workspace/sports'],
++                exact: true,
++            });
++        }
++
+         links.push({
+             icon: 'library_books',
+             tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..986421c 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

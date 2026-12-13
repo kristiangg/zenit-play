@@ -17,6 +17,7 @@ import {
     isLive,
     loadAgenda,
     loadKnownTeams,
+    preferredChannels,
     readSportFilter,
     readTeams,
     saveChoice,
@@ -125,7 +126,7 @@ async function openEvent(event: SportsEvent): Promise<void> {
     const found = channelForEvent(event, list);
     const channel =
         found?.channel ??
-        (await pickChannel(event.canales[0] ?? event.titulo, list));
+        (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
     tv()?.open?.(channel.media);
 }
@@ -263,6 +264,7 @@ export function installSportsTv(): void {
         readSportFilter,
         writeSportFilter,
         hidden: () => kidsOn(),
+        channelsText: (e: SportsEvent) => preferredChannels(e).join(' · '),
         // Se cargan los canales por detrás para que el primer OK sea rápido.
         warm: () => void channels().catch(() => undefined),
     };

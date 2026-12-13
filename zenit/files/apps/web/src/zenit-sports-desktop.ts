@@ -18,6 +18,7 @@ import {
     isLive,
     loadAgenda,
     loadKnownTeams,
+    preferredChannels,
     readSportFilter,
     readTeams,
     saveChoice,
@@ -46,7 +47,8 @@ interface ContentRow {
     poster_url?: string | null;
 }
 
-const HOST = 'lib-workspace-dashboard-rails';
+// Pantalla propia en la barra lateral (ruta /workspace/sports, app/zenit-sports-page.component.ts).
+const HOST = 'zenit-sports-page';
 const BOX = 'zenit-sports-box';
 const LIST_FRESH = 30 * 60 * 1000;
 
@@ -185,7 +187,7 @@ async function openEvent(router: Router, event: SportsEvent): Promise<void> {
     const found = channelForEvent(event, list);
     const channel =
         found?.channel ??
-        (await pickChannel(event.canales[0] ?? event.titulo, list));
+        (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
     const target = buildXtreamNavigationTarget({
         playlistId: playlistId(),
@@ -313,21 +315,44 @@ async function manageChannels(events: SportsEvent[]): Promise<void> {
 // ---------------------------------------------------------------- pintar
 
 let agenda: SportsAgenda | null = null;
+let agendaFailed = false;
 
 function render(router: Router): void {
     const host = document.querySelector(HOST);
     const old = document.querySelector(`.${BOX}`);
     const pending = agenda ? upcoming(agenda.events) : [];
-    if (!host || kidsOnDesktop() || !pending.length) {
+    if (!host) {
         old?.remove();
+        document.querySelector('.zenit-sports-msg')?.remove();
         return;
     }
+    const empty = kidsOnDesktop()
+        ? 'Deportes hoy no está disponible en el modo peques.'
+        : agendaFailed
+          ? 'Ahora mismo no se puede leer la agenda. Vuelve a probar en un rato.'
+          : !agenda
+            ? 'Cargando la agenda de hoy…'
+            : !pending.length
+              ? 'Hoy ya no quedan más deportes en la agenda.'
+              : '';
+    let msg = host.querySelector<HTMLElement>('.zenit-sports-msg');
+    if (empty) {
+        old?.remove();
+        if (!msg) {
+            msg = document.createElement('section');
+            msg.className = `${BOX}-empty zenit-sports-msg`;
+            host.prepend(msg);
+        }
+        msg.innerHTML = `<h2>Deportes hoy</h2><p>${esc(empty)}</p>`;
+        return;
+    }
+    msg?.remove();
     const names = new Set(pending.map((e) => e.deporte));
     const saved = readSportFilter();
     const active = saved && names.has(saved) ? saved : '';
     const shown = favoritesFirst(
         active ? pending.filter((e) => e.deporte === active) : pending
-    ).slice(0, 60);
+    ).slice(0, 120);
     const chips = agenda!.sports.filter((s) => names.has(s.name));
     const html = `<h2>Deportes hoy${agenda!.stale ? ' · sin actualizar' : ''}</h2>
         <div class="zenit-sports-chips">
@@ -345,7 +370,7 @@ function render(router: Router): void {
                 <span class="when">${favoriteOf(e) ? '⭐ ' : ''}${e.emoji} ${esc(whenText(e))}</span>
                 <strong>${esc(e.titulo)}</strong>
                 ${e.competicion ? `<small>${esc(e.competicion)}</small>` : ''}
-                <small class="ch">📺 ${esc(e.canales.join(' · '))}</small></button>`
+                <small class="ch">📺 ${esc(preferredChannels(e).join(' · '))}</small></button>`
             )
             .join('')}</div>`;
     let box = old as HTMLElement | null;
@@ -382,7 +407,9 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 .zenit-sports-chips,.zenit-sports-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .zenit-sports-chips button{flex:0 0 auto;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.12);color:inherit;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
 .zenit-sports-chips button.on{background:#6d5dfc;border-color:#6d5dfc;color:#fff}
-.zenit-sports-row{margin-top:8px}
+.zenit-sports-row{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;overflow:visible}
+.${BOX} h2,.zenit-sports-msg h2{font-size:24px}
+.zenit-sports-msg{margin:8px 24px 20px}.zenit-sports-msg p{opacity:.7}
 .zenit-sport-card{flex:0 0 250px;display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid rgba(127,127,127,.3);background:rgba(127,127,127,.1);color:inherit;border-radius:12px;padding:12px;font:inherit;cursor:pointer}
 .zenit-sport-card:hover,.zenit-sport-card:focus-visible{border-color:#6d5dfc;outline:none;background:rgba(109,93,252,.15)}
 .zenit-sport-card .when{font-weight:700;font-size:13px;color:#8f84ff}
@@ -413,12 +440,16 @@ export function installSportsDesktop(appRef: ApplicationRef): void {
         loadAgenda(force)
             .then((a) => {
                 agenda = a;
+                agendaFailed = !a;
                 render(router);
             })
-            .catch(() => undefined);
+            .catch(() => {
+                agendaFailed = !agenda;
+                render(router);
+            });
     void load();
     setInterval(() => void load(), 10 * 60 * 1000);
-    // Inicio se vuelve a crear al entrar: se mira cada segundo si hay que ponerlo.
+    // La pantalla se vuelve a crear al entrar: se mira cada segundo si hay que ponerlo.
     setInterval(() => {
         const host = document.querySelector(HOST);
         const box = document.querySelector(`.${BOX}`);

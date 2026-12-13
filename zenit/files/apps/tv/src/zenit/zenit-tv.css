@@ -113,6 +113,11 @@
 
 aside {
     background: #120e20 !important;
+    /* Un poco más ancho para «Deportes hoy». */
+    width: 256px !important;
+}
+main {
+    margin-left: 256px !important;
 }
 /* Sin "configurar desde el móvil" (necesita un servidor casero). */
 .phone-setup {
@@ -774,6 +779,7 @@ body.zenit-kids [data-rail^='favorite'],
 body.zenit-kids [data-rail^='saved'],
 body.zenit-kids [data-rail='new-episodes'],
 body.zenit-kids section[aria-label='Recent channels'],
+body.zenit-kids [data-focus='nav:sports'],
 body.zenit-kids [data-focus='nav:favorites'],
 body.zenit-kids [data-focus='nav:history'],
 body.zenit-kids [data-focus='nav:downloads'],
@@ -893,6 +899,26 @@ html.zenit-video-fs #zenit-net-toast {
     outline: var(--tv-focus-width, 4px) solid var(--app-focus-ring-color);
     outline-offset: 3px;
 }
+.zenit-sports-page {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+.zenit-sports-empty {
+    color: var(--tv-muted);
+    font-size: var(--tv-type-body);
+}
+.zenit-sports-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 24px;
+    padding: 12px 4px 40px;
+}
+.zenit-sports-grid > .channel-card.zenit-sport-card {
+    width: auto;
+    min-width: 0;
+    margin: 0;
+}
 .channel-card.zenit-sport-card {
     flex: 0 0 auto;
     width: 400px;
@@ -905,11 +931,15 @@ html.zenit-video-fs #zenit-net-toast {
     text-align: left;
 }
 .zenit-sport-card strong {
+    /* Los nombres largos pasan a la línea siguiente (no se salen de la tarjeta). */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100%;
     font-family: var(--tv-font-sans);
     font-size: var(--tv-type-meta);
     line-height: 1.2;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }

@@ -100,7 +100,7 @@ Java de la tele: copiar a un proyecto Android ya generado y
 | Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
 | Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
 | Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |
-| Deportes hoy (agenda, emparejar canales, elegidos a mano, ⭐ Mis equipos) | `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
+| Deportes hoy (agenda, emparejar canales, elegidos a mano, ⭐ Mis equipos) | pantalla propia del menú (`'sports'` en `navigation.ts`, `app.tsx`, `page-header.tsx`, icono en `libs/tv/ui/src/icon.tsx`): `zenit-sports-tv.ts`, `libs/tv/feature/src/zenit-sports.tsx` | ruta `/workspace/sports` (`app.routes.ts` + `app/zenit-sports-page.component.ts`, enlace en `workspace-shell-route-state.service.ts`): `apps/web/src/zenit-sports-desktop.ts` (común: `zenit-sports.ts`) |
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
 | Canal anterior | botón ≡ del mando (`android-shell.ts` → `__zenitTv.previousChannel`) + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
@@ -137,6 +137,8 @@ Limitaciones conocidas:
 - Recordatorios: solo avisan con la app abierta (no hay notificación del sistema con la app cerrada; el dueño
   prefirió dejarlo así). Llegan a otro aparato con la sincronización (tele: hasta ~15 min; escritorio: 20 s
   tras el cambio, y al abrir la app).
+- Deportes hoy: los canales con la palabra «bar» (LaLiga TV Bar) van después de los demás del mismo evento
+  (`preferredChannels`/`channelForEvent`); solo se usan si no hay otro en la lista.
 - Mis equipos: el nombre se compara con los equipos de la agenda («Real Madrid» también marca «Real Madrid
   Castilla»); en eventos sin dos equipos, con el título.
 - Actualizar en la tele: en alguna tele el instalador de Android no se veía a la primera (había que pulsar

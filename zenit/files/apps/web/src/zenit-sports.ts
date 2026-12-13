@@ -317,22 +317,44 @@ export function localChoices(): SportsChoices | undefined {
 }
 
 /**
+ * Los canales «Bar» (LaLiga TV Bar…) son para bares: si el evento también va
+ * por otro (DAZN LaLiga, Movistar LaLiga…), ese va antes. Si solo va por el
+ * de bares, se usa ese.
+ */
+const isBarChannel = (name: string): boolean =>
+    channelWords(name).includes('bar');
+
+/** Canales del evento en orden de preferencia (el de bares, al final). */
+export function preferredChannels(event: SportsEvent): string[] {
+    return [
+        ...event.canales.filter((n) => !isBarChannel(n)),
+        ...event.canales.filter((n) => isBarChannel(n)),
+    ];
+}
+
+/**
  * Canal de la lista para un evento: primero lo elegido a mano, después el que
- * mejor encaja, mirando sus canales en orden. `find` busca una clave en la lista.
+ * mejor encaja, mirando sus canales en orden (los de bares solo si no hay otro).
  */
 export function channelForEvent<T extends { key: string; title: string }>(
     event: SportsEvent,
     list: T[]
 ): { channel: T; agendaChannel: string } | undefined {
     const byKey = new Map(list.map((c) => [c.key, c]));
-    for (const name of event.canales) {
-        const chosen = choiceFor(name);
-        const hit = chosen && byKey.get(chosen.key);
-        if (hit) return { channel: hit, agendaChannel: name };
-    }
-    for (const name of event.canales) {
-        const hit = bestChannel(name, list);
-        if (hit) return { channel: hit, agendaChannel: name };
+    const tiers = [
+        event.canales.filter((n) => !isBarChannel(n)),
+        event.canales.filter((n) => isBarChannel(n)),
+    ];
+    for (const names of tiers) {
+        for (const name of names) {
+            const chosen = choiceFor(name);
+            const hit = chosen && byKey.get(chosen.key);
+            if (hit) return { channel: hit, agendaChannel: name };
+        }
+        for (const name of names) {
+            const hit = bestChannel(name, list);
+            if (hit) return { channel: hit, agendaChannel: name };
+        }
     }
     return undefined;
 }
@@ -508,7 +530,7 @@ export function remindFavorites(events: SportsEvent[], now = Date.now()): void {
         addReminder({
             id,
             title: e.titulo,
-            channelTitle: e.canales[0] ?? '',
+            channelTitle: preferredChannels(e)[0] ?? '',
             start: e.start,
             end: e.start + 150 * 60 * 1000,
             event: e,

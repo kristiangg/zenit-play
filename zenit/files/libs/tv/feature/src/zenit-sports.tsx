@@ -1,8 +1,9 @@
 /**
- * Zenit Play: «Deportes hoy» en Inicio (tele).
+ * Zenit Play: pantalla «Deportes hoy» (menú lateral de la tele).
  *
- * Agenda de hoy de todos los deportes con un selector de deporte. OK en un
- * evento pone el canal de tu lista que lo emite (apps/tv/src/zenit/zenit-sports-tv.ts).
+ * Agenda de hoy de todos los deportes con un selector de deporte y las tarjetas
+ * en cuadrícula. OK en un evento pone el canal de tu lista que lo emite
+ * (apps/tv/src/zenit/zenit-sports-tv.ts).
  */
 import { useEffect, useState } from 'preact/hooks';
 import { HorizontalRail } from '@iptvnator/tv/ui';
@@ -18,6 +19,7 @@ interface SportsEvent {
     canales: string[];
 }
 interface Agenda {
+    at?: number;
     sports: { name: string; emoji: string; count: number }[];
     events: SportsEvent[];
     stale?: boolean;
@@ -36,6 +38,8 @@ interface SportsApi {
     writeSportFilter(name: string): void;
     hidden(): boolean;
     warm(): void;
+    /** Canales del evento, el preferido primero (DAZN/Movistar antes que «Bar»). */
+    channelsText(e: SportsEvent): string;
 }
 
 const api = () =>
@@ -47,6 +51,7 @@ export function ZenitSports() {
     const [agenda, setAgenda] = useState<Agenda | null>(null);
     const [filter, setFilter] = useState(() => sports?.readSportFilter() ?? '');
     const [, tick] = useState(0);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         if (!sports || sports.hidden()) return;
@@ -54,8 +59,12 @@ export function ZenitSports() {
         const load = () =>
             sports
                 .load()
-                .then((a) => alive && setAgenda(a))
-                .catch(() => undefined);
+                .then((a) => {
+                    if (!alive) return;
+                    setAgenda(a);
+                    setFailed(!a);
+                })
+                .catch(() => alive && setFailed(true));
         void load();
         sports.warm();
         // Cada minuto se repinta («En directo») y cada 10 se pide de nuevo.
@@ -74,9 +83,27 @@ export function ZenitSports() {
         };
     }, []);
 
-    if (!sports || sports.hidden() || !agenda) return null;
+    if (!sports || sports.hidden())
+        return (
+            <p class="zenit-sports-empty">
+                Deportes hoy no está disponible en el modo peques.
+            </p>
+        );
+    if (!agenda)
+        return (
+            <p class="zenit-sports-empty">
+                {failed
+                    ? 'Ahora mismo no se puede leer la agenda. Vuelve a probar en un rato.'
+                    : 'Cargando la agenda de hoy…'}
+            </p>
+        );
     const pending = sports.upcoming(agenda.events);
-    if (!pending.length) return null;
+    if (!pending.length)
+        return (
+            <p class="zenit-sports-empty">
+                Hoy ya no quedan más deportes en la agenda.
+            </p>
+        );
     const names = new Set(pending.map((e) => e.deporte));
     const active = filter && names.has(filter) ? filter : '';
     const shown = sports.favoritesFirst(
@@ -90,17 +117,20 @@ export function ZenitSports() {
 
     return (
         <section
-            data-rail="zenit-sports"
-            class="zenit-sports"
+            class="zenit-sports zenit-sports-page"
             aria-label="Deportes hoy"
         >
-            <h2>Deportes hoy{agenda.stale ? ' · sin actualizar' : ''}</h2>
+            {agenda.stale ? (
+                <p class="zenit-sports-empty">
+                    Sin actualizar: se enseña la última agenda de hoy.
+                </p>
+            ) : null}
             <HorizontalRail label="Elegir deporte">
                 <div class="rail zenit-sports-chips" data-tv-horizontal>
                     <button
                         class="zenit-sport-chip"
                         aria-pressed={!active}
-                        data-focus='["home","zenit-sports-chip",""]'
+                        data-focus='["sports","chip",""]'
                         onClick={() => choose('')}
                     >
                         Todos ({pending.length})
@@ -111,8 +141,8 @@ export function ZenitSports() {
                             class="zenit-sport-chip"
                             aria-pressed={active === s.name}
                             data-focus={JSON.stringify([
-                                'home',
-                                'zenit-sports-chip',
+                                'sports',
+                                'chip',
                                 s.name,
                             ])}
                             onClick={() => choose(s.name)}
@@ -122,48 +152,40 @@ export function ZenitSports() {
                     ))}
                     <button
                         class="zenit-sport-chip zenit-sport-chip-tools"
-                        data-focus='["home","zenit-sports-chip","teams"]'
+                        data-focus='["sports","chip","teams"]'
                         onClick={() => void sports.manageTeams(pending)}
                     >
                         ⭐ Mis equipos
                     </button>
                     <button
                         class="zenit-sport-chip zenit-sport-chip-tools"
-                        data-focus='["home","zenit-sports-chip","channels"]'
+                        data-focus='["sports","chip","channels"]'
                         onClick={() => void sports.manageChannels(pending)}
                     >
                         📺 Canales
                     </button>
                 </div>
             </HorizontalRail>
-            <HorizontalRail label="Deportes hoy">
-                <div class="rail" data-tv-horizontal>
-                    {shown.slice(0, 60).map((e) => (
-                        <button
-                            key={e.id}
-                            class={`channel-card zenit-sport-card${sports.isLive(e) ? ' is-live' : ''}${sports.isFavorite(e) ? ' is-fav' : ''}`}
-                            data-focus={JSON.stringify([
-                                'home',
-                                'zenit-sports',
-                                e.id,
-                            ])}
-                            onClick={() => void sports.openEvent(e)}
-                        >
-                            <span class="zenit-sport-when">
-                                {sports.isFavorite(e) ? '⭐ ' : ''}
-                                {e.emoji} {sports.whenText(e)}
-                            </span>
-                            <strong>{e.titulo}</strong>
-                            {e.competicion ? (
-                                <small>{e.competicion}</small>
-                            ) : null}
-                            <small class="zenit-sport-channels">
-                                📺 {e.canales.join(' · ')}
-                            </small>
-                        </button>
-                    ))}
-                </div>
-            </HorizontalRail>
+            <div class="zenit-sports-grid">
+                {shown.slice(0, 120).map((e) => (
+                    <button
+                        key={e.id}
+                        class={`channel-card zenit-sport-card${sports.isLive(e) ? ' is-live' : ''}${sports.isFavorite(e) ? ' is-fav' : ''}`}
+                        data-focus={JSON.stringify(['sports', 'event', e.id])}
+                        onClick={() => void sports.openEvent(e)}
+                    >
+                        <span class="zenit-sport-when">
+                            {sports.isFavorite(e) ? '⭐ ' : ''}
+                            {e.emoji} {sports.whenText(e)}
+                        </span>
+                        <strong>{e.titulo}</strong>
+                        {e.competicion ? <small>{e.competicion}</small> : null}
+                        <small class="zenit-sport-channels">
+                            📺 {sports.channelsText(e)}
+                        </small>
+                    </button>
+                ))}
+            </div>
         </section>
     );
 }
