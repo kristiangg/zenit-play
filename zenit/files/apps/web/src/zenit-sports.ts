@@ -16,6 +16,7 @@ import {
     knownReminder,
     readEntries,
     removeReminder,
+    setReminderSkip,
 } from './zenit-reminders';
 import { appNow } from './zenit-now';
 
@@ -57,6 +58,8 @@ export interface SportsChoices {
      * por varios: el último elegido con «Cambiar canal», el primero.
      */
     prefer?: string[];
+    /** Avisar antes de los partidos de «Mis equipos» (si falta, sí). */
+    notify?: boolean;
 }
 
 const user = (): string => {
@@ -313,6 +316,9 @@ export function applyRemoteChoices(remote: SportsChoices | undefined): boolean {
         ...(Array.isArray(remote.teams) ? { teams: [...remote.teams] } : {}),
         ...(Array.isArray(remote.prefer)
             ? { prefer: [...remote.prefer] }
+            : {}),
+        ...(typeof remote.notify === 'boolean'
+            ? { notify: remote.notify }
             : {}),
     });
     window.dispatchEvent(new Event('zenit-sports-remote'));
@@ -625,7 +631,23 @@ export function remindFavorites(events: SportsEvent[], now = appNow()): void {
 }
 
 /** Cada 15 min (y al cambiar «Mis equipos») mira la agenda para poner recordatorios. */
+/** ¿Avisar antes de los partidos de «Mis equipos»? (en la cuenta, para todos los aparatos) */
+export function favoriteAlerts(): boolean {
+    return readChoices().notify !== false;
+}
+
+export function setFavoriteAlerts(on: boolean): void {
+    const c = readChoices();
+    c.notify = on;
+    c.at = Date.now();
+    writeChoices(c);
+    window.dispatchEvent(new Event('zenit-sports-changed'));
+}
+
 export function installFavoriteReminders(): void {
+    // Con los avisos quitados, los de «Mis equipos» se quedan callados (los
+    // puestos a mano desde la guía siguen avisando).
+    setReminderSkip((r) => !!r.team && !favoriteAlerts());
     const run = () => {
         if (!readTeams().length) return;
         void loadAgenda()

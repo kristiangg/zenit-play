@@ -154,6 +154,8 @@ Limitaciones conocidas:
   tras el cambio, y al abrir la app).
 - Deportes hoy: los canales con la palabra «bar» (LaLiga TV Bar) van después de los demás del mismo evento
   (`preferredChannels`/`channelForEvent`); solo se usan si no hay otro en la lista.
+- Mis equipos, avisos Sí/No (13-12): `sports.notify` (falta = sí), `favoriteAlerts`/`setFavoriteAlerts`; con No los
+  recordatorios con `team` no avisan (`setReminderSkip` en `zenit-reminders.ts`), pero se siguen creando.
 - Deportes hoy, «Cambiar canal» (13-12): mantener OK en la tarjeta (tele; `toggleFavorite` de `zenit-remote.ts` lanza
   `zenit-sport-long`) o «⇄ Cambiar canal»/clic derecho (escritorio). Opciones: `eventChannelOptions`; al elegir,
   `preferChannel` guarda el canal para ese nombre y lo pone primero en `sports.prefer` (vale para todos los eventos con

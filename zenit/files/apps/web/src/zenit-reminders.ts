@@ -230,13 +230,24 @@ function readFired(): string[] {
  * Mira cada 15 s si toca avisar. `notify` enseña el aviso (con «Ver ahora»).
  * Cada aparato avisa una vez de cada uno (aunque se abra con el programa ya empezado).
  */
+let skip: (r: Reminder) => boolean = () => false;
+
+/** Recordatorios que no deben avisar ahora (p. ej. «Mis equipos» con los avisos quitados). */
+export function setReminderSkip(fn: (r: Reminder) => boolean): void {
+    skip = fn;
+}
+
 export function installReminders(notify: (r: Reminder) => void): void {
     const check = () => {
         const now = appNow();
         const list = reminders();
         const fired = new Set(readFired());
         const due = list.filter(
-            (r) => r.start - EARLY <= now && r.end > now && !fired.has(r.id)
+            (r) =>
+                r.start - EARLY <= now &&
+                r.end > now &&
+                !fired.has(r.id) &&
+                !skip(r)
         );
         if (!due.length && fired.size <= 200) return;
         for (const r of due) fired.add(r.id);

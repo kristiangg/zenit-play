@@ -12,6 +12,7 @@ import {
     channelForEvent,
     choiceFor,
     eventChannelOptions,
+    favoriteAlerts,
     favoriteOf,
     favoritesFirst,
     installFavoriteReminders,
@@ -25,6 +26,7 @@ import {
     saveChoice,
     saveTeams,
     searchTeams,
+    setFavoriteAlerts,
     similarChannels,
     teamsToday,
     upcoming,
@@ -244,13 +246,16 @@ async function manageTeams(events: SportsEvent[]): Promise<void> {
         const labels = [
             '➕ Elegir de los que juegan hoy…',
             '🔍 Buscar un equipo (aunque hoy no juegue)…',
+            favoriteAlerts()
+                ? '🔔 Avisarme de sus partidos: Sí (pulsa para quitar)'
+                : '🔕 Avisarme de sus partidos: No (pulsa para poner)',
             ...teams.map((t) => `✖ Quitar ${t}`),
         ];
         const i = await choose(
             '⭐ Mis equipos',
             labels,
             teams.length
-                ? 'Sus partidos salen los primeros en Deportes hoy y te aviso antes de que empiecen, en todos tus aparatos.'
+                ? `Sus partidos salen los primeros en Deportes hoy${favoriteAlerts() ? ' y te aviso antes de que empiecen' : ''}, en todos tus aparatos.`
                 : 'Elige tus equipos: sus partidos saldrán los primeros y te avisaré antes de que empiecen.'
         );
         if (i < 0) return;
@@ -298,7 +303,17 @@ async function manageTeams(events: SportsEvent[]): Promise<void> {
             add(j < hits.length ? hits[j].name : text);
             continue;
         }
-        const team = teams[i - 2];
+        if (i === 2) {
+            const on = !favoriteAlerts();
+            setFavoriteAlerts(on);
+            toast(
+                on
+                    ? '🔔 Te avisaré antes de los partidos de tus equipos'
+                    : '🔕 Ya no te avisaré de los partidos de tus equipos'
+            );
+            continue;
+        }
+        const team = teams[i - 3];
         saveTeams(teams.filter((t) => t !== team));
         toast(`${team} quitado de Mis equipos`);
     }

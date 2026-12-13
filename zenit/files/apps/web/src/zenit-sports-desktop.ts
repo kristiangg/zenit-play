@@ -13,6 +13,7 @@ import {
     channelForEvent,
     choiceFor,
     eventChannelOptions,
+    favoriteAlerts,
     favoriteOf,
     favoritesFirst,
     installFavoriteReminders,
@@ -26,6 +27,7 @@ import {
     saveChoice,
     saveTeams,
     searchTeams,
+    setFavoriteAlerts,
     similarChannels,
     teamsToday,
     upcoming,
@@ -292,6 +294,11 @@ function manageTeams(events: SportsEvent[]): void {
             .filter((t) => !teams.includes(t))
             .slice(0, 80);
         const typed = q;
+        const bell = back.querySelector<HTMLElement>('[data-act="bell"]');
+        if (bell)
+            bell.textContent = favoriteAlerts()
+                ? '🔔 Avisarme de sus partidos: Sí'
+                : '🔕 Avisarme de sus partidos: No';
         back.querySelector('.zenit-sports-options')!.innerHTML =
             (teams.length
                 ? `<p>Tus equipos (pulsa para quitar):</p>${teams.map((t, i) => `<button data-del="${i}">⭐ ${esc(t)} ✖</button>`).join('')}`
@@ -309,10 +316,10 @@ function manageTeams(events: SportsEvent[]): void {
     };
     back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
         <h3>⭐ Mis equipos</h3>
-        <p>Sus partidos salen los primeros en Deportes hoy y te aviso antes de que empiecen, en todos tus aparatos.</p>
+        <p>Sus partidos salen los primeros en Deportes hoy y, si quieres, te aviso antes de que empiecen, en todos tus aparatos.</p>
         <input type="search" placeholder="Buscar o escribir un equipo…">
         <div class="zenit-sports-options"></div>
-        <div class="zenit-sports-actions"><button data-act="close">Cerrar</button></div></div>`;
+        <div class="zenit-sports-actions"><button data-act="bell" title="Pulsa para cambiarlo"></button><button data-act="close">Cerrar</button></div></div>`;
     const input = back.querySelector('input')!;
     input.addEventListener('input', () => {
         query = input.value;
@@ -324,7 +331,9 @@ function manageTeams(events: SportsEvent[]): void {
         if (t === back || btn?.dataset['act'] === 'close') return back.remove();
         if (!btn) return;
         const teams = readTeams();
-        if (btn.dataset['add'] !== undefined) {
+        if (btn.dataset['act'] === 'bell') {
+            setFavoriteAlerts(!favoriteAlerts());
+        } else if (btn.dataset['add'] !== undefined) {
             saveTeams([...teams, btn.dataset['add']]);
             input.value = query = '';
         } else if (btn.dataset['del'] !== undefined) {
