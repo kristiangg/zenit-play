@@ -495,10 +495,10 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..d56765a 100644
+index 4802425..a2f2bb7 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,31 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -507,7 +507,10 @@ index 4802425..d56765a 100644
 +import { showFamilyLoading } from './family-ui';
 +import { ZENIT_TMDB } from './zenit-build';
 +import { installClipboardGuard } from './zenit-guard';
++import { installZenitWeb } from './zenit-web';
 +
++// App web del iPhone (/app/ del panel): el proveedor, a través del puente.
++installZenitWeb();
 +// Zenit Play: los enlaces del proveedor no se pueden copiar.
 +installClipboardGuard();
 +
@@ -527,7 +530,7 @@ index 4802425..d56765a 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,72 @@ Promise.all([
+@@ -27,9 +52,72 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),

@@ -157,6 +157,7 @@
           <tr data-p="mac"><td>Mac (Apple M)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
           <tr data-p="macx64"><td>Mac (Intel)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
           <tr data-p="windows"><td>Windows</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
+          <tr data-p="web"><td>iPhone (web, .zip para /app)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…/Zenit-Play-Web.zip"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
         </tbody>
       </table>
       <div class="row-end" style="margin-top:12px"><button type="submit">Guardar versiones</button></div>
@@ -604,8 +605,8 @@ function listCell(u) {
   return `URL propia<div class="small-text">${esc(hostOf(u.url || ""))}</div>`;
 }
 /* Aparatos y versión de cada usuario (las apps lo cuentan al abrirse). */
-const APP_NAMES = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac (Apple)", "mac-x64": "Mac (Intel)", windows: "Windows" };
-const PANEL_KEY = { androidtv: "android", firetv: "android", "mac-arm64": "mac", "mac-x64": "macx64", windows: "windows" };
+const APP_NAMES = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac (Apple)", "mac-x64": "Mac (Intel)", windows: "Windows", iphone: "iPhone (web)", ipad: "iPad (web)", web: "Navegador (web)" };
+const PANEL_KEY = { androidtv: "android", firetv: "android", "mac-arm64": "mac", "mac-x64": "macx64", windows: "windows", iphone: "web", ipad: "web", web: "web" };
 function appsCell(u) {
   const list = Object.entries(u.apps || {}).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
   if (!list.length) return "";

@@ -5,9 +5,15 @@
  * personal.
  */
 import { ZENIT_ARCH, ZENIT_BUILD } from './zenit-build';
+import { isZenitWebApp } from './zenit-web';
 
 export function zenitAppId(): string {
     const ua = navigator.userAgent;
+    // App web (iPhone, iPad u otro navegador).
+    if (isZenitWebApp()) {
+        const ipad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+        return `${/iPhone|iPod/i.test(ua) ? 'iphone' : ipad ? 'ipad' : 'web'}/${ZENIT_BUILD}`;
+    }
     const platform = /Android/i.test(ua)
         ? /AFT/i.test(ua)
             ? 'firetv'

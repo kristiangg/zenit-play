@@ -61,7 +61,7 @@ const now = () => new Date().toISOString();
 // "Último acceso" y en qué aparatos y versión usa cada uno la app: se apunta
 // cuando una app abre o sincroniza, como mucho cada 3 horas (o si cambia de
 // aparato o de versión). Con la base D1 (SYNC) va ahí; si no, en KV.
-const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows)\/(\d{1,6})$/;
+const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows|iphone|ipad|web)\/(\d{1,6})$/;
 async function touchSeen(env, id, data, url) {
   const app = APP_RE.exec(String(url?.searchParams.get("app") || ""));
   const seen = (await getSeen(env, id)) || {};
@@ -538,6 +538,13 @@ async function handleApi(request, env, url, ctx) {
     return json({ teams: Object.entries(known).map(([name, sport]) => ({ name, sport })) });
   }
 
+  // El puente de la app web (zenit-proxy) pregunta si una sesión es válida.
+  // Solo dice sí o no: ni quién es ni nada de su lista.
+  if (path === "/api/check" && method === "GET") {
+    const who = await userFromToken(env, request);
+    return who ? json({ ok: true }) : json({ error: "Sesión no válida" }, 401);
+  }
+
   // Avisos del administrador para este usuario (cifrados).
   if (path === "/api/notices" && method === "GET") {
     const who = await userFromToken(env, request);
@@ -547,7 +554,7 @@ async function handleApi(request, env, url, ctx) {
   }
 
   if (path === "/api/playlist") {
-    return json({ error: "La versión web no está disponible. Usa la app Zenit Play en tu Mac, Android TV o Fire TV." }, 403);
+    return json({ error: "Abre Zenit Play en /app/ (iPhone) o usa la app de tu Mac, Windows, Android TV o Fire TV." }, 403);
   }
 
   // --- Administración ---
@@ -660,7 +667,7 @@ async function handleApi(request, env, url, ctx) {
     const body = await request.json().catch(() => ({}));
     const stored = (await env.USERS.get("appversion", "json")) || {};
     const clean = {};
-    for (const p of ["android", "mac", "macx64", "windows"]) {
+    for (const p of ["android", "mac", "macx64", "windows", "web"]) {
       const v = body[p] || {};
       const build = Math.floor(Number(v.build));
       if (!Number.isFinite(build) || build <= 0) continue;
@@ -807,7 +814,7 @@ async function handleApi(request, env, url, ctx) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock", "/api/check"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
