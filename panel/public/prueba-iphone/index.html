@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Zenit Play · ¿Funcionaría en el iPhone?</title>
+<style>
+  :root { --bg:#0e0c1a; --card:#191530; --line:#2b2550; --text:#f3f1fb; --muted:#b3aecb; --gold:#f5c451; --ok:#4ade80; --bad:#ff4d6d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:20px 16px 40px; }
+  main { max-width:520px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  p { color:var(--muted); margin:6px 0 14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin:14px 0; }
+  label { display:block; font-size:14px; color:var(--muted); margin-top:12px; }
+  input { width:100%; padding:12px; margin-top:4px; background:#111114; border:1px solid #34343c; border-radius:10px; color:var(--text); font-size:16px; }
+  button { width:100%; margin-top:16px; padding:14px; border:0; border-radius:12px; background:var(--gold); color:#1b1530; font-size:17px; font-weight:700; }
+  button:disabled { opacity:.5; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:10px 0; border-top:1px solid var(--line); }
+  li:first-child { border-top:0; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .wait { color:var(--gold); }
+  .verdict { font-size:19px; font-weight:700; }
+  video { width:100%; margin-top:10px; border-radius:10px; background:#000; display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>¿Funcionaría Zenit Play en el iPhone?</h1>
+  <p>El iPhone solo deja ver el contenido si el servidor acepta conexiones seguras (https). Esta prueba lo comprueba en un minuto. Ábrela <b>en Safari, en el iPhone</b>.</p>
+  <p>Los datos que escribas no se guardan ni se envían a Zenit Play: el iPhone habla directamente con el servidor.</p>
+  <section>
+    <form id="f">
+      <label>Servidor (como sale en el panel, p. ej. algo.com:80)
+        <input id="server" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <label>Usuario de la línea
+        <input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <label>Contraseña de la línea
+        <input id="pass" type="password" autocomplete="off" required></label>
+      <button id="go">Probar</button>
+    </form>
+  </section>
+  <section id="out" hidden>
+    <ul id="steps"></ul>
+    <video id="v" playsinline muted controls></video>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const steps = $("#steps");
+function step(text) {
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="wait">…</span> ${text}`;
+  steps.appendChild(li);
+  return (ok, extra) => {
+    li.innerHTML = `<span class="${ok ? "ok" : "bad"}">${ok ? "✔" : "✘"}</span> ${text}${extra ? `<br><small style="color:var(--muted)">${extra}</small>` : ""}`;
+  };
+}
+function verdict(ok, text) {
+  const li = document.createElement("li");
+  li.className = `verdict ${ok ? "ok" : "bad"}`;
+  li.textContent = text;
+  steps.appendChild(li);
+}
+const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms));
+
+/** Bases https a probar: el mismo nombre sin puerto (443) y con el puerto que tenga, si no es 80. */
+function httpsBases(raw) {
+  let s = raw.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const [host, port] = s.split(":");
+  const list = [`https://${host}`];
+  if (port && port !== "80" && port !== "443") list.push(`https://${host}:${port}`);
+  return list;
+}
+
+async function playable(url) {
+  const v = $("#v");
+  v.style.display = "block";
+  v.src = url;
+  try {
+    await Promise.race([
+      new Promise((res, rej) => {
+        v.onloadedmetadata = res;
+        v.onerror = () => rej(new Error("error"));
+      }),
+      timeout(20000),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    v.removeAttribute("src");
+    v.load();
+    v.style.display = "none";
+  }
+}
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#go").disabled = true;
+  steps.innerHTML = "";
+  $("#out").hidden = false;
+  const u = encodeURIComponent($("#user").value.trim());
+  const p = encodeURIComponent($("#pass").value);
+  let base = null, readable = false, data = null;
+  for (const b of httpsBases($("#server").value)) {
+    const done = step(`Conexión segura con ${b.replace("https://", "")}`);
+    const api = `${b}/player_api.php?username=${u}&password=${p}`;
+    try {
+      const r = await Promise.race([fetch(api, { cache: "no-store" }), timeout(12000)]);
+      data = await r.json().catch(() => null);
+      base = b; readable = true;
+      done(true);
+      break;
+    } catch {
+      try {
+        await Promise.race([fetch(api, { mode: "no-cors", cache: "no-store" }), timeout(12000)]);
+        base = b;
+        done(true, "Responde, pero no deja que una página lea la lista.");
+        break;
+      } catch {
+        done(false, "No acepta conexiones seguras.");
+      }
+    }
+  }
+  if (!base) {
+    verdict(false, "No funcionaría: el servidor no acepta https. Sin un intermediario no hay forma de verlo en el iPhone.");
+    $("#go").disabled = false;
+    return;
+  }
+  const ok = step("Tu usuario y contraseña");
+  if (!readable) ok(false, "No se ha podido comprobar.");
+  else if (data?.user_info?.auth == 1 || data?.user_info?.auth === "1") ok(true);
+  else ok(false, "El servidor no la acepta por https (o los datos no son correctos).");
+
+  let id = null;
+  if (readable && data?.user_info) {
+    const list = step("Leer la lista de canales");
+    try {
+      const r = await Promise.race([fetch(`${base}/player_api.php?username=${u}&password=${p}&action=get_live_streams`, { cache: "no-store" }), timeout(30000)]);
+      const streams = await r.json();
+      id = Array.isArray(streams) && streams.length ? streams[0].stream_id : null;
+      list(!!id, id ? `${streams.length} canales.` : "Lista vacía.");
+    } catch {
+      list(false, "No se ha podido leer.");
+    }
+  }
+  if (id) {
+    const play = step("Ver un canal (hasta 20 s)");
+    const okPlay = await playable(`${base}/live/${u}/${p}/${id}.m3u8`);
+    play(okPlay, okPlay ? "" : "El canal no abre por https (puede que el vídeo salga de otro servidor sin https).");
+    verdict(okPlay, okPlay ? "¡Funcionaría! Avisa y seguimos con la app del iPhone." : "Casi: la lista sí, pero el vídeo no. Cuéntaselo a Claude.");
+  } else {
+    verdict(false, readable ? "No funcionaría tal cual. Cuéntaselo a Claude." : "No funcionaría: el servidor responde por https pero no deja que una app web lea la lista.");
+  }
+  $("#go").disabled = false;
+});
+</script>
+</body>
+</html>
