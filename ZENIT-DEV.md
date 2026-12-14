@@ -140,10 +140,15 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
 ## Pendiente
 
 Por hacer (cuando el dueño avise, no antes):
-- **App web para iPhone**: que se abra en Safari y se añada a la pantalla de inicio (como una app), con entrada
-  por usuario y contraseña igual que en el resto. Pedido el 13-12-2026; el dueño lo ve bien pero quiere hacerlo
-  más adelante.
-- **Teles Samsung (Tizen) y LG (webOS)**: partiendo de la app web, una vez hecha la de iPhone. Tiene que ser
+- **App web para iPhone**: APARCADA el 14-12-2026. Safari no deja que una web https cargue la API ni el vídeo
+  por http, y el proveedor del dueño no acepta https (comprobado en su iPhone). Solo funcionaría con un
+  intermediario (proxy en Cloudflare o servidor propio) y el dueño no lo quiere. Lo hecho está en la rama
+  `app-iphone` (modo `/app/` con la interfaz de Mac/Windows, `zenit-web.ts`; se compila con
+  `nx build web --configuration=pwa --base-href /app/`). `/prueba-iphone` del panel comprueba si un proveedor
+  valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
+- **Teles Samsung (Tizen) y LG (webOS)**: partiendo de la app web (rama `app-iphone`) o de la interfaz de la tele.
+  Ahí no pasa lo del iPhone: la app va instalada en la tele (no es una web https), así que puede hablar con el
+  proveedor por http. IPTVnator ya trae algo para webOS (`apps/tv-webos-service`). Tiene que ser
   fácil de instalar para alguien sin experiencia. Pedido el 13-12-2026; tampoco empezar hasta que avise.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
