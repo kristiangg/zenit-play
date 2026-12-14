@@ -113,6 +113,7 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
 | Canal anterior | mantener OK a pantalla completa en directo (`zenit-remote.ts`, con aviso las 5 primeras veces al cambiar de canal) y botón ≡ del mando (`android-shell.ts`), ambos → `__zenitTv.previousChannel`; + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
+| Sincronizar en el móvil/tablet Android | — | `zenit-sync-mobile.ts` → `zenit-sync-desktop.ts` |
 | Cambio de proveedor: «Seguir viendo», favoritos e historial pasan a la lista nueva | `zenit-catalog-move-tv.ts` (usa `__zenitProvider`, que deja `use-provider.ts` al conectar, y `zenitRows`/`zenitMedia` de `xtream.ts`) desde `zenit-sync.ts` | `zenit-catalog-move-desktop.ts` (buscador de SQLite + `get_series_info`) desde `zenit-sync-desktop.ts`; común: `zenit-catalog-move.ts` |
 | Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
@@ -192,8 +193,13 @@ Limitaciones conocidas:
   que no aparece se quita. Hasta tener la lista nueva no se sincroniza (para no mezclar). Los demás aparatos reutilizan
   `src.moves`. Mac/Windows: al cambiar de servidores se marca `zenit.catalog.stale`, la lista se baja ya
   (`zenit-catalog-refresh.ts`) y después se borran favoritos, recientes y posiciones locales y se vuelven a poner con los
-  ids nuevos. Lo de «Organizar» (ocultos, Mis categorías) no se traslada. El móvil Android (web sin Electron) no
-  sincroniza nada todavía, así que tampoco esto. Aparatos con una versión anterior pueden volver a subir ids viejos.
+  ids nuevos. Lo de «Organizar» (ocultos, Mis categorías) no se traslada. Aparatos con una versión anterior pueden
+  volver a subir ids viejos.
+- Móvil/tablet Android (14-12): la web sin Electron sincroniza con el mismo `zenit-sync-desktop.ts`;
+  `zenit-sync-mobile.ts` (desde `main.ts`) traduce la fuente de datos PWA de IPTVnator (`XTREAM_DATA_SOURCE`) a los
+  métodos `db*` de Electron (`window.__zenitMobileDb`; los números de fila son de la sesión y apuntan a {id, tipo}).
+  En el móvil las listas no se guardan: se piden al proveedor la primera vez que hace falta un título en la sesión.
+  Primera sincronización a los 15 s. Probado en Node con una fuente PWA falsa, sin probar en móvil.
 - Sin probar en aparato real: el cambio de proveedor (probada la búsqueda y el paso de ids con listas falsas en Node).
 
 Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
