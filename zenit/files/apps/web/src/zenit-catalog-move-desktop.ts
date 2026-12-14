@@ -27,10 +27,6 @@ export interface DesktopCatalogApi {
         params: Record<string, string>;
         suppressErrorLog?: boolean;
     }): Promise<{ payload?: unknown } | null>;
-    /** Móvil: episodios de una serie («episodes» de get_series_info). */
-    seriesEpisodes?(playlistId: string, seriesId: string): Promise<Record<string, unknown> | null>;
-    /** Móvil: trae la lista de ese tipo antes de buscar (false si no se puede). */
-    prepare?(playlistId: string, kind: FindKind): Promise<boolean>;
 }
 
 const STALE_KEY = 'zenit.catalog.stale';
@@ -67,13 +63,9 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export function desktopCatalogFinder(api: DesktopCatalogApi, pid: string): () => Promise<CatalogFinder | null> {
     return async () => {
         const ready = (window as unknown as { __zenitSourceReady?: boolean }).__zenitSourceReady;
-        // En el móvil la lista se pide al proveedor en cada sesión: nunca es la de antes.
-        const mobile = !!(api as { mobile?: boolean }).mobile;
-        if (!ready || (!mobile && catalogStale()) || !api.dbSearchContent) return null;
+        if (!ready || catalogStale() || !api.dbSearchContent) return null;
         return {
             async find(kind: FindKind, wanted) {
-                // Sin la lista entera no se busca: no se quita nada por no encontrarlo.
-                if (api.prepare && !(await api.prepare(pid, kind).catch(() => false))) return null;
                 const out = new Map<string, Hit>();
                 let n = 0;
                 for (const w of wanted) {
@@ -104,9 +96,21 @@ export function desktopCatalogFinder(api: DesktopCatalogApi, pid: string): () =>
                 return out;
             },
             async episodes(series: Hit): Promise<EpisodeHit[] | null> {
-                const episodes = api.seriesEpisodes
-                    ? await api.seriesEpisodes(pid, series.providerId).catch(() => null)
-                    : await electronEpisodes(series);
+                const playlist = await api.dbGetPlaylist?.(pid).catch(() => null);
+                if (!playlist?.serverUrl || !api.xtreamRequest) return null;
+                const reply = await api
+                    .xtreamRequest({
+                        url: playlist.serverUrl,
+                        params: {
+                            username: playlist.username ?? '',
+                            password: playlist.password ?? '',
+                            action: 'get_series_info',
+                            series_id: series.providerId,
+                        },
+                        suppressErrorLog: true,
+                    })
+                    .catch(() => null);
+                const episodes = (reply?.payload as { episodes?: Record<string, unknown> } | undefined)?.episodes;
                 if (!episodes || typeof episodes !== 'object') return null;
                 const out: EpisodeHit[] = [];
                 for (const [seasonKey, list] of Object.entries(episodes)) {
@@ -122,22 +126,5 @@ export function desktopCatalogFinder(api: DesktopCatalogApi, pid: string): () =>
                 return out;
             },
         };
-        async function electronEpisodes(series: Hit): Promise<Record<string, unknown> | null> {
-            const playlist = await api.dbGetPlaylist?.(pid).catch(() => null);
-            if (!playlist?.serverUrl || !api.xtreamRequest) return null;
-            const reply = await api
-                .xtreamRequest({
-                    url: playlist.serverUrl,
-                    params: {
-                        username: playlist.username ?? '',
-                        password: playlist.password ?? '',
-                        action: 'get_series_info',
-                        series_id: series.providerId,
-                    },
-                    suppressErrorLog: true,
-                })
-                .catch(() => null);
-            return (reply?.payload as { episodes?: Record<string, unknown> } | undefined)?.episodes ?? null;
-        }
     };
 }

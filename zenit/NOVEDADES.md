@@ -9,7 +9,6 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
-- [tele] En el móvil o la tablet Android, tus favoritos, el historial y por dónde vas ya son los mismos que en la tele y el ordenador.
 - Si te cambian la lista, «Seguir viendo», favoritos e historial pasan solos a la nueva y sigues en el mismo minuto.
 - «A continuación»: el título del capítulo sale limpio («T1 · E5 · La pelea»), sin repetir el nombre de la serie ni el «S01E05».
 

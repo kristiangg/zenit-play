@@ -495,7 +495,7 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..d56765a 100644
+index 4802425..276825b 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
@@ -527,7 +527,7 @@ index 4802425..d56765a 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,72 @@ Promise.all([
+@@ -27,9 +49,70 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -577,8 +577,6 @@ index 4802425..d56765a 100644
 +        });
 +        // Favoritos, por dónde vas e historial, iguales que en las teles (mismo usuario).
 +        void import('./zenit-sync-desktop').then((m) => m.installDesktopSync());
-+        // En el móvil o la tablet Android, lo mismo (sin Electron: zenit-sync-mobile.ts).
-+        void import('./zenit-sync-mobile').then((m) => m.installMobileSync(appRef));
 +        // Modo peques (por ordenador), como en la tele.
 +        void import('./zenit-kids-desktop').then((m) => m.installKidsDesktop());
 +        // Aviso si se ve algo mientras se descarga otra cosa (una sola conexión).

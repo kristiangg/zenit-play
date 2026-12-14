@@ -316,8 +316,7 @@ async function syncFamilyPlaylistNow(
                 const serverUrl = await pickXtreamServer(injector, source);
                 // Otro proveedor: su lista se baja ya (zenit-catalog-refresh.ts) y lo
                 // que estabas viendo se pasa a ella (zenit-catalog-move.ts).
-                const electron = !!(window as unknown as { electron?: unknown }).electron;
-                if (electron && existing?.serverUrl && before && !sameCatalog(before, currentCatalogKey()))
+                if (existing?.serverUrl && before && !sameCatalog(before, currentCatalogKey()))
                     markCatalogStale();
                 const connection = {
                     title: source.title,

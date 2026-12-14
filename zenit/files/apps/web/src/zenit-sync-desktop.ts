@@ -205,11 +205,8 @@ interface DesktopDb extends DesktopCatalogApi {
     dbClearAllPlaybackPositions?(playlistId: string): Promise<unknown>;
 }
 
-/** Mac/Windows: la base de datos de Electron. Móvil Android: zenit-sync-mobile.ts. */
-const db = (): DesktopDb | undefined => {
-    const w = window as unknown as { electron?: DesktopDb; __zenitMobileDb?: DesktopDb };
-    return w.electron ?? w.__zenitMobileDb;
-};
+const db = (): DesktopDb | undefined =>
+    (window as unknown as { electron?: DesktopDb }).electron;
 
 function readJson<T>(key: string, fallback: T): T {
     try {
@@ -631,12 +628,11 @@ export function syncDesktop(): Promise<void> {
     return running;
 }
 
-/** Mac, Windows y móvil Android: al abrir, cada 15 minutos y al volver a la ventana. */
+/** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
 export function installDesktopSync(): void {
     const w = window as Window & { electron?: unknown };
-    if (!db()) return;
-    // En el móvil, un poco más tarde: primero que se vea la app.
-    setTimeout(() => void syncDesktop(), w.electron ? 4000 : 15_000);
+    if (!w.electron) return;
+    setTimeout(() => void syncDesktop(), 4000);
     // Tras un cambio de proveedor, en cuanto la lista nueva está en el ordenador.
     for (const name of ['zenit-catalog-ready', 'zenit-source-ready'])
         window.addEventListener(name, () => void syncDesktop());
