@@ -10,7 +10,6 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 ## Próxima versión
 
 - «A continuación»: el título del capítulo sale limpio («T1 · E5 · La pelea»), sin repetir el nombre de la serie ni el «S01E05».
-- [tele] Al actualizar, el botón seleccionado se lee mejor.
 
 ## Compilación 27
 
