@@ -32,14 +32,6 @@ import {
     mergeExtras,
     type SyncExtras,
 } from './zenit-sync-extras';
-import {
-    currentCatalogKey,
-    markChanged,
-    moveIfNeeded,
-    setLocalCatalogKey,
-    type CatalogMark,
-} from './zenit-catalog-move';
-import { desktopCatalogFinder, type DesktopCatalogApi } from './zenit-catalog-move-desktop';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -84,8 +76,6 @@ interface SyncDoc extends SyncExtras {
     tombs?: HistoryTombs;
     /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
     sports?: SportsChoices;
-    /** De qué proveedor son los números (al cambiar de proveedor se pasan al nuevo). */
-    src?: CatalogMark;
 }
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
@@ -191,7 +181,7 @@ interface ContentRow {
     posterUrl?: string | null;
 }
 
-interface DesktopDb extends DesktopCatalogApi {
+interface DesktopDb {
     dbGetFavorites(playlistId: string): Promise<FavoriteRow[]>;
     dbAddFavorite(contentId: number, playlistId: string): Promise<unknown>;
     dbRemoveFavorite(ref: { favoriteId: number }, playlistId: string): Promise<unknown>;
@@ -202,7 +192,6 @@ interface DesktopDb extends DesktopCatalogApi {
     dbGetContentByXtreamId(xtreamId: number, playlistId: string, type?: string): Promise<ContentRow | null>;
     dbRemoveRecentItem?(contentId: number, playlistId: string): Promise<unknown>;
     dbClearPlaybackPosition?(playlistId: string, contentXtreamId: number, contentType: 'vod' | 'episode'): Promise<unknown>;
-    dbClearAllPlaybackPositions?(playlistId: string): Promise<unknown>;
 }
 
 const db = (): DesktopDb | undefined =>
@@ -509,37 +498,6 @@ async function applyToDesktop(
     }
 }
 
-/**
- * Proveedor nuevo: lo de este ordenador apunta a la lista de antes. Se quita
- * (favoritos, por dónde vas e historial) para ponerlo otra vez ya con los
- * números de la lista nueva.
- */
-async function clearOldCatalog(
-    api: DesktopDb,
-    pid: string,
-    local: Awaited<ReturnType<typeof localDoc>>
-): Promise<void> {
-    for (const f of local.favorites)
-        await api.dbRemoveFavorite({ favoriteId: f.favorite_id }, pid).catch(() => undefined);
-    const recent = (await api.dbGetRecentItems(pid, { all: true }).catch(() => [])) ?? [];
-    for (const r of recent) await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
-    if (api.dbClearAllPlaybackPositions) await api.dbClearAllPlaybackPositions(pid).catch(() => undefined);
-    else
-        for (const row of local.positions.values())
-            await api
-                .dbClearPlaybackPosition?.(pid, row.contentXtreamId, row.contentType)
-                .catch(() => undefined);
-    const k = user();
-    writeJson(`zenit.dsync.fav:${k}`, {});
-    writeJson(`zenit.dsync.pos:${k}`, {});
-    const histKey = `zenit.dsync.hist:${k}`;
-    const hist = readJson<{ tombs: HistoryTombs; seen: Record<string, number> }>(histKey, {
-        tombs: emptyTombs(),
-        seen: {},
-    });
-    writeJson(histKey, { tombs: { ...emptyTombs(), cleared: hist.tombs?.cleared ?? 0 }, seen: {} });
-}
-
 // ---------------------------------------------------------------- panel
 
 async function request(method: 'GET' | 'POST', body?: unknown) {
@@ -577,42 +535,15 @@ async function syncOnce(): Promise<void> {
         if (sports) local.doc.sports = sports;
         Object.assign(local.doc, localExtras());
         // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
-        let mine = lastUser && lastUser !== user() ? empty() : local.doc;
-        // Proveedor nuevo: lo de antes se busca en su lista (una vez, por detrás).
-        const playlist = await api.dbGetPlaylist?.(pid).catch(() => null);
-        const key = playlist?.serverUrl ? currentCatalogKey() : '';
-        let other = remoteDoc;
-        let localMoved = false;
-        let mark = remoteDoc.src;
-        if (key) {
-            const moved = await moveIfNeeded(mine, remoteDoc, key, desktopCatalogFinder(api, pid));
-            // Aún con la lista de antes: no se mezcla nada (se vuelve a probar al tenerla).
-            if (moved === 'wait') return;
-            ({ mine, remote: other, localMoved, mark } = moved);
-        }
-        const merged = merge(mine, other);
-        if (mark) merged.src = mark;
+        const mine = lastUser && lastUser !== user() ? empty() : local.doc;
+        const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (local.doc.org?.at ?? 0))
             await applyOrg(pid, merged.org).catch((e) => console.warn('[zenit-org]', e));
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
-        if (localMoved) {
-            await clearOldCatalog(api, pid, local);
-            await applyToDesktop(api, pid, merged, {
-                doc: empty(),
-                favorites: [],
-                recent: [],
-                positions: new Map(),
-            });
-            setLocalCatalogKey(key);
-        } else if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
+        if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', user());
-        if (
-            remote.data.blob &&
-            fingerprint(merged) === fingerprint(remoteDoc) &&
-            !markChanged(merged.src, remoteDoc.src)
-        )
-            return;
+        if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
         const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
         if (sent.status === 200) return;
         if (sent.status !== 409) throw new Error(sent.data.error || `Error ${sent.status}`);
@@ -633,9 +564,6 @@ export function installDesktopSync(): void {
     const w = window as Window & { electron?: unknown };
     if (!w.electron) return;
     setTimeout(() => void syncDesktop(), 4000);
-    // Tras un cambio de proveedor, en cuanto la lista nueva está en el ordenador.
-    for (const name of ['zenit-catalog-ready', 'zenit-source-ready'])
-        window.addEventListener(name, () => void syncDesktop());
     let orgTimer: ReturnType<typeof setTimeout> | undefined;
     window.addEventListener('zenit-desktop-org-changed', () => {
         clearTimeout(orgTimer);

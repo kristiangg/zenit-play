@@ -12,8 +12,6 @@
  */
 import type { ApplicationRef, Injector } from '@angular/core';
 import { withAppId } from './zenit-app-id';
-import { currentCatalogKey, sameCatalog } from './zenit-catalog-move';
-import { markCatalogStale } from './zenit-catalog-move-desktop';
 import { registerZenitSecrets } from './zenit-guard';
 import { setDesktopServers } from './zenit-failover-desktop';
 import {
@@ -257,19 +255,6 @@ export async function syncFamilyPlaylist(
     appRef: ApplicationRef,
     force: boolean
 ): Promise<string | null> {
-    try {
-        return await syncFamilyPlaylistNow(appRef, force);
-    } finally {
-        // Ya se sabe qué proveedor toca (para «Seguir viendo» al cambiar de proveedor).
-        (window as unknown as { __zenitSourceReady?: boolean }).__zenitSourceReady = true;
-        window.dispatchEvent(new Event('zenit-source-ready'));
-    }
-}
-
-async function syncFamilyPlaylistNow(
-    appRef: ApplicationRef,
-    force: boolean
-): Promise<string | null> {
     const token = getFamilyToken();
     if (!token) return null;
 
@@ -312,12 +297,7 @@ async function syncFamilyPlaylistNow(
             );
 
             if (source.kind === 'xtream') {
-                const before = currentCatalogKey();
                 const serverUrl = await pickXtreamServer(injector, source);
-                // Otro proveedor: su lista se baja ya (zenit-catalog-refresh.ts) y lo
-                // que estabas viendo se pasa a ella (zenit-catalog-move.ts).
-                if (existing?.serverUrl && before && !sameCatalog(before, currentCatalogKey()))
-                    markCatalogStale();
                 const connection = {
                     title: source.title,
                     serverUrl,

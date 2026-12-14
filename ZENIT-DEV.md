@@ -113,7 +113,6 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
 | Canal anterior | mantener OK a pantalla completa en directo (`zenit-remote.ts`, con aviso las 5 primeras veces al cambiar de canal) y botón ≡ del mando (`android-shell.ts`), ambos → `__zenitTv.previousChannel`; + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
-| Cambio de proveedor: «Seguir viendo», favoritos e historial pasan a la lista nueva | `zenit-catalog-move-tv.ts` (usa `__zenitProvider`, que deja `use-provider.ts` al conectar, y `zenitRows`/`zenitMedia` de `xtream.ts`) desde `zenit-sync.ts` | `zenit-catalog-move-desktop.ts` (buscador de SQLite + `get_series_info`) desde `zenit-sync-desktop.ts`; común: `zenit-catalog-move.ts` |
 | Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
 Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). Avisos en KV `notices`
@@ -188,18 +187,6 @@ Limitaciones conocidas:
   canal se ve, así que tarda unos segundos en contar el canal nuevo).
 - Tiempo del modo peques: cuenta el tiempo con la app a la vista en modo peques (no solo con vídeo). Lo de otros
   aparatos llega al sincronizar (cada 10–15 min), así que entre dos teles puede pasarse unos minutos.
-
-- Cambio de proveedor (14-12): cada aparato guarda de qué lista son sus datos (`zenit.catalog.key:<usuario>` = servidores
-  del proveedor sin http ni puerto) y el documento sincronizado lleva `src` ({key, from, at, moves}). Si comparten algún
-  servidor es la misma lista (añadir uno de reserva no cuenta). Si cambia, en `sync` se busca cada elemento en la lista
-  nueva (`titleKey`: sin tildes, «ES -», «[4K]», «(2019)», «HD»…; luego TMDB y año; series por nombre y episodio por
-  temporada+número; si el número de antes sigue siendo el mismo título se queda), se reescribe todo con los ids nuevos y lo
-  que no aparece se quita. Hasta tener la lista nueva no se sincroniza (para no mezclar). Los demás aparatos reutilizan
-  `src.moves`. Mac/Windows: al cambiar de servidores se marca `zenit.catalog.stale`, la lista se baja ya
-  (`zenit-catalog-refresh.ts`) y después se borran favoritos, recientes y posiciones locales y se vuelven a poner con los
-  ids nuevos. Lo de «Organizar» (ocultos, Mis categorías) no se traslada. El móvil Android (web sin Electron) no
-  sincroniza nada todavía, así que tampoco esto. Aparatos con una versión anterior pueden volver a subir ids viejos.
-- Sin probar en aparato real: el cambio de proveedor (probada la búsqueda y el paso de ids con listas falsas en Node).
 
 Sin probar en aparato real (solo en simulador o pruebas): el cambio automático de servidor (probado en el
 simulador de la tele y con Video.js; MPV integrado sin probar), el modo peques en Mac/Windows y todo lo del

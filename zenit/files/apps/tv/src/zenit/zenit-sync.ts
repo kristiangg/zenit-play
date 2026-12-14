@@ -34,14 +34,6 @@ import {
     mergeExtras,
     type SyncExtras,
 } from '../../../web/src/zenit-sync-extras';
-import {
-    currentCatalogKey,
-    markChanged,
-    moveIfNeeded,
-    setLocalCatalogKey,
-    type CatalogMark,
-} from '../../../web/src/zenit-catalog-move';
-import { tvCatalogFinder } from './zenit-catalog-move-tv';
 
 interface Repo {
     data: UserData;
@@ -65,8 +57,6 @@ interface SyncDoc extends SyncExtras {
     tombs?: HistoryTombs;
     /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
     sports?: SportsChoices;
-    /** De qué proveedor son los números (al cambiar de proveedor se pasan al nuevo). */
-    src?: CatalogMark;
 }
 
 const PULL_EVERY = 10 * 60 * 1000;
@@ -278,26 +268,22 @@ function fingerprint(doc: SyncDoc): string {
     return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}`;
 }
 
-/**
- * Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual.
- * `fresh`: lo de la TV era del proveedor de antes, así que no se aprovecha nada
- * suyo (los números pueden coincidir con otra cosa en el nuevo).
- */
-function apply(data: UserData, doc: SyncDoc, replace: boolean, fresh = false): UserData {
-    const local = new Map(fresh ? [] : data.favorites.map((m) => [m.id, m]));
+/** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
+function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
+    const local = new Map(data.favorites.map((m) => [m.id, m]));
     const on = Object.entries(doc.favorites)
         .filter(([, m]) => m.on)
         .sort((x, y) => x[1].at - y[1].at);
     const onIds = new Set(on.map(([id]) => id));
     const favorites = [
-        ...(fresh ? [] : data.favorites.filter((m) => onIds.has(m.id))),
+        ...data.favorites.filter((m) => onIds.has(m.id)),
         ...on
             .filter(([id]) => !local.has(id))
             .map(([, m]) => m.media)
             .filter((m): m is Media => !!m),
     ];
     const keepItem = (p: Progress, mine?: Progress): Progress =>
-        !fresh && mine && mine.item.id === p.item.id ? { ...p, item: mine.item } : p;
+        mine && mine.item.id === p.item.id ? { ...p, item: mine.item } : p;
     const positions: Record<string, Progress> = replace ? {} : { ...data.positions };
     for (const [id, p] of Object.entries(doc.positions)) {
         const mine = data.positions[id];
@@ -360,34 +346,17 @@ async function syncOnce(): Promise<void> {
         }
         const replace = !!lastUser && lastUser !== user();
         if (replace) writeMeta({});
-        let mine = replace
+        const mine = replace
             ? ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc)
             : localDoc(repo.data);
-        // Proveedor nuevo: lo de antes se busca en su lista (una vez, por detrás).
-        const xtream = repo.data.sources.find((s) => s.id === repo.data.activeId)?.provider === 'xtream';
-        const key = xtream ? currentCatalogKey() : '';
-        let other = remoteDoc;
-        let localMoved = false;
-        let mark = remoteDoc.src;
-        if (key) {
-            const moved = await moveIfNeeded(mine, remoteDoc, key, tvCatalogFinder);
-            if (moved === 'wait') {
-                // Aún sin lista nueva: no se mezcla nada y se vuelve a probar.
-                clearTimeout(pushTimer);
-                pushTimer = window.setTimeout(() => void sync(), 3 * 60 * 1000);
-                return;
-            }
-            ({ mine, remote: other, localMoved, mark } = moved);
-        }
-        const merged = merge(mine, other);
-        if (mark) merged.src = mark;
+        const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
-        if (replace || localMoved || fingerprint(merged) !== fingerprint(mine)) {
+        if (replace || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
-                await repo.update((d) => apply(d, merged, replace || localMoved, localMoved));
+                await repo.update((d) => apply(d, merged, replace));
             } finally {
                 applying = false;
             }
@@ -397,17 +366,12 @@ async function syncOnce(): Promise<void> {
             writeMeta(meta);
         }
         writeTombs(merged.tombs ?? emptyTombs());
-        if (localMoved) setLocalCatalogKey(key);
         try {
             localStorage.setItem('zenit.sync.user', user());
         } catch {
             /* nada */
         }
-        if (
-            fingerprint(merged) === fingerprint(remoteDoc) &&
-            remote.data.blob &&
-            !markChanged(merged.src, remoteDoc.src)
-        ) {
+        if (fingerprint(merged) === fingerprint(remoteDoc) && remote.data.blob) {
             dirty = false;
             return;
         }
