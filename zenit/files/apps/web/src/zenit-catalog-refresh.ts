@@ -7,6 +7,10 @@
  * se descargan otra vez en segundo plano. Se piden antes de borrar nada: si el
  * proveedor falla, se queda la lista guardada; favoritos e historial se
  * conservan.
+ *
+ * Si el administrador ha cambiado el proveedor, la lista nueva se baja en
+ * cuanto se sabe (sin esperar las 6 horas) y luego se pasa a ella lo que
+ * estabas viendo (zenit-catalog-move.ts).
  */
 import type { ApplicationRef } from '@angular/core';
 import { PlaylistsService } from '@iptvnator/services';
@@ -16,6 +20,8 @@ import {
     type XtreamContentType,
 } from '@iptvnator/shared/interfaces';
 import { firstValueFrom } from 'rxjs';
+import { catalogKeyOf, currentCatalogKey, sameCatalog } from './zenit-catalog-move';
+import { catalogStale, markCatalogFresh } from './zenit-catalog-move-desktop';
 
 const REFRESH_EVERY_MS = 6 * 60 * 60 * 1000;
 const KEY = 'zenit.catalog.refreshed';
@@ -23,8 +29,13 @@ let running = false;
 
 export function installCatalogRefresh(appRef: ApplicationRef): void {
     // Un poco después de abrir: primero que se vea la app.
-    setTimeout(() => void refreshIfOld(appRef), 45_000);
+    setTimeout(() => void refreshIfOld(appRef), catalogStale() ? 8_000 : 45_000);
     setInterval(() => void refreshIfOld(appRef), 60 * 60 * 1000);
+    // Proveedor nuevo: su lista, ya. Si falla, se reintenta en unos minutos.
+    window.addEventListener('zenit-catalog-stale', () => setTimeout(() => void refreshIfOld(appRef), 5_000));
+    setInterval(() => {
+        if (catalogStale()) void refreshIfOld(appRef);
+    }, 10 * 60 * 1000);
 }
 
 async function refreshIfOld(appRef: ApplicationRef): Promise<void> {
@@ -43,7 +54,13 @@ async function refreshIfOld(appRef: ApplicationRef): Promise<void> {
             Number(playlist.updateDate || 0),
             imported
         );
-        if (Date.now() - last < REFRESH_EVERY_MS) return;
+        const stale = catalogStale();
+        if (!stale && Date.now() - last < REFRESH_EVERY_MS) return;
+        // La fuente aún no tiene guardado el servidor nuevo: un poco más tarde.
+        if (stale && !sameCatalog(catalogKeyOf([String(playlist.serverUrl)]), currentCatalogKey())) {
+            setTimeout(() => void refreshIfOld(appRef), 15_000);
+            return;
+        }
         const { XtreamSelectedCatalogRefreshService } = await import(
             '@iptvnator/services/xtream-catalog-refresh'
         );
@@ -56,6 +73,7 @@ async function refreshIfOld(appRef: ApplicationRef): Promise<void> {
             .get(XtreamSelectedCatalogRefreshService)
             .refresh(playlist, types);
         localStorage.setItem(KEY, String(Date.now()));
+        if (stale) markCatalogFresh();
         // Que lo que se está viendo en pantalla muestre ya lo nuevo.
         const { XtreamStore } = await import('@iptvnator/portal/xtream/data-access');
         const xtream = appRef.injector.get(XtreamStore) as unknown as {

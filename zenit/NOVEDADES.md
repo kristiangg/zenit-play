@@ -9,6 +9,7 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- Si te cambian la lista, «Seguir viendo», favoritos e historial pasan solos a la nueva y sigues en el mismo minuto.
 - «A continuación»: el título del capítulo sale limpio («T1 · E5 · La pelea»), sin repetir el nombre de la serie ni el «S01E05».
 
 ## Compilación 27

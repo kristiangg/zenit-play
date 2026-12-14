@@ -1484,7 +1484,7 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..1684271 100644
+index b75e1bd..2b712e5 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
 @@ -29,6 +29,10 @@ import { slimXtreamRows } from './xtream-rows';
@@ -1611,6 +1611,25 @@ index b75e1bd..1684271 100644
          let source =
              resolveXtreamVodPlaybackSource(
                  item.raw.details as XtreamVodDetails
+@@ -302,6 +364,18 @@ export class XtreamProvider implements ProviderClient {
+                 ),
+         };
+     }
++    /**
++     * Zenit Play: la lista entera de un tipo (la misma que usa la app, sin
++     * descargarla otra vez si ya está), para encontrar lo que estabas viendo
++     * al cambiar de proveedor (zenit-catalog-move-tv.ts).
++     */
++    zenitRows(kind: Kind, signal: AbortSignal): Promise<Row[]> {
++        const part = listOf(kind);
++        return part ? this.lists.get(part, false, signal) : Promise.resolve([]);
++    }
++    zenitMedia(raw: Row, kind: Kind): Media {
++        return this.media(raw, kind);
++    }
+     dispose() {
+         this.lists.dispose();
+         this.order.clear();
 diff --git a/libs/tv/feature/src/about.tsx b/libs/tv/feature/src/about.tsx
 index eae893f..11ef978 100644
 --- a/libs/tv/feature/src/about.tsx
@@ -2967,6 +2986,28 @@ index 0cb9a58..e4009e5 100644
      return {
          bindings: {
              favorite: async (item: Media) => {
+diff --git a/libs/tv/feature/src/use-provider.ts b/libs/tv/feature/src/use-provider.ts
+index 8d6cde0..099f660 100644
+--- a/libs/tv/feature/src/use-provider.ts
++++ b/libs/tv/feature/src/use-provider.ts
+@@ -138,6 +138,8 @@ export function useProvider(
+             .connect(abort.signal)
+             .then(() => {
+                 if (!abort.signal.aborted) {
++                    // Zenit Play: para buscar en la lista nueva al cambiar de proveedor.
++                    (globalThis as { __zenitProvider?: ProviderClient }).__zenitProvider = client;
+                     tvLog().info('source', `Connected in ${elapsed()}`);
+                     callbacks.current.report('');
+                     setResult({ ...attempt, status: 'ready' });
+@@ -168,6 +170,8 @@ export function useProvider(
+             });
+         return () => {
+             abort.abort();
++            const zenit = globalThis as { __zenitProvider?: ProviderClient };
++            if (zenit.__zenitProvider === client) delete zenit.__zenitProvider;
+             client.dispose();
+         };
+     }, [
 diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
 index 938e72b..3af2479 100644
 --- a/libs/tv/feature/src/use-tv.ts
