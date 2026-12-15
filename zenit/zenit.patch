@@ -585,7 +585,7 @@ index 4802425..276825b 100644
 +        void import('./zenit-catalog-refresh').then((m) => m.installCatalogRefresh(appRef));
 +        // "Acabas a las…" en los reproductores web (Video.js, HTML5, ArtPlayer).
 +        void import('./zenit-ends').then((m) => m.installEndTimeBadge());
-+        // Deportes hoy en Inicio (agenda del panel y canales de tu lista).
++        // Deportes hoy, pantalla del menú (agenda del panel y canales de tu lista).
 +        void import('./zenit-sports-desktop').then((m) => m.installSportsDesktop(appRef));
 +        // Canal anterior en TV en directo (botón y tecla ⌫).
 +        void import('./zenit-previous-desktop').then((m) => m.installPreviousChannelDesktop(appRef));
@@ -4107,17 +4107,31 @@ index 3a9a218..8668e15 100644
              const isActivePlaylist =
                  this.routeState.activePlaylist()?._id === playlist._id;
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
-index 539cc51..2595eef 100644
+index 539cc51..8b775d7 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
 +++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
-@@ -73,6 +73,16 @@ export class WorkspaceShellRouteStateService {
+@@ -31,6 +31,12 @@ import {
+ import { getProviderFromPlaylist } from './helpers/workspace-shell-route-utils';
+ import { translateRailLinks } from './helpers/workspace-shell-search-labels';
+ 
++/** Zenit Play: la app de Android en un móvil o tablet abre esta interfaz con el puente TvShell. */
++function zenitAndroidPhone(): boolean {
++    const shell = (window as unknown as { TvShell?: { postMessage?: unknown } }).TvShell;
++    return typeof shell?.postMessage === 'function' && /Android/i.test(navigator.userAgent);
++}
++
+ @Injectable()
+ export class WorkspaceShellRouteStateService {
+     private readonly router = inject(Router);
+@@ -73,6 +79,17 @@ export class WorkspaceShellRouteStateService {
              });
          }
  
-+        // Zenit Play: «Deportes hoy» (apps/web/src/zenit-sports-desktop.ts).
-+        if (this.runtime.isElectron) {
++        // Zenit Play: «Deportes hoy» (apps/web/src/zenit-sports-desktop.ts), con la
++        // copa como en la tele. También en el móvil o tablet Android (puente TvShell).
++        if (this.runtime.isElectron || zenitAndroidPhone()) {
 +            links.push({
-+                icon: 'sports_soccer',
++                icon: 'emoji_events',
 +                tooltip: 'Deportes hoy',
 +                path: ['/workspace/sports'],
 +                exact: true,
