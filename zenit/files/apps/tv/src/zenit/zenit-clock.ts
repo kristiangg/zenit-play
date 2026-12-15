@@ -9,7 +9,7 @@
  */
 import { familyApi } from '../../../web/src/family-config';
 import { withAppId } from '../../../web/src/zenit-app-id';
-import { setNowSource } from '../../../web/src/zenit-now';
+import { setDaySource, setNowSource, setTimeTextSource } from '../../../web/src/zenit-now';
 
 const KEY = 'zenit.clock';
 
@@ -67,10 +67,31 @@ export function clockText(ms: number): string {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Día («2026-12-15») en la zona de verdad (o en la de la tele si no se sabe). */
+export function dayText(ms: number): string {
+    const date = new Date(ms);
+    if (clock.tz) {
+        try {
+            return new Intl.DateTimeFormat('en-CA', {
+                timeZone: clock.tz,
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(date);
+        } catch {
+            /* zona no soportada: la de la tele */
+        }
+    }
+    return date.toDateString();
+}
+
 /** Pregunta la hora al panel (al arrancar y cada 6 horas). */
 export function installClock(): void {
     // Deportes hoy y los recordatorios usan también esta hora.
     setNowSource(realNow);
+    // Y las horas que se enseñan («empieza a las…»), en la zona de verdad.
+    setTimeTextSource(clockText);
+    setDaySource(dayText);
     const sync = async () => {
         const sent = Date.now();
         try {

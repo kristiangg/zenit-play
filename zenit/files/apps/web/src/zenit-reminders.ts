@@ -2,14 +2,15 @@
  * Zenit Play: recordatorios desde la guía de programación (tele, Mac y Windows).
  *
  * Desde la guía se marca un programa que aún no ha empezado. Cuando va a
- * empezar (1 minuto antes) sale un aviso con «Ver ahora», que pone el canal.
+ * empezar (1 minuto antes; los partidos de «Mis equipos», 5 minutos antes,
+ * porque la hora de la agenda puede ir unos minutos desplazada) sale un aviso con «Ver ahora», que pone el canal.
  * Se guardan en la cuenta (cifrados, con la sincronización): el que se pone en
  * el Mac avisa también en la tele. Cada aparato avisa una vez y solo con la app
  * abierta; si se abre con el programa ya empezado, avisa al abrir.
  *
  * También los pone solos «Mis equipos» de Deportes hoy (campo `event`).
  */
-import { appNow } from './zenit-now';
+import { appDay, appNow, appTimeText } from './zenit-now';
 
 export interface Reminder {
     id: string;
@@ -46,6 +47,9 @@ const user = (): string => {
 const key = () => `zenit.reminders:${user()}`;
 const firedKey = () => `zenit.reminders.fired:${user()}`;
 const EARLY = 60 * 1000;
+/** Partidos de «Mis equipos»: 5 min antes (la agenda puede traer la hora con unos minutos de más). */
+export const SPORT_EARLY = 5 * 60 * 1000;
+const earlyFor = (r: Reminder): number => (r.event ? SPORT_EARLY : EARLY);
 
 export const reminderId = (channelTitle: string, start: number): string =>
     `${channelTitle.trim().toLowerCase()}|${start}`;
@@ -195,15 +199,13 @@ export function remindersPrint(entries: ReminderEntries | undefined): string {
 
 // ---------------------------------------------------------------- textos
 
-function hhmm(t: number): string {
-    const d = new Date(t);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
+// En la zona de verdad (en la tele, la del panel: hay teles con la zona mal).
+const hhmm = (t: number): string => appTimeText(t);
 
 /** «Te aviso cuando empiece, a las 21:00.» */
 export function reminderSetText(r: { start: number }): string {
     const tomorrow =
-        new Date(r.start).toDateString() !== new Date().toDateString();
+        appDay(r.start) !== appDay(appNow());
     return `Te aviso cuando empiece, a las ${hhmm(r.start)}${tomorrow ? ' (otro día)' : ''}.`;
 }
 
@@ -244,7 +246,7 @@ export function installReminders(notify: (r: Reminder) => void): void {
         const fired = new Set(readFired());
         const due = list.filter(
             (r) =>
-                r.start - EARLY <= now &&
+                r.start - earlyFor(r) <= now &&
                 r.end > now &&
                 !fired.has(r.id) &&
                 !skip(r)

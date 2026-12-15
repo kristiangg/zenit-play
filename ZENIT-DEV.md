@@ -132,7 +132,10 @@ Hora: `GET /api/clock` da `{now, tz}` (hora del Worker y `request.cf.timezone` d
 con la hora o la zona mal (en la de Cristian salía una hora de más), y avisa una vez al día si la tele va
 desplazada más de 30 min. Deportes hoy («En directo», qué se enseña) y los recordatorios usan `appNow()`
 (`apps/web/src/zenit-now.ts`), que en la tele es `realNow()` (`installClock` llama a `setNowSource`); en Mac/Windows
-es la hora del ordenador. La guía de programación sigue usando la hora de la tele. (13-12: en la tele de Cristian el
+es la hora del ordenador. La guía de programación sigue usando la hora de la tele. Las horas de los textos de recordatorios («empieza a las…») van con `appTimeText()`/`appDay()`
+(`zenit-now.ts`), que en la tele son `clockText()`/`dayText()` de `zenit-clock.ts` (15-12: en la tele de Cristian un
+aviso decía «empieza a las 21:50» de un partido de las 20:50). Los recordatorios de «Mis equipos» avisan 5 min antes
+(`SPORT_EARLY`; los de la guía, 1 min), porque la agenda puede traer la hora con unos minutos de más. (13-12: en la tele de Cristian el
 Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban la hora de la tele.)
 
 ## Pendiente

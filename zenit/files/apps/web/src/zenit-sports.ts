@@ -17,8 +17,9 @@ import {
     readEntries,
     removeReminder,
     setReminderSkip,
+    SPORT_EARLY,
 } from './zenit-reminders';
-import { appNow } from './zenit-now';
+import { appDay, appNow } from './zenit-now';
 
 export interface SportsEvent {
     id: string;
@@ -130,8 +131,7 @@ export function isLive(e: SportsEvent, now = appNow()): boolean {
 export function whenText(e: SportsEvent, now = appNow()): string {
     if (isLive(e, now)) return `En directo · ${e.hora}`;
     if (e.start != null) {
-        const day = (ms: number) => new Date(ms).toDateString();
-        if (day(e.start) !== day(now)) return `Mañana ${e.hora}`;
+        if (appDay(e.start) !== appDay(now)) return `Mañana ${e.hora}`;
     }
     return e.hora;
 }
@@ -614,7 +614,7 @@ export function remindFavorites(events: SportsEvent[], now = appNow()): void {
     const teams = readTeams();
     if (!teams.length) return;
     for (const e of events) {
-        if (e.start == null || e.start - 60_000 <= now) continue;
+        if (e.start == null || e.start - SPORT_EARLY <= now) continue;
         const team = favoriteOf(e, teams);
         if (!team) continue;
         const id = sportReminderId(e);
