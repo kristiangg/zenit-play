@@ -56,6 +56,10 @@
   .bulk.show { display:flex; }
   .bulk select { width:auto; min-width:150px; }
   .hidden { display:none !important; }
+  .finder { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .finder input { flex:1 1 260px; width:auto; }
+  .finder select { width:auto; }
+  .finder .small-text { margin-left:auto; }
   dialog { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:22px; width:min(620px,94vw); }
   dialog::backdrop { background:rgba(0,0,0,.6); }
   dialog h3 { margin:0 0 14px; }
@@ -204,6 +208,18 @@
 
   <div class="card">
     <h2>Usuarios</h2>
+    <div class="finder">
+      <input id="userSearch" type="search" placeholder="🔍 Buscar por usuario, nota, proveedor, aparato…" autocomplete="off" spellcheck="false">
+      <select id="userFilter">
+        <option value="">Todos</option>
+        <option value="on">Activos</option>
+        <option value="off">Bloqueados</option>
+        <option value="exp">Caducan en 7 días o caducados</option>
+        <option value="never">Nunca han entrado</option>
+        <option value="old">Con versión antigua</option>
+      </select>
+      <span class="small-text" id="userCount"></span>
+    </div>
     <div class="bulk" id="bulk">
       <strong id="bulkCount"></strong>
       <select id="bulkProv"><option value="">Proveedor: no cambiar</option></select>
@@ -615,6 +631,34 @@ function appsCell(u) {
     return `${esc(APP_NAMES[k] || k)} · ${a.build ? "compilación " + a.build : "de pruebas"}${old ? ' <span class="tag" title="Hay una versión más nueva">antigua</span>' : ""}`;
   }).join("<br>")}</div>`;
 }
+/* Buscador de la lista de usuarios: busca en todo lo que se ve de la fila (sin acentos ni mayúsculas). */
+const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function userMatchesFilter(u, f) {
+  if (f === "on") return !!u.enabled;
+  if (f === "off") return !u.enabled;
+  if (f === "never") return !(u.lastSeen || u.lastLogin);
+  if (f === "exp") { const exp = u.expiry?.exp; return !!exp && (exp - Date.now()) / 864e5 <= 7; }
+  if (f === "old") return Object.entries(u.apps || {}).some(([k, a]) => { const n = latestVersions[PANEL_KEY[k]]?.build; return n && a.build && a.build < n; });
+  return true;
+}
+function filterUsers() {
+  const words = norm($("#userSearch").value).split(/\s+/).filter(Boolean), f = $("#userFilter").value;
+  let shown = 0;
+  for (const tr of $("#list").querySelectorAll("tr[data-u]")) {
+    const u = users.find((x) => x.id === tr.dataset.u);
+    const text = norm([...tr.cells].slice(1, -1).map((c) => c.textContent).join(" ") + " " + (u?.enabled ? "activo" : "bloqueado"));
+    const ok = !!u && userMatchesFilter(u, f) && words.every((w) => text.includes(w));
+    tr.hidden = !ok; if (ok) shown++;
+  }
+  const filtering = words.length || f;
+  let none = $("#listNone");
+  if (filtering && users.length && !shown) {
+    if (!none) { none = document.createElement("tr"); none.id = "listNone"; none.innerHTML = `<td colspan="7" class="empty">Ningún usuario coincide con la búsqueda.</td>`; $("#list").appendChild(none); }
+  } else if (none) none.remove();
+  $("#userCount").textContent = !users.length ? "" : filtering ? `${shown} de ${users.length}` : `${users.length} usuario${users.length === 1 ? "" : "s"}`;
+  updateBulk();
+}
+const visibleUsers = () => users.filter((u) => { const tr = $("#list").querySelector(`tr[data-u="${CSS.escape(u.id)}"]`); return tr && !tr.hidden; });
 function renderUsers() {
   for (const n of [...selected]) if (!users.some((u) => u.id === n)) selected.delete(n);
   $("#list").innerHTML = users.length ? users.map((u) => `
@@ -627,13 +671,14 @@ function renderUsers() {
       <td class="muted">${esc(u.note)}</td>
       <td class="actions"><button class="small ghost" data-act="edit">Editar</button><button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button><button class="small danger" data-act="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="7" class="empty">Todavía no hay usuarios.</td></tr>`;
-  updateBulk();
+  filterUsers();
 }
 function updateBulk() {
   const n = selected.size;
   $("#bulk").classList.toggle("show", n > 0);
   $("#bulkCount").textContent = n === 1 ? "1 seleccionado" : `${n} seleccionados`;
-  $("#selAll").checked = n > 0 && n === users.length;
+  const vis = visibleUsers();
+  $("#selAll").checked = vis.length > 0 && vis.every((u) => selected.has(u.id));
   let provId = $("#bulkProv").value;
   if (!provId) { const ids = new Set(users.filter((u) => selected.has(u.id)).map((u) => u.providerId)); provId = ids.size === 1 ? [...ids][0] : ""; }
   const p = providers.find((x) => x.id === provId), keep = $("#bulkServer").value;
@@ -703,7 +748,9 @@ $("#list").addEventListener("change", (e) => {
   if (!e.target.matches("[data-sel]")) return;
   const id = e.target.closest("tr").dataset.u; e.target.checked ? selected.add(id) : selected.delete(id); updateBulk();
 });
-$("#selAll").addEventListener("change", (e) => { selected.clear(); if (e.target.checked) users.forEach((u) => selected.add(u.id)); renderUsers(); });
+$("#selAll").addEventListener("change", (e) => { selected.clear(); if (e.target.checked) visibleUsers().forEach((u) => selected.add(u.id)); renderUsers(); });
+$("#userSearch").addEventListener("input", filterUsers);
+$("#userFilter").addEventListener("change", filterUsers);
 $("#bulkClear").addEventListener("click", () => { selected.clear(); renderUsers(); });
 $("#bulkProv").addEventListener("change", updateBulk);
 async function bulk(body) {

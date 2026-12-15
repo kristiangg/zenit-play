@@ -53,3 +53,7 @@ guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincr
   como mucho cada 15 minutos. Sin dirección, las apps no enseñan «Deportes hoy». De cada agenda guarda los nombres de
   los equipos, para que en las apps se puedan elegir en «Mis equipos» aunque ese día no jueguen.
 - **Avisos**: tarjeta «Avisos para los usuarios». Para todos o para los usuarios que marques en la lista.
+- **Buscar usuarios**: encima de la lista de usuarios. Busca al escribir en todo lo que se ve de cada fila
+  (usuario, nota, proveedor y usuario de la línea, servidor, caducidad, aparatos, compilación), sin importar
+  acentos ni mayúsculas; varias palabras deben estar todas. El desplegable filtra por activos, bloqueados,
+  caducan en 7 días, nunca han entrado o con versión antigua. «Seleccionar todos» marca solo los que se ven.
