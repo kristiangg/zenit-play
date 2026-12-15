@@ -9,8 +9,13 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 31
+
 - ⭐ Mis equipos: el aviso de sus partidos llega cinco minutos antes (antes era uno).
 - [tele] Los recordatorios dicen bien la hora aunque la tele tenga mal puesta la zona horaria (salía una hora de más).
+
+## Compilación 30
+
 - Deportes hoy ya está también en el móvil y la tablet Android: es la copa 🏆 de la barra de arriba. En el ordenador su icono también pasa a ser la copa, como en la tele.
 - «A continuación»: el título del capítulo sale limpio («T1 · E5 · La pelea»), sin repetir el nombre de la serie ni el «S01E05».
 
