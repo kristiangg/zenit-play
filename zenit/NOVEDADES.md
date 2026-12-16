@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 34
+
 - 👥 Si tu cuenta aún no tiene perfiles, al abrir la app te ofrece crearlos (una sola vez).
 - ⚽ Deportes hoy encuentra mejor Movistar LaLiga en tu lista y ya no te manda a LaLiga TV Bar si lo echa Movistar. Si tiene que usar el de bares, te avisa.
 
