@@ -228,6 +228,7 @@
             <div><label for="impProv">Proveedor para todos</label><select id="impProv"></select></div>
             <div><label for="impServer">Servidor preferido</label><select id="impServer"></select></div>
             <div><label for="impNote">Nota para todos (opcional)</label><input id="impNote" placeholder="ej. Importados de mi panel" maxlength="100" autocomplete="off"></div>
+            <div class="full"><label class="check"><input type="checkbox" id="impSkipExp" checked> Saltar los caducados (estado «Expired» o fecha pasada)</label></div>
           </div>
           <div class="small-text" id="impSummary"></div>
           <div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px">
@@ -841,6 +842,9 @@ const imp = { headers: [], rows: [], busy: false };
 const keyNorm = (t) => norm(t).replace(/[^a-z0-9]/g, "");
 const IMP_USER = /^(username|user|usuario|nombredeusuario|login|linea|line|cuenta|account|lineuser|userline)$/;
 const IMP_PASS = /^(password|pass|passwd|pwd|contrasena|clave|linepassword|userpassword)$/;
+const IMP_STATUS = /^(status|estado|state)$/;
+const IMP_EXP = /^(expires?|expdate|expiration|expiry|caducidad|caduca|vence|vencimiento|fechafin|enddate)$/;
+const IMP_CONN = /^(connections?|maxconnections?|conexiones|conn|maxconn)$/;
 const IMP_NOTE = /^(notes?|notas?|resellernotes?|adminnotes?|comments?|comentarios?|observaciones|descripcion|description|nombre|name|cliente|customer)$/;
 
 function splitCsvLine(line, sep) {
@@ -984,12 +988,30 @@ function impServers() {
   $("#impServer").innerHTML = `<option value="">Automático (en orden)</option>` + (p?.servers || []).map((s, i) => `<option value="${i}">${esc(hostOf(s))}</option>`).join("");
 }
 /* Lista de lo que se va a hacer con cada fila. */
+/* ¿Línea caducada? Por la columna de estado o por la fecha (AAAA-MM-DD, DD/MM/AAAA o segundos). */
+function impExpired(r) {
+  const st = guessCol(IMP_STATUS, -1), ex = guessCol(IMP_EXP, -1);
+  if (st >= 0 && /expir|caduc|vencid|disabled|banned|desactiv|bloque/i.test(r[st] || "")) return true;
+  const v = String(ex >= 0 ? r[ex] || "" : "").trim();
+  let t = NaN, m;
+  if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) t = Date.UTC(+m[1], m[2] - 1, +m[3]);
+  else if ((m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/))) t = Date.UTC(+m[3], m[2] - 1, +m[1]);
+  else if (/^\d{9,10}$/.test(v)) t = Number(v) * 1000;
+  return Number.isFinite(t) && t + 864e5 < Date.now();
+}
+/* Nota de cada fila: sin etiquetas tipo «[Reseller]» y con las conexiones si son más de 1. */
+function impNoteOf(r, cn) {
+  let note = cn === "" ? "" : String(r[Number(cn)] ?? "").replace(/^\s*\[[^\]]{1,20}\]\s*/, "").trim();
+  const cc = guessCol(IMP_CONN, -1), n = cc >= 0 ? parseInt(r[cc], 10) : 0;
+  if (n > 1) note = [note, `${n} conexiones`].filter(Boolean).join(" · ");
+  return note.slice(0, 100);
+}
 function impPlan() {
-  const cu = Number($("#impColU").value), cp = Number($("#impColP").value), cn = $("#impColN").value;
+  const cu = Number($("#impColU").value), cp = Number($("#impColP").value), cn = $("#impColN").value, skipExp = $("#impSkipExp").checked;
   const have = new Set(users.map((u) => u.name.trim().toLowerCase())), seen = new Set();
   return imp.rows.map((r) => {
     const name = String(r[cu] ?? "").trim(), pass = String(r[cp] ?? "").trim();
-    const note = cn === "" ? "" : String(r[Number(cn)] ?? "").trim().slice(0, 100);
+    const note = impNoteOf(r, cn);
     const key = name.toLowerCase();
     let why = "";
     if (!name) why = "sin usuario";
@@ -997,6 +1019,7 @@ function impPlan() {
     else if (!pass) why = "sin contraseña";
     else if (pass.length < 4) why = "contraseña de menos de 4 letras";
     else if (have.has(key)) why = "ya existe";
+    else if (skipExp && impExpired(r)) why = "caducado";
     else if (seen.has(key)) why = "repetido en la lista";
     seen.add(key);
     return { name, pass, note, why };
@@ -1004,10 +1027,10 @@ function impPlan() {
 }
 function impPreview() {
   const plan = impPlan(), ok = plan.filter((x) => !x.why).length;
-  const dup = plan.filter((x) => x.why === "ya existe").length, bad = plan.length - ok - dup;
+  const dup = plan.filter((x) => x.why === "ya existe").length, exp = plan.filter((x) => x.why === "caducado").length, bad = plan.length - ok - dup - exp;
   const prov = providers.find((x) => x.id === $("#impProv").value);
   $("#impSummary").innerHTML = `${plan.length} fila${plan.length === 1 ? "" : "s"}: <b>${ok} nuevo${ok === 1 ? "" : "s"}</b>` +
-    (dup ? `, ${dup} ya existe${dup === 1 ? "" : "n"} (se saltan)` : "") + (bad ? `, ${bad} con problemas (se saltan)` : "") +
+    (dup ? `, ${dup} ya existe${dup === 1 ? "" : "n"} (se saltan)` : "") + (exp ? `, ${exp} caducado${exp === 1 ? "" : "s"} (se saltan)` : "") + (bad ? `, ${bad} con problemas (se saltan)` : "") +
     (prov ? ` · Proveedor: <b>${esc(prov.name)}</b>` : "") +
     (ok > 900 ? `<br>⚠️ En el plan gratis de Cloudflare se pueden guardar unas 1.000 cosas al día: crea unos 900 hoy y el resto mañana (los ya creados se saltarán solos).` : "");
   const shown = plan.slice(0, 300);
@@ -1061,7 +1084,7 @@ $("#impFile").addEventListener("change", async (e) => {
   try { loadImport(await readImportFile(f)); } catch (err) { $("#impStep2").classList.add("hidden"); show($("#impMsg"), err.message, "err"); }
 });
 $("#impRead").addEventListener("click", () => loadImport($("#impText").value));
-for (const id of ["#impColU", "#impColP", "#impColN"]) $(id).addEventListener("change", impPreview);
+for (const id of ["#impColU", "#impColP", "#impColN", "#impSkipExp"]) $(id).addEventListener("change", impPreview);
 $("#impProv").addEventListener("change", () => { impServers(); impPreview(); });
 $("#impGo").addEventListener("click", runImport);
 $("#impCancel").addEventListener("click", () => {
