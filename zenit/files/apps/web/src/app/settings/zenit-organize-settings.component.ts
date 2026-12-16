@@ -31,8 +31,6 @@ import { syncDesktop } from '../../zenit-sync-desktop';
 import {
     kidsCats,
     kidsKindOf,
-    kidsOnDesktop,
-    setKidsDesktop,
     toggleKidsCategory,
 } from '../../zenit-kids-desktop';
 import { KIDS_LIMITS, limitText } from '../../zenit-kids-time';
@@ -62,25 +60,17 @@ interface Db {
 
                 <h4>👶 Modo peques</h4>
                 <p class="zorg__hint">
-                    Marca abajo con "👶 Peques" las categorías infantiles. Al activar el modo
-                    peques, en este ordenador solo se ven esas categorías (sin Inicio, buscar,
-                    favoritos ni historial). Para salir hace falta el PIN. Las categorías
-                    marcadas valen para todos tus aparatos; el modo se pone en cada uno.
+                    Marca abajo con "👶 Peques" las categorías infantiles. El modo peques es un
+                    perfil: créalo en Ajustes → Acerca de → Perfiles → Añadir perfil → «De peques».
+                    En ese perfil solo se ven esas categorías (sin Inicio, buscar, favoritos ni
+                    historial) y para salir de él hace falta el PIN.
                 </p>
                 <div class="zorg__row">
-                    @if (kidsOn()) {
-                        <button type="button" class="on" (click)="kids(false)">Salir del modo peques</button>
-                    } @else {
-                        <button type="button" [disabled]="!kidsCount()" (click)="kids(true)">Activar modo peques</button>
-                    }
                     <span class="zorg__hint">{{ kidsCount() }} categoría(s) para peques</span>
                 </div>
-                @if (kidsMessage()) {
-                    <p class="zorg__hint">{{ kidsMessage() }}</p>
-                }
                 <p class="zorg__hint">
-                    Tiempo al día en modo peques: al acabarse se para lo que se ve y hace falta
-                    el PIN para seguir. Vale para todos tus aparatos (se cuenta en cada uno).
+                    Tiempo al día de cada perfil de peques: al acabarse se para lo que se ve y hace
+                    falta el PIN para seguir. Se suma en todos tus aparatos.
                 </p>
                 <div class="zorg__row">
                     @for (m of kidsLimits; track m) {
@@ -247,11 +237,9 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     readonly busy = signal(false);
     readonly catMessage = signal('');
 
-    readonly kidsOn = signal(kidsOnDesktop());
     readonly kidsLimits = KIDS_LIMITS;
     readonly limitText = limitText;
     readonly kidsLimit = computed(() => (this.org() as Org & { kidsLimit?: number }).kidsLimit ?? 0);
-    readonly kidsMessage = signal('');
     readonly kidsCount = computed(() => {
         this.org();
         return Object.keys(kidsCats()).length;
@@ -259,7 +247,6 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
 
     private readonly onChange = () => {
         this.org.set(desktopOrg());
-        this.kidsOn.set(kidsOnDesktop());
         void this.loadCats(this.catType());
     };
 
@@ -321,14 +308,6 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
         });
         this.org.set(desktopOrg());
         void syncDesktop();
-    }
-
-    async kids(on: boolean): Promise<void> {
-        this.kidsMessage.set('');
-        const r = await setKidsDesktop(on);
-        if (r === 'no-cats') this.kidsMessage.set('Marca antes alguna categoría con "👶 Peques".');
-        else if (r === 'no-pin') this.kidsMessage.set('Hace falta un PIN para poder salir luego del modo peques.');
-        this.kidsOn.set(kidsOnDesktop());
     }
 
     ngOnDestroy(): void {

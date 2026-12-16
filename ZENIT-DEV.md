@@ -113,6 +113,7 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Recordatorios desde la guía | `zenit-reminders-tv.ts`, `zenit-reminder-button.tsx` (en `grid-schedule.tsx`) | `zenit-reminders-desktop.ts` + 🔔 en `epg-list-view-row` (común: `zenit-reminders.ts`) |
 | Canal anterior | mantener OK a pantalla completa en directo (`zenit-remote.ts`, con aviso las 5 primeras veces al cambiar de canal) y botón ≡ del mando (`android-shell.ts`), ambos → `__zenitTv.previousChannel`; + botón de IPTVnator | `zenit-previous-desktop.ts` (botón y tecla ⌫) |
 | Avisos del administrador | `installNoticesTv` en `zenit-reminders-tv.ts` | en `zenit-reminders-desktop.ts` (común: `zenit-notices.ts`) |
+| Perfiles (hasta 5 por cuenta, «¿Quién está viendo?», perfil de peques) | `zenit-profiles-tv.ts` (arranque, cambio, gestión con diálogos); bloque «Perfil» en `zenit-account.tsx` | `zenit-profiles-desktop.ts` (al cambiar vacía la base de datos del ordenador y recarga la ventana); bloque en `zenit-about.component.ts`. Común: `zenit-profiles.ts` (lista, perfil activo, `syncUser()`, `syncAccount()`, pantalla «¿Quién está viendo?»). Sin perfiles en el móvil Android (no sincroniza) |
 | Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
 Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). Avisos en KV `notices`
@@ -127,6 +128,18 @@ hora; `r: null` = quitado) y el tiempo de hoy del modo peques (`kids`: `{day, us
 allowAt}`; se suma lo de todos los aparatos y el permiso del PIN gana por hora). Ese código común está en
 `apps/web/src/zenit-sync-extras.ts`. Cada aparato tiene un id al azar en `localStorage` `zenit.device`. La sincronización
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
+Perfiles (16-12-2026): cada perfil tiene su documento sincronizado: el principal (id "") el de siempre (`sync` id =
+usuario) y los demás `/api/sync?p=<id>` (D1 id `usuario~id`; `DELETE` lo borra; al borrar el usuario se borran todos).
+El documento principal guarda además `profiles` ({at, list}, gana el más reciente) y `org` (PIN, bloqueos, Mis
+categorías, categorías y tiempo de peques), que son de toda la cuenta: con otro perfil activo, `syncAccount()` sube y
+baja solo esas dos cosas del principal. Lo de cada perfil en el aparato va con claves `…:usuario~perfil` (`syncUser()`:
+favoritos, tombs, Mis equipos, recordatorios, tiempo de peques). Por aparato: `zenit.profile:<usuario>` (activo),
+`zenit.profile.auto:<usuario>` (entrar siempre como…; sin clave = preguntar). El modo peques ya no es un interruptor:
+`zenit.kids:<usuario>` lo pone `applyKidsFlag()` según si el perfil activo es `kids` (todo lo que miraba esa marca sigue
+igual). Al actualizar, un aparato que tenía el modo peques puesto crea (o usa) el perfil `peques` y entra siempre con
+él (`migrateOldKidsMode`). Salir de un perfil de peques, gestionar perfiles desde él o cambiar «Al abrir» pide el PIN.
+Probado en la nube (16-12): tele en Chrome con el panel de verdad en Node (KV en memoria) y dos «teles» a la vez;
+escritorio con esbuild y un `window.electron` falso. Sin probar en aparato real.
 Hora: `GET /api/clock` da `{now, tz}` (hora del Worker y `request.cf.timezone` de la conexión). La tele
 (`apps/tv/src/zenit/zenit-clock.ts`) la usa para «acabas a las…» (`realNow()`, `clockText()`), porque hay teles
 con la hora o la zona mal (en la de Cristian salía una hora de más), y avisa una vez al día si la tele va

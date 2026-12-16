@@ -63,7 +63,6 @@ export function ZenitOrganize() {
     const [kind, setKind] = useState<Kind>('live');
     const [cats, setCats] = useState<{ id: string; name: string }[] | null>(null);
     const [open, setOpen] = useState<string | null>(null);
-    const [kidsNote, setKidsNote] = useState('');
     useEffect(() => {
         const bump = () => setRev((n) => n + 1);
         window.addEventListener('zenit-org-changed', bump);
@@ -83,7 +82,6 @@ export function ZenitOrganize() {
     const lockedChannels = Object.entries(state.lockedCh);
     const kidsCats = state.kidsCats ?? {};
     const kidsCount = Object.keys(kidsCats).length;
-    const kids = org.kidsOn();
     return (
         <div class="source-form zenit-organize">
             <h2>Organizar y control parental</h2>
@@ -120,41 +118,18 @@ export function ZenitOrganize() {
 
             <h3>Modo peques</h3>
             <p class="muted">
-                En la tele de los niños: solo se ven las categorías marcadas 👶 Peques (abajo), sin
-                favoritos ni historial de los mayores. Se enciende solo en esta tele y para salir
+                El modo peques es un perfil: créalo en Mi cuenta → Perfil → Añadir perfil → «De peques».
+                En ese perfil solo se ven las categorías marcadas 👶 Peques (abajo) y para salir de él
                 hace falta el PIN.
             </p>
             <div class="zenit-choice-row">
-                {kids ? (
-                    <>
-                        <span class="zenit-pin-status">👶 Modo peques activado en esta tele</span>
-                        <button data-focus="org:kids-off" onClick={() => void org.setKids(false)}>
-                            Salir del modo peques
-                        </button>
-                    </>
-                ) : (
-                    <button
-                        data-focus="org:kids-on"
-                        onClick={async () => {
-                            if (!kidsCount) {
-                                setKidsNote('Primero marca abajo con 👶 Peques las categorías que pueden ver.');
-                                return;
-                            }
-                            setKidsNote('');
-                            await org.setKids(true);
-                        }}
-                    >
-                        👶 Activar modo peques en esta tele
-                    </button>
-                )}
                 <span class="muted">
-                    {kidsCount ? `${kidsCount} categoría${kidsCount === 1 ? '' : 's'} para peques` : ''}
+                    {kidsCount ? `${kidsCount} categoría${kidsCount === 1 ? '' : 's'} para peques` : 'Aún no hay categorías para peques'}
                 </span>
             </div>
-            {kidsNote ? <p class="muted" role="status">{kidsNote}</p> : null}
             <p class="muted">
-                Tiempo al día en modo peques: al acabarse se para lo que se ve y hace falta el PIN
-                para seguir. Vale para todos tus aparatos.
+                Tiempo al día de cada perfil de peques: al acabarse se para lo que se ve y hace falta
+                el PIN para seguir. Se suma en todos tus aparatos.
             </p>
             <div class="zenit-choice-row">
                 {KIDS_LIMITS.map((m) => (

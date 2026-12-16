@@ -32,6 +32,16 @@ import {
     mergeExtras,
     type SyncExtras,
 } from './zenit-sync-extras';
+import {
+    activeProfileId,
+    applyRemoteProfiles,
+    localProfiles,
+    newerProfiles,
+    syncAccount,
+    syncPath,
+    syncUser,
+    type Profiles,
+} from './zenit-profiles';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -76,6 +86,8 @@ interface SyncDoc extends SyncExtras {
     tombs?: HistoryTombs;
     /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
     sports?: SportsChoices;
+    /** Perfiles de la cuenta (solo en el documento del perfil principal). */
+    profiles?: Profiles;
 }
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
@@ -111,10 +123,12 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     const tombs = mergeTombs(a.tombs, b.tombs);
     const sports = newerChoices(a.sports, b.sports);
+    const profiles = newerProfiles(a.profiles, b.profiles);
     for (const [id, p] of Object.entries(positions))
         if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
         v: 1,
+        ...(profiles ? { profiles } : {}),
         favorites,
         positions,
         history: [...history.values()]
@@ -141,7 +155,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}#${doc.profiles?.at ?? 0}`;
 }
 
 // ---------------------------------------------------------------- base de datos del escritorio
@@ -250,7 +264,8 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
     recent: RecentRow[];
     positions: Map<string, PositionRow>;
 }> {
-    const k = user();
+    // Cada perfil tiene lo suyo (zenit-profiles.ts): «usuario» o «usuario~perfil».
+    const k = syncUser();
     const favMetaKey = `zenit.dsync.fav:${k}`;
     const posMetaKey = `zenit.dsync.pos:${k}`;
     const firstRun = localStorage.getItem(favMetaKey) === null;
@@ -397,7 +412,7 @@ async function applyToDesktop(
     merged: SyncDoc,
     local: Awaited<ReturnType<typeof localDoc>>
 ): Promise<void> {
-    const k = user();
+    const k = syncUser();
     const favMeta: Record<string, { on: boolean; at: number }> = {};
     const byId = new Map(local.favorites.map((f) => [tvId(f.type, f.xtream_id), f]));
     for (const [id, mark] of Object.entries(merged.favorites)) {
@@ -503,7 +518,7 @@ async function applyToDesktop(
 async function request(method: 'GET' | 'POST', body?: unknown) {
     const token = getFamilyToken();
     if (!token) throw new Error('Sin sesión');
-    const res = await fetch(withAppId(familyApi('api/sync')), {
+    const res = await fetch(withAppId(familyApi(syncPath())), {
         method,
         cache: 'no-store',
         headers: {
@@ -517,32 +532,51 @@ async function request(method: 'GET' | 'POST', body?: unknown) {
 }
 
 let running: Promise<void> | null = null;
+/** Mientras se vacía el ordenador al cambiar de perfil, no se sincroniza. */
+let wiping = false;
 
 async function syncOnce(): Promise<void> {
     const api = db();
     const pid = playlistId();
-    if (!api?.dbGetFavorites || !pid || !user()) return;
+    if (!api?.dbGetFavorites || !pid || !user() || wiping) return;
+    await syncProfile(api, pid);
+    // Con otro perfil, Organizar y la lista de perfiles van al documento principal.
+    if (activeProfileId())
+        await syncAccount(await localOrg(pid).catch(() => undefined), (o) =>
+            applyOrg(pid, o).catch((e) => console.warn('[zenit-org]', e))
+        );
+}
+
+async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
+    const main = !activeProfileId();
     for (let attempt = 0; attempt < 3; attempt++) {
         const remote = await request('GET');
         if (remote.status !== 200) throw new Error(remote.data.error || `Error ${remote.status}`);
         const rev = remote.data.rev ?? 0;
         const remoteDoc = (await familyOpen<SyncDoc>(remote.data.blob)) ?? empty();
+        if (!main) {
+            delete remoteDoc.org;
+            delete remoteDoc.profiles;
+        }
         const lastUser = localStorage.getItem('zenit.dsync.user') ?? '';
         const local = await localDoc(api, pid);
-        const org = await localOrg(pid).catch(() => undefined);
+        const org = main ? await localOrg(pid).catch(() => undefined) : undefined;
         if (org?.at) local.doc.org = org;
+        const profiles = main ? localProfiles() : undefined;
+        if (profiles) local.doc.profiles = profiles;
         const sports = localChoices();
         if (sports) local.doc.sports = sports;
         Object.assign(local.doc, localExtras());
-        // Otro usuario usaba este ordenador: no se sube lo suyo a esta cuenta.
-        const mine = lastUser && lastUser !== user() ? empty() : local.doc;
+        // Otro usuario (u otro perfil) usaba este ordenador: no se sube lo suyo aquí.
+        const mine = lastUser && lastUser !== syncUser() ? empty() : local.doc;
         const merged = merge(mine, remoteDoc);
         if (merged.org && (merged.org.at ?? 0) > (local.doc.org?.at ?? 0))
             await applyOrg(pid, merged.org).catch((e) => console.warn('[zenit-org]', e));
+        if (main) applyRemoteProfiles(merged.profiles);
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
-        localStorage.setItem('zenit.dsync.user', user());
+        localStorage.setItem('zenit.dsync.user', syncUser());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
         const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
         if (sent.status === 200) return;
@@ -559,17 +593,71 @@ export function syncDesktop(): Promise<void> {
     return running;
 }
 
+/** Sube lo pendiente ya; false si no se ha podido (sin conexión). */
+export async function flushDesktopSync(): Promise<boolean> {
+    await running?.catch(() => undefined);
+    let ok = true;
+    running = syncOnce()
+        .catch((error: unknown) => {
+            ok = false;
+            console.warn('[zenit-sync]', error);
+        })
+        .finally(() => {
+            running = null;
+        });
+    await running;
+    return ok;
+}
+
+/**
+ * Tras cambiar de perfil: vacía favoritos, vistos y «por dónde vas» de este
+ * ordenador y baja los del perfil nuevo.
+ */
+export async function loadDesktopProfile(): Promise<void> {
+    const api = db();
+    const pid = playlistId();
+    if (!api?.dbGetFavorites || !pid) return;
+    await running?.catch(() => undefined);
+    wiping = true;
+    try {
+        await wipeDesktop(api, pid);
+    } finally {
+        wiping = false;
+    }
+    await flushDesktopSync();
+}
+
+async function wipeDesktop(api: DesktopDb, pid: string): Promise<void> {
+    for (const f of (await api.dbGetFavorites(pid).catch(() => [])) ?? [])
+        await api.dbRemoveFavorite({ favoriteId: f.favorite_id }, pid).catch(() => undefined);
+    for (const r of (await api.dbGetRecentItems(pid, { all: true }).catch(() => [])) ?? [])
+        await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
+    for (const p of (await api.dbGetAllPlaybackPositions(pid).catch(() => [])) ?? [])
+        await api.dbClearPlaybackPosition?.(pid, p.contentXtreamId, p.contentType).catch(() => undefined);
+    // Lo apuntado de este perfil en este ordenador ya no vale (se ha vaciado):
+    // si no, lo que falta se tomaría por borrado y se borraría en los demás.
+    const k = syncUser();
+    for (const key of [`zenit.dsync.fav:${k}`, `zenit.dsync.pos:${k}`, `zenit.dsync.hist:${k}`])
+        localStorage.removeItem(key);
+    localStorage.removeItem('zenit.dsync.user');
+}
+
 /** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
 export function installDesktopSync(): void {
     const w = window as Window & { electron?: unknown };
     if (!w.electron) return;
-    setTimeout(() => void syncDesktop(), 4000);
+    // Espera a que se elija perfil («¿Quién está viendo?», zenit-profiles-desktop.ts).
+    const first = () =>
+        (window as unknown as { __zenitPicking?: boolean }).__zenitPicking
+            ? setTimeout(first, 1000)
+            : void syncDesktop();
+    setTimeout(first, 4000);
     let orgTimer: ReturnType<typeof setTimeout> | undefined;
     window.addEventListener('zenit-desktop-org-changed', () => {
         clearTimeout(orgTimer);
         orgTimer = setTimeout(() => void syncDesktop(), 20_000);
     });
-    for (const name of ['zenit-sports-changed', ...EXTRAS_EVENTS])
+    for (const name of ['zenit-sports-changed', 'zenit-profiles-edited', ...EXTRAS_EVENTS])
         window.addEventListener(name, () => {
             clearTimeout(orgTimer);
             orgTimer = setTimeout(() => void syncDesktop(), 20_000);

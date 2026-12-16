@@ -3,7 +3,7 @@
  * la gestiona el panel de Zenit, así que aquí no se enseña ni se edita ningún
  * servidor, usuario o contraseña del proveedor.
  */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { TvModel } from './use-tv';
 import { DownloadsList } from './zenit-downloads-view';
 import { RecordingsList } from './zenit-recordings-view';
@@ -29,8 +29,68 @@ interface ZenitUpdateApi {
     check(): Promise<boolean>;
 }
 
+interface ZenitProfilesApi {
+    state(): {
+        list: { id: string; name: string; kids?: boolean }[];
+        active: { id: string; name: string; kids?: boolean };
+        autoName: string;
+    };
+    change(): Promise<void>;
+    manage(): Promise<void>;
+    chooseAuto(): Promise<void>;
+}
+
+/** Perfiles de la cuenta (apps/tv/src/zenit/zenit-profiles-tv.ts). */
+function ProfilesBlock() {
+    const [, setRev] = useState(0);
+    useEffect(() => {
+        const bump = () => setRev((n) => n + 1);
+        window.addEventListener('zenit-profiles-changed', bump);
+        return () => window.removeEventListener('zenit-profiles-changed', bump);
+    }, []);
+    const api = (window as unknown as { __zenitProfiles?: ZenitProfilesApi }).__zenitProfiles;
+    if (!api) return null;
+    const { list, active, autoName } = api.state();
+    return (
+        <>
+            <h2>Perfil</h2>
+            <p class="muted">
+                Cada perfil tiene sus favoritos, «Seguir viendo» e historial. Ahora:{' '}
+                <strong>
+                    {active.kids ? '👶 ' : ''}
+                    {active.name}
+                </strong>
+                {list.length > 1 ? ` · ${list.length} perfiles` : ''}
+                {' · Al abrir: '}
+                {autoName ? `entra como ${autoName}` : 'pregunta quién está viendo'}
+            </p>
+            <div class="zenit-account-actions">
+                {list.length > 1 ? (
+                    <button data-focus="zenit:profile-change" onClick={() => void api.change()}>
+                        Cambiar de perfil
+                    </button>
+                ) : null}
+                <button data-focus="zenit:profile-manage" onClick={() => void api.manage()}>
+                    {list.length > 1 ? 'Gestionar perfiles' : 'Añadir perfiles'}
+                </button>
+                {list.length > 1 ? (
+                    <button data-focus="zenit:profile-auto" onClick={() => void api.chooseAuto()}>
+                        Al abrir la app…
+                    </button>
+                ) : null}
+            </div>
+        </>
+    );
+}
+
 export function ZenitAccount({ tv }: { tv: TvModel }) {
     const [confirming, setConfirming] = useState(false);
+    const [, setProfileRev] = useState(0);
+    useEffect(() => {
+        const bump = () => setProfileRev((n) => n + 1);
+        window.addEventListener('zenit-profiles-changed', bump);
+        return () => window.removeEventListener('zenit-profiles-changed', bump);
+    }, []);
     const [checking, setChecking] = useState('');
     const update = (window as unknown as { __zenitUpdate?: ZenitUpdateApi })
         .__zenitUpdate;
@@ -65,10 +125,21 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
         location.reload();
     };
 
+    const kidsProfile = (
+        window as unknown as { __zenitProfiles?: ZenitProfilesApi }
+    ).__zenitProfiles?.state().active.kids;
+    // En el perfil de peques solo se puede cambiar de perfil (con el PIN).
+    if (kidsProfile)
+        return (
+            <div class="zenit-account">
+                <ProfilesBlock />
+            </div>
+        );
     return (
         <div class="zenit-account">
             <DownloadsList tv={tv} />
             <RecordingsList />
+            <ProfilesBlock />
             <h2>Mi cuenta</h2>
             <p class="muted">
                 Tu lista la gestiona Zenit Play: no hace falta configurar nada.
@@ -123,7 +194,7 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
             <p class="muted">
                 Tus favoritos, por dónde vas, el historial y lo que organices se
                 guardan cifrados en tu cuenta: los tendrás en todos los aparatos
-                donde entres con tu usuario (teles, Mac y Windows).
+                donde entres con tu usuario y perfil (teles, Mac y Windows).
             </p>
         </div>
     );

@@ -7,6 +7,7 @@
  * aparatos de la cuenta (con la sincronización). Al llegar al límite se para lo
  * que se ve y hace falta el PIN para seguir; el permiso del PIN vale en todos.
  */
+import { syncUser } from './zenit-profiles';
 export const KIDS_LIMITS = [0, 30, 60, 90, 120, 180];
 
 export function limitText(minutes: number): string {
@@ -38,14 +39,8 @@ export interface KidsShared {
     allowAt: number;
 }
 
-const user = (): string => {
-    try {
-        return localStorage.getItem('family.user') ?? '';
-    } catch {
-        return '';
-    }
-};
-const key = () => `zenit.kids.time:${user()}`;
+// Cada perfil de peques lleva su tiempo (zenit-profiles.ts).
+const key = () => `zenit.kids.time:${syncUser()}`;
 /** Día local, p. ej. «2026-12-12». */
 const today = () => {
     const d = new Date();

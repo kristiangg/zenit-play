@@ -34,6 +34,16 @@ import {
     mergeExtras,
     type SyncExtras,
 } from '../../../web/src/zenit-sync-extras';
+import {
+    activeProfileId,
+    applyRemoteProfiles,
+    localProfiles,
+    newerProfiles,
+    syncAccount,
+    syncPath,
+    syncUser,
+    type Profiles,
+} from '../../../web/src/zenit-profiles';
 
 interface Repo {
     data: UserData;
@@ -57,6 +67,8 @@ interface SyncDoc extends SyncExtras {
     tombs?: HistoryTombs;
     /** Deportes hoy: canales elegidos a mano (gana el cambio más reciente). */
     sports?: SportsChoices;
+    /** Perfiles de la cuenta (solo en el documento del perfil principal). */
+    profiles?: Profiles;
 }
 
 const PULL_EVERY = 10 * 60 * 1000;
@@ -81,8 +93,9 @@ const user = (): string => {
         return '';
     }
 };
-const metaKey = () => `zenit.sync.fav:${user()}`;
-const tombKey = () => `zenit.sync.hist:${user()}`;
+// Cada perfil tiene lo suyo (zenit-profiles.ts): «usuario» o «usuario~perfil».
+const metaKey = () => `zenit.sync.fav:${syncUser()}`;
+const tombKey = () => `zenit.sync.hist:${syncUser()}`;
 
 function readTombs(): HistoryTombs {
     try {
@@ -199,10 +212,14 @@ function localDoc(data: UserData): SyncDoc {
         .sort((a, b) => b.updated - a.updated)
         .slice(0, POSITIONS_MAX);
     for (const p of recent) positions[p.item.id] = slimProgress(p);
-    const org = currentOrg();
+    // Organizar y la lista de perfiles son de la cuenta: van en el documento principal.
+    const main = !activeProfileId();
+    const org = main ? currentOrg() : ({ at: 0 } as Org);
+    const profiles = main ? localProfiles() : undefined;
     const tombs = readTombs();
     const sports = localChoices();
     return {
+        ...(profiles ? { profiles } : {}),
         v: 1,
         favorites,
         positions,
@@ -234,10 +251,12 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     const org = (b.org?.at ?? 0) > (a.org?.at ?? 0) ? b.org : a.org;
     const tombs = mergeTombs(a.tombs, b.tombs);
     const sports = newerChoices(a.sports, b.sports);
+    const profiles = newerProfiles(a.profiles, b.profiles);
     for (const [id, p] of Object.entries(positions))
         if (forgotten(tombs, id, p.updated)) delete positions[id];
     return {
         v: 1,
+        ...(profiles ? { profiles } : {}),
         favorites,
         positions,
         history: [...history.values()]
@@ -265,7 +284,7 @@ function fingerprint(doc: SyncDoc): string {
     const tomb = doc.tombs
         ? `${doc.tombs.cleared}:${Object.entries(doc.tombs.removed).map(([id, at]) => `${id}=${at}`).sort().join(',')}`
         : '';
-    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}`;
+    return `${fav}#${pos}#${his}#${doc.org?.at ?? 0}#${tomb}#${doc.sports?.at ?? 0}#${extrasPrint(doc)}#${doc.profiles?.at ?? 0}`;
 }
 
 /** Lleva el documento final a los datos de la TV, sin tocar lo que ya está igual. */
@@ -309,7 +328,7 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
 async function request(method: 'GET' | 'POST', body?: unknown) {
     const token = getFamilyToken();
     if (!token) throw new Error('Sin sesión');
-    const res = await fetch(withAppId(familyApi('api/sync')), {
+    const res = await fetch(withAppId(familyApi(syncPath())), {
         method,
         cache: 'no-store',
         headers: {
@@ -329,6 +348,13 @@ async function request(method: 'GET' | 'POST', body?: unknown) {
 async function syncOnce(): Promise<void> {
     const repo = w.__zenitRepo;
     if (!repo || !user()) return;
+    await syncProfile(repo);
+    // Con otro perfil, Organizar y la lista de perfiles van al documento principal.
+    if (activeProfileId()) await syncAccount(currentOrg(), applyRemoteOrg);
+}
+
+async function syncProfile(repo: Repo): Promise<void> {
+    const main = !activeProfileId();
     let attempt = 0;
     while (attempt++ < 3) {
         const remote = await request('GET');
@@ -337,20 +363,25 @@ async function syncOnce(): Promise<void> {
         const remoteDoc =
             (await familyOpen<SyncDoc>(remote.data.blob)) ??
             ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc);
-        // Otro usuario usaba esta TV: lo de tu cuenta manda (lo suyo está en la suya).
+        if (!main) {
+            delete remoteDoc.org;
+            delete remoteDoc.profiles;
+        }
+        // Otro usuario (u otro perfil) usaba esta TV: lo de este manda (lo suyo está en lo suyo).
         let lastUser = '';
         try {
             lastUser = localStorage.getItem('zenit.sync.user') ?? '';
         } catch {
             /* nada */
         }
-        const replace = !!lastUser && lastUser !== user();
+        const replace = !!lastUser && lastUser !== syncUser();
         if (replace) writeMeta({});
         const mine = replace
             ? ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc)
             : localDoc(repo.data);
         const merged = merge(mine, remoteDoc);
-        if (merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
+        if (main && merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
+        if (main) applyRemoteProfiles(merged.profiles);
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
         if (replace || fingerprint(merged) !== fingerprint(mine)) {
@@ -367,7 +398,7 @@ async function syncOnce(): Promise<void> {
         }
         writeTombs(merged.tombs ?? emptyTombs());
         try {
-            localStorage.setItem('zenit.sync.user', user());
+            localStorage.setItem('zenit.sync.user', syncUser());
         } catch {
             /* nada */
         }
@@ -428,6 +459,32 @@ export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
     schedulePush();
 }
 
+/** Sube lo pendiente ya; false si no se ha podido (sin conexión). */
+export async function flushSync(): Promise<boolean> {
+    await running?.catch(() => undefined);
+    await sync();
+    return !status.error;
+}
+
+/**
+ * Tras cambiar de perfil: vacía favoritos, «Seguir viendo» e historial de la
+ * tele y baja los del perfil nuevo.
+ */
+export async function loadProfileData(): Promise<void> {
+    const repo = w.__zenitRepo;
+    if (!repo) return;
+    applying = true;
+    try {
+        await repo.update((d) => ({ ...d, favorites: [], positions: {}, history: [] }));
+    } finally {
+        applying = false;
+    }
+    dirty = false;
+    clearTimeout(pushTimer);
+    await running?.catch(() => undefined);
+    await sync();
+}
+
 export function installSync(): void {
     (window as unknown as { __zenitHistory?: unknown }).__zenitHistory = {
         remove: (ids: string[]) => forgetHistory(ids),
@@ -438,7 +495,7 @@ export function installSync(): void {
         dirty = true;
         schedulePush();
     };
-    for (const name of ['zenit-sports-changed', ...EXTRAS_EVENTS])
+    for (const name of ['zenit-sports-changed', 'zenit-profiles-edited', ...EXTRAS_EVENTS])
         window.addEventListener(name, () => {
             dirty = true;
             schedulePush();
@@ -455,7 +512,9 @@ export function installSync(): void {
     // Espera a que la TV haya cargado sus datos.
     const start = () => {
         const repo = w.__zenitRepo as (Repo & { loaded?: boolean }) | undefined;
-        if (!repo || !(repo as unknown as { loaded: boolean }).loaded) {
+        // También espera a que se elija perfil («¿Quién está viendo?»).
+        const picking = (window as unknown as { __zenitPicking?: boolean }).__zenitPicking;
+        if (!repo || !(repo as unknown as { loaded: boolean }).loaded || picking) {
             setTimeout(start, 1000);
             return;
         }

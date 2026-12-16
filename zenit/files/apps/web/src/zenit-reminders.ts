@@ -10,6 +10,7 @@
  *
  * También los pone solos «Mis equipos» de Deportes hoy (campo `event`).
  */
+import { syncUser } from './zenit-profiles';
 import { appDay, appNow, appTimeText } from './zenit-now';
 
 export interface Reminder {
@@ -37,15 +38,9 @@ export interface ReminderEntry {
 }
 export type ReminderEntries = Record<string, ReminderEntry>;
 
-const user = (): string => {
-    try {
-        return localStorage.getItem('family.user') ?? '';
-    } catch {
-        return '';
-    }
-};
-const key = () => `zenit.reminders:${user()}`;
-const firedKey = () => `zenit.reminders.fired:${user()}`;
+// Cada perfil tiene los suyos (zenit-profiles.ts).
+const key = () => `zenit.reminders:${syncUser()}`;
+const firedKey = () => `zenit.reminders.fired:${syncUser()}`;
 const EARLY = 60 * 1000;
 /** Partidos de «Mis equipos»: 5 min antes (la agenda puede traer la hora con unos minutos de más). */
 export const SPORT_EARLY = 5 * 60 * 1000;

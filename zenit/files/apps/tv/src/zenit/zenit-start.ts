@@ -46,6 +46,7 @@ import {
 import { expiry, expiryText, expiryWarning, noteExpiry, reportExpiry } from '../../../web/src/zenit-expiry';
 import { button, dialog, line } from './zenit-downloads';
 import { installOrg } from './zenit-org';
+import { installProfilesTv } from './zenit-profiles-tv';
 import { installRemote } from './zenit-remote';
 import { installSportsTv } from './zenit-sports-tv';
 import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
@@ -421,6 +422,8 @@ export async function zenitStart(): Promise<void> {
         try {
             await syncSource(fresh);
             installOrg();
+            // Perfiles: «¿Quién está viendo?» antes de bajar favoritos y demás.
+            installProfilesTv();
             installUpdateCheck();
             installSync();
             installSportsTv();

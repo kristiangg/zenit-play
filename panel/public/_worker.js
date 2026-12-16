@@ -154,12 +154,22 @@ async function putSync(env, id, base, next) {
 
 async function deleteSync(env, id) {
   await env.USERS.delete(`s2:${id}`);
+  // Perfiles de la cuenta: "<id>~<perfil>" (en KV, si no hay D1).
+  for (const k of await env.USERS.list({ prefix: `s2:${id}~` }).then((r) => r.keys).catch(() => []))
+    await env.USERS.delete(k.name);
   const db = await d1(env).catch(() => null);
   if (db)
     await db.batch([
-      db.prepare("DELETE FROM sync WHERE id = ?").bind(id),
+      db.prepare("DELETE FROM sync WHERE id = ? OR id LIKE ?").bind(id, `${id}~%`),
       db.prepare("DELETE FROM seen WHERE id = ?").bind(id),
     ]);
+}
+
+/** Solo un perfil (al borrarlo en la app). */
+async function deleteProfileSync(env, docId) {
+  await env.USERS.delete(`s2:${docId}`);
+  const db = await d1(env).catch(() => null);
+  if (db) await db.prepare("DELETE FROM sync WHERE id = ?").bind(docId).run();
 }
 
 // ---------- tokens firmados ----------
@@ -511,13 +521,23 @@ async function handleApi(request, env, url, ctx) {
 
   // Favoritos, progreso e historial de cada usuario, cifrados en la app:
   // Cloudflare solo guarda texto ilegible. "rev" evita pisar cambios de otro aparato.
+  // Cada perfil de la cuenta tiene su documento (?p=<perfil>); sin "p", el
+  // principal, que además lleva la lista de perfiles y Organizar.
   if (path === "/api/sync") {
     const p = await verifyToken(env, tokenFrom(request));
     if (!p || p.role !== "user") return json({ error: "Sesión no válida" }, 401);
     const data = await getUser(env, p.u);
     if (!data || data.enabled === false || (data.tokenVersion || 0) !== p.v) return json({ error: "Sesión no válida" }, 401);
+    const profile = url.searchParams.get("p") || "";
+    if (profile && !/^[a-z0-9]{1,12}$/.test(profile)) return json({ error: "Perfil no válido" }, 400);
+    const docId = profile ? `${p.u}~${profile}` : p.u;
     await touchSeen(env, p.u, data, url).catch(() => undefined);
-    const current = await getSync(env, p.u);
+    if (method === "DELETE") {
+      if (!profile) return json({ error: "Método no permitido" }, 405);
+      await deleteProfileSync(env, docId);
+      return json({ ok: true });
+    }
+    const current = await getSync(env, docId);
     if (method === "GET") return json(current);
     if (method !== "POST") return json({ error: "Método no permitido" }, 405);
     const body = await readJson(request);
@@ -526,7 +546,7 @@ async function handleApi(request, env, url, ctx) {
     if (blob.length > 4_000_000) return json({ error: "Demasiados datos" }, 413);
     if (Number(body.base) !== (current.rev || 0)) return json(current, 409);
     const next = { rev: (current.rev || 0) + 1, blob, at: Date.now() };
-    if (!(await putSync(env, p.u, current.rev || 0, next))) return json(await getSync(env, p.u), 409);
+    if (!(await putSync(env, docId, current.rev || 0, next))) return json(await getSync(env, docId), 409);
     return json({ rev: next.rev, at: next.at });
   }
 
@@ -818,7 +838,7 @@ async function handleApi(request, env, url, ctx) {
 const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock"]);
 const CORS = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
   "access-control-allow-headers": "authorization, content-type",
   "access-control-max-age": "86400",
 };

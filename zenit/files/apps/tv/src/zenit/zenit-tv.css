@@ -859,19 +859,12 @@ main.live-page { position: relative; }
     opacity: 0.55;
 }
 
-/* Modo peques: solo lo de niños (las categorías ya vienen filtradas);
-   fuera favoritos, historial, descargas y lo que estaban viendo los mayores. */
+/* Perfil de peques: solo lo de niños (las categorías ya vienen filtradas).
+   Sus favoritos, «Seguir viendo» e historial son solo suyos (cada perfil tiene
+   los suyos), así que se ven. Mi cuenta solo enseña «Cambiar de perfil». */
 body.zenit-kids .hero,
-body.zenit-kids [data-rail='continue'],
-body.zenit-kids [data-rail^='favorite'],
-body.zenit-kids [data-rail^='saved'],
-body.zenit-kids [data-rail='new-episodes'],
-body.zenit-kids section[aria-label='Recent channels'],
 body.zenit-kids [data-focus='nav:sports'],
-body.zenit-kids [data-focus='nav:favorites'],
-body.zenit-kids [data-focus='nav:history'],
 body.zenit-kids [data-focus='nav:downloads'],
-body.zenit-kids [data-focus='nav:sources'],
 body.zenit-kids [data-focus='nav:search'],
 body.zenit-kids .metadata-credits {
     display: none !important;

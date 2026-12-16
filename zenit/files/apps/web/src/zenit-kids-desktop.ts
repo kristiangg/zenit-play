@@ -3,10 +3,10 @@
  *
  * - Las categorías para peques (👶) se eligen en Ajustes → Mis categorías y
  *   canales, y se sincronizan con las teles del mismo usuario.
- * - El modo se pone en cada aparato: en este ordenador solo se ven esas
+ * - Es un perfil «de peques» (zenit-profiles.ts): con él solo se ven esas
  *   categorías (zenit-desktop-lists.ts filtra las listas) y desaparecen
  *   Inicio, buscar, favoritos, historial, descargas y novedades.
- * - Para salir hace falta el PIN del control parental.
+ * - Para salir del perfil hace falta el PIN del control parental.
  */
 import { inject } from '@angular/core';
 import { Router, type CanActivateChildFn } from '@angular/router';
@@ -26,6 +26,7 @@ interface Parental {
 }
 
 const user = () => localStorage.getItem('family.user') ?? '';
+// La pone zenit-profiles.ts según el perfil activo (perfil de peques).
 const kidsKey = () => `zenit.kids:${user()}`;
 const parental = () => (window as unknown as { __zenitParental?: Parental }).__zenitParental;
 
@@ -61,38 +62,36 @@ export function toggleKidsCategory(type: CatType, xtreamId: number, name: string
 
 export type KidsResult = 'ok' | 'no-cats' | 'no-pin' | 'cancel';
 
-/** Poner o quitar el modo peques en este ordenador. */
-export async function setKidsDesktop(on: boolean): Promise<KidsResult> {
+/**
+ * Lo que hace falta para un perfil de peques (zenit-profiles-desktop.ts):
+ * categorías marcadas 👶 y un PIN (si no lo hay, se crea ahora, como en la tele).
+ */
+export async function kidsReadyDesktop(): Promise<KidsResult> {
     const p = parental();
-    if (on) {
-        if (!Object.keys(kidsCats()).length) return 'no-cats';
-        if (!p) return 'no-pin';
-        await p.service.initialize();
-        const hasPin = !!(await p.storage.readPinHash())?.hash;
-        if (!hasPin) {
-            // Como en la tele: si no hay PIN, se crea ahora.
-            if (!(await p.service.setupPin?.())) return 'no-pin';
-        } else if (p.service.enabled && !p.service.enabled()) {
-            await p.service.persistEnabled?.(true);
-        }
-    } else {
-        if (!p) return 'cancel';
-        await p.service.initialize();
-        const ok = await p.service.confirmPin?.({
-            titleKey: 'Salir del modo peques',
-        });
-        if (!ok) return 'cancel';
+    if (!Object.keys(kidsCats()).length) return 'no-cats';
+    if (!p) return 'no-pin';
+    await p.service.initialize();
+    const hasPin = !!(await p.storage.readPinHash())?.hash;
+    if (!hasPin) {
+        if (!(await p.service.setupPin?.())) return 'no-pin';
+    } else if (p.service.enabled && !p.service.enabled()) {
+        await p.service.persistEnabled?.(true);
     }
-    try {
-        if (on) localStorage.setItem(kidsKey(), '1');
-        else localStorage.removeItem(kidsKey());
-    } catch {
-        return 'cancel';
-    }
-    if (on) p?.service.lock();
-    applyKidsClass();
-    window.dispatchEvent(new Event('zenit-desktop-org-changed'));
     return 'ok';
+}
+
+/** Pide el PIN del control parental (si no hay PIN, vale sin pedir nada). */
+export async function confirmPinDesktop(title: string): Promise<boolean> {
+    const p = parental();
+    if (!p) return true;
+    await p.service.initialize();
+    if (!(await p.storage.readPinHash())?.hash) return true;
+    return !!(await p.service.confirmPin?.({ titleKey: title }));
+}
+
+/** Al entrar en un perfil de peques: lo desbloqueado se vuelve a bloquear. */
+export function lockParentalDesktop(): void {
+    parental()?.service.lock();
 }
 
 /** Adónde ir en modo peques: la primera sección con categorías para peques. */
@@ -125,7 +124,7 @@ const STYLE = `
 body.zenit-kids .app-rail a.portal-rail-link:not([href$="/vod"]):not([href$="/live"]):not([href$="/series"]),
 body.zenit-kids .app-rail .rail-divider { display: none !important; }
 body.zenit-kids::after {
-    content: '👶 Modo peques'; position: fixed; right: 18px; bottom: 14px; z-index: 9999;
+    content: '👶 Perfil de peques'; position: fixed; right: 18px; bottom: 14px; z-index: 9999;
     padding: 6px 14px; border-radius: 999px; background: #f5c451; color: #1b1530;
     font: 600 13px/1.2 system-ui, sans-serif; pointer-events: none;
 }`;
@@ -140,4 +139,5 @@ export function installKidsDesktop(): void {
     }
     applyKidsClass();
     window.addEventListener('zenit-desktop-org-changed', applyKidsClass);
+    window.addEventListener('zenit-profiles-changed', applyKidsClass);
 }

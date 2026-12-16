@@ -8,6 +8,7 @@
  * - Si no se encuentra uno, se elige a mano una vez y se guarda en la cuenta
  *   (cifrado, con la sincronización de favoritos), así vale en todos sus aparatos.
  */
+import { syncUser } from './zenit-profiles';
 import { familyApi } from './family-config';
 import { getFamilyToken } from './family-gate';
 import { withAppId } from './zenit-app-id';
@@ -265,7 +266,8 @@ export function similarChannels<T extends { title: string }>(
 
 // ---------------------------------------------------------------- elegidos a mano
 
-const choicesKey = () => `zenit.sports:${user()}`;
+// Mis equipos y canales elegidos: de cada perfil (zenit-profiles.ts).
+const choicesKey = () => `zenit.sports:${syncUser()}`;
 
 export function readChoices(): SportsChoices {
     try {
@@ -452,7 +454,7 @@ export function preferChannel(agendaChannel: string, channel: ChannelRef): void 
 }
 
 /** Deporte elegido en el selector (en este aparato). */
-const sportKey = () => `zenit.sports.filter:${user()}`;
+const sportKey = () => `zenit.sports.filter:${syncUser()}`;
 export function readSportFilter(): string {
     try {
         return localStorage.getItem(sportKey()) ?? '';

@@ -9,6 +9,7 @@ const guideUrl = () =>
     (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl ?? '';
 
 const TIPS: [string, string][] = [
+    ['👥', 'Perfiles (en Descargas → Perfil): hasta 5 por cuenta, cada uno con sus favoritos, «Seguir viendo» e historial. Al abrir eliges quién está viendo.'],
     ['🏟', 'En el menú, «Deportes hoy»: elige el deporte y pulsa OK en un evento para verlo a pantalla completa (Atrás te devuelve a la lista).'],
     ['⇄', 'En «Deportes hoy», mantén pulsado OK en un partido para verlo por otro de sus canales. El que elijas se recuerda para la próxima vez.'],
     ['⭐', 'En «Deportes hoy», «Mis equipos»: sus partidos salen los primeros y te avisa antes de que empiecen (los avisos se pueden quitar ahí mismo).'],
@@ -19,7 +20,7 @@ const TIPS: [string, string][] = [
     ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
     ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
-    ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN, el modo peques y su tiempo al día.'],
+    ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y elige las categorías de peques y su tiempo al día (el modo peques es un perfil de peques).'],
     ['🗑', 'En Historial puedes borrar una cosa, varias o todo.'],
 ];
 
