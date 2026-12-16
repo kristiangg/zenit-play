@@ -8,7 +8,7 @@ name: Compilar Zenit Play
 #   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
 #   - Mac con Intel                    -> Zenit-Play-x64.dmg
 # Se lanza a mano desde la pestaña "Actions" (botón "Run workflow").
-# Al terminar, cada app se sube a Dropbox y el panel avisa a las apps (el repositorio es público:
+# Al terminar, cada app se sube a Cloudflare R2 (o a Dropbox) y el panel avisa a las apps (el repositorio es público:
 # no se guardan apps en Releases ni en Artifacts, y los registros no muestran enlaces).
 
 on:
@@ -185,9 +185,13 @@ jobs:
           path: _zenitpub
           sparse-checkout: zenit
 
-      - name: Publicar en Dropbox y avisar a las apps
+      - name: Publicar (R2 o Dropbox) y avisar a las apps
         env:
           ZENIT_BUILD: ${{ github.run_number }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
@@ -344,10 +348,14 @@ jobs:
           path: _zenitpub
           sparse-checkout: zenit
 
-      - name: Publicar en Dropbox y avisar a las apps
+      - name: Publicar (R2 o Dropbox) y avisar a las apps
         if: ${{ matrix.enabled }}
         env:
           ZENIT_BUILD: ${{ github.run_number }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
@@ -466,9 +474,13 @@ jobs:
           path: _zenitpub
           sparse-checkout: zenit
 
-      - name: Publicar en Dropbox y avisar a las apps
+      - name: Publicar (R2 o Dropbox) y avisar a las apps
         env:
           ZENIT_BUILD: ${{ github.run_number }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
           DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
           DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
           DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}

@@ -22,3 +22,9 @@ PLAYLIST_TITLE = "Mi lista"
 binding = "SYNC"
 database_name = "zenit-sync"
 database_id = "a01f058e-5878-40cd-bf61-9574158a56a2"
+
+# Descargas de las apps (APK, instaladores): bucket R2, servido en /descargar/<archivo> y /tv.
+# Se crea una vez con: npx wrangler r2 bucket create zenit-descargas --location weur --binding DESCARGAS --update-config
+[[r2_buckets]]
+binding = "DESCARGAS"
+bucket_name = "zenit-descargas"

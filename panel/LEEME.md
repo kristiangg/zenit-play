@@ -41,6 +41,32 @@ Con D1 también va ahí la hora de cada inicio de sesión, así que entrar en la
 El primer comando añade solo el bloque `[[d1_databases]]` a `wrangler.toml`. Lo que ya estaba
 guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincronizar.
 
+## Descargas de las apps (R2, en vez de Dropbox)
+
+El panel sirve las apps desde un bucket R2 de Cloudflare (gratis hasta 10 GB, sin coste por descarga):
+
+- `https://zenit-play-app.pages.dev/tv` → el `.apk` de Zenit Play (para Downloader o el navegador).
+- `https://zenit-play-app.pages.dev/descargar/<archivo>` → cualquier archivo del bucket (también otras APK tuyas).
+
+El enlace no cambia nunca: al subir una versión nueva con el mismo nombre, se descarga la nueva.
+
+Una vez, desde esta carpeta:
+
+```bash
+npx wrangler r2 bucket create zenit-descargas --location weur --binding DESCARGAS --update-config
+npx wrangler pages deploy --branch main
+```
+
+Subir o sustituir un archivo a mano (hasta 300 MB; también se puede arrastrar en Cloudflare → R2 → zenit-descargas):
+
+```bash
+npx wrangler r2 object put zenit-descargas/Zenit-Play-Android.apk --file ~/Downloads/Zenit-Play-Android.apk --remote
+```
+
+Para que GitHub suba las apps solo al compilar: Cloudflare → R2 → «Manage API tokens» → crear token con
+«Object Read & Write» para `zenit-descargas`, y en GitHub (Settings → Secrets and variables → Actions) los
+secretos `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`. Con ellos ya no se usa Dropbox.
+
 ## Qué sabe Cloudflare
 
 - Sí: el nombre que pongas a cada proveedor, su tipo y número de servidores, cuándo entra cada usuario y su IP.

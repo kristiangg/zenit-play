@@ -1,20 +1,26 @@
 #!/usr/bin/env node
 /**
- * Zenit Play: después de compilar, sube las apps a tu Dropbox (sustituyendo
- * las anteriores, así el enlace y el código de Downloader no cambian) y pone
- * la versión nueva en el panel para que las apps avisen.
+ * Zenit Play: después de compilar, sube las apps (sustituyendo las anteriores,
+ * así el enlace y el código de Downloader no cambian) y pone la versión nueva
+ * en el panel para que las apps avisen.
+ *
+ * Dónde se suben: al bucket R2 de Cloudflare si están los secretos R2_…
+ * (el enlace es el del panel: <panel>/descargar/<archivo>); si no, a Dropbox.
  *
  * Uso (lo lanza GitHub Actions): node zenit/publish.mjs <carpeta con las apps>
  *
  * Secretos (Settings → Secrets and variables → Actions → Secrets):
- *   DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN
+ *   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  (R2 → Manage API tokens)
+ *   o bien DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN
  *   ZENIT_PANEL_PASSWORD  (la contraseña del panel /admin)
  * Variables opcionales (… → Variables):
+ *   R2_BUCKET             nombre del bucket (por defecto zenit-descargas)
  *   DROPBOX_FOLDER        carpeta en Dropbox (por defecto "/Zenit Play")
  *   DROPBOX_ANDROID_NAME  nombre del .apk en Dropbox (por defecto Zenit-Play-Android.apk)
  *   ZENIT_PANEL_URL       por defecto https://zenit-play-app.pages.dev
  */
 import { readdirSync, readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { createHash, createHmac } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,8 +47,9 @@ const fail = (m) => {
     process.exit(1);
 };
 
-if (!env.DROPBOX_REFRESH_TOKEN || !env.DROPBOX_APP_KEY || !env.DROPBOX_APP_SECRET) {
-    notice('Sin secretos de Dropbox: no se publica nada.');
+const useR2 = !!(env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY);
+if (!useR2 && (!env.DROPBOX_REFRESH_TOKEN || !env.DROPBOX_APP_KEY || !env.DROPBOX_APP_SECRET)) {
+    notice('Sin secretos de R2 ni de Dropbox: no se publica nada.');
     process.exit(0);
 }
 if (!build) fail('Falta el número de compilación.');
@@ -97,6 +104,47 @@ async function content(token, path, arg, bytes) {
         await new Promise((r) => setTimeout(r, 3000 * attempt));
     }
 }
+
+// ---------------------------------------------------------------- Cloudflare R2 (API S3)
+
+const R2_BUCKET = env.R2_BUCKET || 'zenit-descargas';
+const R2_HOST = env.R2_ENDPOINT_HOST || `${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+const sha256hex = (data) => createHash('sha256').update(data).digest('hex');
+const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
+
+/** Sube un archivo con PUT firmado (AWS Signature V4, región «auto»). */
+async function r2Put(file, name, contentType) {
+    const body = readFileSync(file);
+    const path = `/${R2_BUCKET}/${name.split('/').map(encodeURIComponent).join('/')}`;
+    for (let attempt = 1; ; attempt++) {
+        const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+        const day = stamp.slice(0, 8);
+        const headers = {
+            'content-type': contentType,
+            host: R2_HOST,
+            'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
+            'x-amz-date': stamp,
+        };
+        const names = Object.keys(headers).sort();
+        const canonical = ['PUT', path, '', ...names.map((h) => `${h}:${headers[h]}`), '', names.join(';'), 'UNSIGNED-PAYLOAD'].join('\n');
+        const scope = `${day}/auto/s3/aws4_request`;
+        const toSign = ['AWS4-HMAC-SHA256', stamp, scope, sha256hex(canonical)].join('\n');
+        let key = hmac(`AWS4${env.R2_SECRET_ACCESS_KEY}`, day);
+        for (const part of ['auto', 's3', 'aws4_request']) key = hmac(key, part);
+        const signature = createHmac('sha256', key).update(toSign).digest('hex');
+        const auth = `AWS4-HMAC-SHA256 Credential=${env.R2_ACCESS_KEY_ID}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
+        const { host, ...sent } = headers;
+        const res = await fetch(`https://${R2_HOST}${path}`, { method: 'PUT', headers: { ...sent, authorization: auth }, body });
+        if (res.ok) return;
+        const text = await res.text().catch(() => '');
+        if (attempt >= 3 || res.status < 500) fail(`R2 rechazó la subida (${res.status}): ${text.slice(0, 200)}`);
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+    }
+}
+
+const TYPES = { apk: 'application/vnd.android.package-archive', dmg: 'application/x-apple-diskimage', exe: 'application/vnd.microsoft.portable-executable' };
+
+// ---------------------------------------------------------------- Dropbox
 
 const CHUNK = 64 * 1024 * 1024;
 
@@ -182,19 +230,26 @@ if (!found.length) {
     process.exit(0);
 }
 
-const token = await dropboxToken();
+const token = useR2 ? '' : await dropboxToken();
+const where = useR2 ? 'Cloudflare R2' : 'Dropbox';
 const published = {};
 for (const file of found) {
     const { platform, name } = FILES[file];
-    const target = `${folder}/${name}`;
     const mb = (statSync(join(dir, file)).size / 1e6).toFixed(0);
-    console.log(`Subiendo ${file} (${mb} MB) a Dropbox`); // sin ruta ni enlace: los registros son públicos
-    await upload(token, join(dir, file), target);
-    published[platform] = await sharedLink(token, target);
+    console.log(`Subiendo ${file} (${mb} MB) a ${where}`); // sin ruta ni enlace: los registros son públicos
+    if (useR2) {
+        // En R2 va siempre con su nombre de siempre: el panel lo sirve en /descargar/<nombre>.
+        await r2Put(join(dir, file), file, TYPES[file.split('.').pop()] || 'application/octet-stream');
+        published[platform] = `${panel}/descargar/${encodeURIComponent(file)}`;
+    } else {
+        const target = `${folder}/${name}`;
+        await upload(token, join(dir, file), target);
+        published[platform] = await sharedLink(token, target);
+    }
 }
 
 if (!env.ZENIT_PANEL_PASSWORD) {
-    notice('Sin ZENIT_PANEL_PASSWORD: subido a Dropbox, pero pon la versión en el panel a mano.');
+    notice(`Sin ZENIT_PANEL_PASSWORD: subido a ${where}, pero pon la versión en el panel a mano.`);
     process.exit(0);
 }
 const { token: admin } = await panelRequest('/api/admin/login', null, { password: env.ZENIT_PANEL_PASSWORD });

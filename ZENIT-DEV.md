@@ -20,7 +20,7 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 
 - Nada del proveedor (dominio, servidores, credenciales, vídeo) pasa por Cloudflare.
 - No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
-- No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, Dropbox,
+- No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, R2/Dropbox,
   contraseña del panel). Nunca pedirlos por chat.
 - No lanzar compilaciones de GitHub por API: el dueño compila (Actions → Compilar Zenit Play).
 - En las apps no se ve IPTVnator ni su GitHub, ni la URL o el usuario del proveedor.
@@ -35,7 +35,10 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
   `zenit-…`, `family-…`, Java de `tv-shell`, iconos…).
 - `zenit/zenit.patch`: los cambios dentro de ficheros de IPTVnator (diff contra la versión fijada).
 - `zenit/apply.mjs`: copia `files/`, aplica el parche y cambia nombre, idioma e instalador.
-- `zenit/publish.mjs`: al terminar cada app la sube a Dropbox y avisa al panel de la versión nueva.
+- `zenit/publish.mjs`: al terminar cada app la sube al bucket R2 `zenit-descargas` (si están los secretos
+  `R2_*`; si no, a Dropbox) y avisa al panel de la versión nueva. El panel sirve el bucket en
+  `/descargar/<archivo>` y `/tv` (el .apk): enlace fijo para Downloader y para «Actualizar ahora».
+  Diciembre 2026: Dropbox bloqueó el enlace por exceso de descargas; por eso se pasó a R2.
 - `.github/workflows/zenit-play.yml`: compilación (cada app publica en cuanto acaba).
 - `.github/workflows/zenit-actualizar.yml`: cada día mira si hay IPTVnator nuevo y, si lo hay, solo
   abre un aviso (issue). No compila ni publica: la actualización se hace a mano, adaptando y probando.

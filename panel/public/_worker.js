@@ -845,9 +845,72 @@ const CORS = {
   "access-control-max-age": "86400",
 };
 
+// ---------- descargas de las apps (bucket R2 «DESCARGAS») ----------
+// Dirección fija para Downloader y para «Actualizar ahora»: /descargar/<archivo>.
+// Lo que haya dentro del bucket cambia sin que cambie el enlace. /tv = el .apk de Zenit Play.
+const SHORT = { "/tv": "Zenit-Play-Android.apk", "/apk": "Zenit-Play-Android.apk" };
+const TYPES = {
+  apk: "application/vnd.android.package-archive",
+  dmg: "application/x-apple-diskimage",
+  exe: "application/vnd.microsoft.portable-executable",
+};
+
+async function serveDownload(request, env, path) {
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
+  if (SHORT[path.toLowerCase()]) path = "/descargar/" + SHORT[path.toLowerCase()];
+  let key;
+  try {
+    key = decodeURIComponent(path.slice("/descargar/".length));
+  } catch {
+    key = "";
+  }
+  const text = (msg, status) => new Response(msg, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (!key || key.includes("..") || key.startsWith("/")) return text("Archivo no encontrado", 404);
+  if (!env.DESCARGAS) return text("Las descargas aún no están configuradas en el panel.", 503);
+
+  const range = request.headers.get("range");
+  const obj = request.method === "HEAD"
+    ? await env.DESCARGAS.head(key)
+    : await env.DESCARGAS.get(key, range ? { range: request.headers } : undefined);
+  if (!obj) return text("Archivo no encontrado", 404);
+
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  const ext = key.split(".").pop().toLowerCase();
+  if (TYPES[ext]) headers.set("content-type", TYPES[ext]);
+  headers.set("etag", obj.httpEtag);
+  headers.set("accept-ranges", "bytes");
+  headers.set("cache-control", "no-cache"); // siempre la última versión
+  headers.set("content-disposition", `attachment; filename="${key.split("/").pop().replace(/"/g, "")}"`);
+  headers.set("access-control-allow-origin", "*");
+
+  if (request.method === "HEAD") {
+    headers.set("content-length", String(obj.size));
+    return new Response(null, { headers });
+  }
+  if (range && obj.range) {
+    const r = obj.range;
+    const start = "suffix" in r ? obj.size - r.suffix : (r.offset ?? 0);
+    const end = "suffix" in r ? obj.size - 1 : (r.length != null ? start + r.length - 1 : obj.size - 1);
+    headers.set("content-range", `bytes ${start}-${end}/${obj.size}`);
+    headers.set("content-length", String(end - start + 1));
+    return new Response(obj.body, { status: 206, headers });
+  }
+  headers.set("content-length", String(obj.size));
+  return new Response(obj.body, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const low = url.pathname.toLowerCase();
+    if (low.startsWith("/descargar/") || SHORT[low]) {
+      try {
+        return await serveDownload(request, env, url.pathname);
+      } catch (e) {
+        return new Response("No se pudo descargar: " + (e.message || "error"), { status: 500 });
+      }
+    }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     const cors = PUBLIC_API.has(url.pathname);
     if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: cors ? CORS : {} });
