@@ -8,12 +8,14 @@
 import type { Media } from '@iptvnator/tv/util';
 import {
     agendaChannelNames,
+    agendaNameFor,
     bestChannel,
     channelForEvent,
     choiceFor,
     eventChannelOptions,
     favoriteAlerts,
     favoriteOf,
+    fellBackToBar,
     favoritesFirst,
     installFavoriteReminders,
     isLive,
@@ -132,6 +134,11 @@ async function openEvent(event: SportsEvent): Promise<void> {
         found?.channel ??
         (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
+    const missing = found && fellBackToBar(event, found.agendaChannel);
+    if (missing)
+        toast(
+            `No encuentro «${missing}» en tu lista: pongo ${channel.title}. Mantén OK en el partido para elegir otro.`
+        );
     tv()?.open?.(channel.media);
 }
 
@@ -148,7 +155,6 @@ async function chooseEventChannel(event: SportsEvent): Promise<void> {
         return;
     }
     let options = eventChannelOptions(event, list);
-    const first = preferredChannels(event)[0] ?? event.titulo;
     const go = (agendaChannel: string, channel: Channel) => {
         preferChannel(agendaChannel, channel);
         toast(`Recordado: la próxima vez irá a ${channel.title}`);
@@ -181,7 +187,7 @@ async function chooseEventChannel(event: SportsEvent): Promise<void> {
             continue;
         }
         options = found.map((channel) => ({
-            agendaChannel: first,
+            agendaChannel: agendaNameFor(event, channel),
             channel,
             current: false,
         }));

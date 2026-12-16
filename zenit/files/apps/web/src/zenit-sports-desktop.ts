@@ -14,11 +14,13 @@ import { kidsOnDesktop } from './zenit-kids-desktop';
 import { isAndroidPhone } from './zenit-update';
 import {
     agendaChannelNames,
+    agendaNameFor,
     channelForEvent,
     choiceFor,
     eventChannelOptions,
     favoriteAlerts,
     favoriteOf,
+    fellBackToBar,
     favoritesFirst,
     installFavoriteReminders,
     isLive,
@@ -230,6 +232,11 @@ async function openEvent(router: Router, event: SportsEvent): Promise<void> {
         found?.channel ??
         (await pickChannel(preferredChannels(event)[0] ?? event.titulo, list));
     if (!channel) return;
+    const missing = found && fellBackToBar(event, found.agendaChannel);
+    if (missing)
+        toast(
+            `No encuentro «${missing}» en tu lista: pongo ${channel.title}. Con ⇄ o clic derecho eliges otro.`
+        );
     await openChannelItem(router, channel);
 }
 
@@ -259,7 +266,6 @@ async function chooseEventChannel(
         );
         return;
     }
-    const first = preferredChannels(event)[0] ?? event.titulo;
     const options = eventChannelOptions(event, list);
     const back = document.createElement('div');
     back.className = 'zenit-sports-modal';
@@ -278,7 +284,7 @@ async function chooseEventChannel(
             ? list
                   .filter((c) => c.title.toLowerCase().includes(q))
                   .slice(0, 60)
-                  .map((channel) => ({ agendaChannel: first, channel, current: false }))
+                  .map((channel) => ({ agendaChannel: agendaNameFor(event, channel), channel, current: false }))
             : options;
         box.innerHTML =
             shown

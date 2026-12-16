@@ -147,7 +147,8 @@ const OTHER_COUNTRIES =
 /** Nombre de canal comparable: sin tildes, sin calidad, «M+» = «Movistar»… */
 export function channelWords(name: string): string[] {
     let t = String(name ?? '')
-        .normalize('NFD')
+        // NFKD: «M＋», «ᴴᴰ» y letras «de adorno» de algunas listas pasan a normales.
+        .normalize('NFKD')
         .replace(/[̀-ͯ]/g, '')
         .toLowerCase()
         .replace(/[\u{1F000}-\u{1FFFF}☀-➿]/gu, ' ')
@@ -165,6 +166,12 @@ export function channelWords(name: string): string[] {
     t = t
         .replace(
             /\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g,
+            ' movistar '
+        )
+        // Listas que lo escriben sin «+»: «M LaLiga», «M. LaLiga», «MLALIGA»,
+        // «MOV LALIGA»…: también es Movistar.
+        .replace(
+            /\b(?:m\s*\.?|mov\.?)\s*(?=(?:la\s*liga|liga|campeones|champions|deportes|vamos|golf|ellas|copa|futbol|f1|motogp)\b)/g,
             ' movistar '
         )
         .replace(/\blaliga\b/g, ' la liga ')
@@ -343,8 +350,63 @@ export function localChoices(): SportsChoices | undefined {
  * por otro (DAZN LaLiga, Movistar LaLiga…), ese va antes. Si solo va por el
  * de bares, se usa ese.
  */
-const isBarChannel = (name: string): boolean =>
-    channelWords(name).includes('bar');
+export const isBarChannel = (name: string): boolean =>
+    channelWords(name).some((w) => w === 'bar' || w === 'bares');
+
+/**
+ * Canal guardado a mano para un nombre de la agenda, si sigue en la lista. Un
+ * canal de bares guardado para un nombre que no es de bares («M+ LaLiga» →
+ * «LaLiga TV Bar», de buscar a mano) no vale: llevaría siempre al de bares.
+ */
+function savedHit<T extends { key: string; title: string }>(
+    name: string,
+    byKey: Map<string, T>
+): T | undefined {
+    const chosen = choiceFor(name);
+    const hit = chosen && byKey.get(chosen.key);
+    if (!hit) return undefined;
+    if (isBarChannel(hit.title) && !isBarChannel(name)) return undefined;
+    return hit;
+}
+
+/**
+ * Nombre de la agenda al que corresponde un canal de la lista elegido a mano
+ * (con «Buscar otro canal…»): el del evento que encaja con él; si es de bares,
+ * el de bares del evento; si no, el primero.
+ */
+export function agendaNameFor(
+    event: SportsEvent,
+    channel: { title: string }
+): string {
+    const names = preferredChannels(event);
+    let best = '';
+    let top = 0;
+    for (const n of names) {
+        const s = channelScore(n, channel.title);
+        if (s > top) {
+            top = s;
+            best = n;
+        }
+    }
+    if (best) return best;
+    if (isBarChannel(channel.title)) {
+        const bar = names.find((n) => isBarChannel(n));
+        if (bar) return bar;
+    }
+    return names.find((n) => !isBarChannel(n)) ?? names[0] ?? event.titulo;
+}
+
+/**
+ * El evento va por un canal normal (M+ LaLiga, DAZN…) que no está en la lista y
+ * se ha tenido que usar el de bares: para avisar.
+ */
+export function fellBackToBar(
+    event: SportsEvent,
+    agendaChannel: string
+): string | undefined {
+    if (!isBarChannel(agendaChannel)) return undefined;
+    return event.canales.find((n) => !isBarChannel(n));
+}
 
 /**
  * Canales del evento por grupos: primero los elegidos con «Cambiar canal» (el
@@ -381,8 +443,7 @@ export function channelForEvent<T extends { key: string; title: string }>(
     const byKey = new Map(list.map((c) => [c.key, c]));
     for (const names of channelTiers(event)) {
         for (const name of names) {
-            const chosen = choiceFor(name);
-            const hit = chosen && byKey.get(chosen.key);
+            const hit = savedHit(name, byKey);
             if (hit) return { channel: hit, agendaChannel: name };
         }
         for (const name of names) {
@@ -426,8 +487,7 @@ export function eventChannelOptions<T extends { key: string; title: string }>(
     };
     if (now) add(now.agendaChannel, now.channel);
     for (const name of preferredChannels(event)) {
-        const chosen = choiceFor(name);
-        const hit = chosen && byKey.get(chosen.key);
+        const hit = savedHit(name, byKey);
         if (hit) add(name, hit);
         list.map((c) => ({ c, s: channelScore(name, c.title) }))
             .filter((x) => x.s > 0)
