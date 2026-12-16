@@ -9,6 +9,10 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- 👥 Si tu cuenta aún no tiene perfiles, al abrir la app te ofrece crearlos (una sola vez).
+
+## Compilación 32
+
 - 👥 Perfiles: hasta 5 por cuenta, cada uno con sus favoritos, «Seguir viendo», historial, Mis equipos y recordatorios. Al abrir la app eliges «¿Quién está viendo?» (o haces que un aparato entre siempre con el mismo).
 - [tele] Los perfiles están en Descargas → Perfil.
 - [ordenador] Los perfiles están en Ajustes → Acerca de → Perfiles.
