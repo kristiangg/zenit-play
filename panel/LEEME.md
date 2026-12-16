@@ -57,3 +57,10 @@ guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincr
   (usuario, nota, proveedor y usuario de la línea, servidor, caducidad, aparatos, compilación), sin importar
   acentos ni mayúsculas; varias palabras deben estar todas. El desplegable filtra por activos, bloqueados,
   caducan en 7 días, nunca han entrado o con versión antigua. «Seleccionar todos» marca solo los que se ven.
+- **Importar muchos usuarios**: tarjeta encima de la lista de usuarios. Sube el archivo exportado de otro panel
+  («Backup Users»: CSV, TXT o JSON; el Excel solo si en realidad es una tabla HTML, si no, cópialo y pégalo) o pega
+  la lista (`usuario;contraseña` por línea, o copiada de Excel). Elige qué columna es el usuario, la contraseña y la
+  nota (las adivina por el nombre: username, password, notes…), el proveedor y el servidor. Cada fila se crea con
+  «mismo usuario y contraseña que en el proveedor». Se saltan los que ya existen, los repetidos y las contraseñas de
+  menos de 4 letras. Todo se lee y se cifra en el navegador; cada usuario es 1 escritura de KV (plan gratis: unas
+  1.000 al día, así que con más de 900 haz el resto otro día: volver a importar el mismo archivo salta los creados).

@@ -207,6 +207,39 @@
   </div>
 
   <div class="card">
+    <h2>Importar muchos usuarios</h2>
+    <p class="desc">Sube el archivo que exportas de tu otro panel («Backup Users» en CSV, TXT, JSON o Excel) o pega la lista aquí. Cada línea pasa a ser un usuario de Zenit Play con <b>el mismo usuario y contraseña que en el proveedor</b> que elijas. Los que ya existen se saltan.</p>
+    <details id="impBox">
+      <summary style="cursor:pointer">Abrir importación</summary>
+      <div class="stack" style="margin-top:12px">
+        <div class="grid">
+          <div class="two"><label for="impFile">Archivo</label><input id="impFile" type="file" accept=".csv,.txt,.json,.xls,.xlsx,.tsv,.htm,.html,text/*,application/json"></div>
+          <div class="small-text">El archivo no sale de este navegador: aquí se cifra todo antes de guardarlo.</div>
+          <div class="full"><label for="impText">…o pega la lista (una línea por usuario: <span class="mono">usuario;contraseña</span>, o copiada de Excel)</label>
+            <textarea id="impText" placeholder="usuario1;contraseña1&#10;usuario2;contraseña2"></textarea></div>
+          <div class="full row-end" style="margin-top:0"><button type="button" class="ghost" id="impRead">Leer lista pegada</button></div>
+        </div>
+        <div id="impMsg" class="msg"></div>
+        <div id="impStep2" class="stack hidden">
+          <div class="grid">
+            <div><label for="impColU">Columna del usuario</label><select id="impColU"></select></div>
+            <div><label for="impColP">Columna de la contraseña</label><select id="impColP"></select></div>
+            <div><label for="impColN">Columna para la nota (opcional)</label><select id="impColN"></select></div>
+            <div><label for="impProv">Proveedor para todos</label><select id="impProv"></select></div>
+            <div><label for="impServer">Servidor preferido</label><select id="impServer"></select></div>
+            <div><label for="impNote">Nota para todos (opcional)</label><input id="impNote" placeholder="ej. Importados de mi panel" maxlength="100" autocomplete="off"></div>
+          </div>
+          <div class="small-text" id="impSummary"></div>
+          <div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px">
+            <table><thead><tr><th>#</th><th>Usuario</th><th>Contraseña</th><th>Nota</th><th>Qué pasará</th></tr></thead><tbody id="impPreview"></tbody></table>
+          </div>
+          <div class="row-end"><span class="small-text" id="impProgress"></span><button type="button" class="ghost" id="impCancel">Descartar</button><button type="button" id="impGo">Crear usuarios</button></div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
     <h2>Usuarios</h2>
     <div class="finder">
       <input id="userSearch" type="search" placeholder="🔍 Buscar por usuario, nota, proveedor, aparato…" autocomplete="off" spellcheck="false">
@@ -800,6 +833,240 @@ $("#editForm").addEventListener("submit", async (e) => {
     show($("#msg"), `Usuario ${editing.name} actualizado. Recibirá su lista nueva al abrir la app.` + (pw ? `\nNueva contraseña: ${pw}` : ""), "ok");
     load();
   } catch (err) { show($("#editMsg"), err.message, "err"); }
+});
+
+/* ===================== Importar usuarios en bloque ===================== */
+// Todo se lee y se cifra en este navegador; al servidor solo llega lo mismo que al crear uno a uno.
+const imp = { headers: [], rows: [], busy: false };
+const keyNorm = (t) => norm(t).replace(/[^a-z0-9]/g, "");
+const IMP_USER = /^(username|user|usuario|nombredeusuario|login|linea|line|cuenta|account|lineuser|userline)$/;
+const IMP_PASS = /^(password|pass|passwd|pwd|contrasena|clave|linepassword|userpassword)$/;
+const IMP_NOTE = /^(notes?|notas?|resellernotes?|adminnotes?|comments?|comentarios?|observaciones|descripcion|description|nombre|name|cliente|customer)$/;
+
+function splitCsvLine(line, sep) {
+  const out = []; let cur = "", q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"' && cur.trim() === "") { q = true; cur = ""; }
+    else if (c === sep) { out.push(cur.trim()); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur.trim());
+  return out;
+}
+/* Separa en líneas respetando saltos dentro de comillas. */
+function csvLines(text) {
+  const out = []; let cur = "", q = false;
+  for (const c of text) {
+    if (c === '"') q = !q;
+    if ((c === "\n") && !q) { out.push(cur); cur = ""; } else if (c !== "\r" || q) cur += c;
+  }
+  out.push(cur);
+  return out.filter((l) => l.trim());
+}
+function tableFromObjects(list) {
+  const headers = [];
+  for (const o of list) for (const k of Object.keys(o)) if (!headers.includes(k)) headers.push(k);
+  const cell = (v) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+  return { headers, rows: list.map((o) => headers.map((h) => cell(o[h]))) };
+}
+function findArray(v, depth = 0) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === "object" && depth < 3) {
+    for (const k of ["data", "users", "lines", "rows", "items", "result", "results"]) if (Array.isArray(v[k])) return v[k];
+    for (const x of Object.values(v)) { const a = findArray(x, depth + 1); if (a) return a; }
+  }
+  return null;
+}
+function parseImport(text) {
+  text = String(text || "").replace(/^﻿/, "").trim();
+  if (!text) throw new Error("La lista está vacía");
+  // JSON
+  if (/^[\[{]/.test(text)) {
+    let data = null; try { data = JSON.parse(text); } catch {}
+    if (data !== null) {
+      const arr = findArray(data);
+      if (!arr || !arr.length) throw new Error("En el JSON no hay ninguna lista de usuarios");
+      if (arr.every((x) => x && typeof x === "object" && !Array.isArray(x))) return tableFromObjects(arr);
+      if (arr.every(Array.isArray)) return withHeader(arr.map((r) => r.map((c) => String(c ?? "").trim())));
+      throw new Error("No entiendo el formato de ese JSON");
+    }
+  }
+  // Excel "falso" (tabla HTML) o PDF/HTML
+  if (/<table[\s>]/i.test(text)) {
+    const doc = new DOMParser().parseFromString(text, "text/html");
+    const t = [...doc.querySelectorAll("table")].sort((a, b) => b.rows.length - a.rows.length)[0];
+    return withHeader([...t.rows].map((r) => [...r.cells].map((c) => c.textContent.trim())));
+  }
+  // XML de Excel 2003
+  if (/<Workbook[\s>]/i.test(text) && /<Row[\s>]/i.test(text)) {
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    return withHeader([...doc.getElementsByTagName("Row")].map((r) => [...r.getElementsByTagName("Cell")].map((c) => c.textContent.trim())));
+  }
+  const lines = csvLines(text);
+  // Enlaces de lista: ...get.php?username=X&password=Y
+  const urls = lines.map((l) => l.match(/[?&]username=([^&\s"']+)[^\s"']*?[?&]password=([^&\s"']+)/i)).filter(Boolean);
+  if (urls.length && urls.length >= lines.length / 2) {
+    const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+    return { headers: ["usuario", "contraseña"], rows: urls.map((m) => [dec(m[1]), dec(m[2])]) };
+  }
+  // Bloques «Usuario: x / Contraseña: y»
+  const kv = lines.map((l) => l.match(/^\s*([^:=]{2,30}?)\s*[:=]\s*(.*)$/));
+  if (kv.filter((m) => m && IMP_USER.test(keyNorm(m[1]))).length && kv.filter((m) => m && IMP_PASS.test(keyNorm(m[1]))).length) {
+    const recs = []; let cur = null;
+    for (const m of kv) {
+      if (!m) continue;
+      const k = m[1].trim();
+      if (IMP_USER.test(keyNorm(k)) && cur && Object.keys(cur).some((x) => IMP_USER.test(keyNorm(x)))) { recs.push(cur); cur = null; }
+      (cur ||= {})[k] = m[2].trim();
+    }
+    if (cur) recs.push(cur);
+    return tableFromObjects(recs);
+  }
+  // Texto con separador
+  const sample = lines.slice(0, 20);
+  let best = null;
+  for (const sep of ["\t", ";", ",", "|", ":"]) {
+    const counts = sample.map((l) => splitCsvLine(l, sep).length);
+    const min = Math.min(...counts);
+    if (min >= 2 && (!best || min > best.min)) best = { sep, min };
+  }
+  if (best) return withHeader(lines.map((l) => splitCsvLine(l, best.sep)));
+  const ws = lines.map((l) => l.trim().split(/\s*[\t;,|:]\s*|\s+/));
+  if (ws.every((r) => r.length >= 2)) return withHeader(ws);
+  throw new Error("No encuentro usuario y contraseña en cada línea. Prueba a exportar en CSV o JSON.");
+}
+/* Si la primera fila parece de títulos (Username, Password…), la usa como cabecera. */
+function withHeader(rows) {
+  rows = rows.filter((r) => r.some((c) => c));
+  const first = (rows[0] || []).map(keyNorm);
+  if (rows.length > 1 && first.some((h) => IMP_USER.test(h) || IMP_PASS.test(h))) return { headers: rows[0], rows: rows.slice(1) };
+  const n = Math.max(...rows.map((r) => r.length));
+  return { headers: Array.from({ length: n }, (_, i) => `Columna ${i + 1}`), rows };
+}
+function guessCol(re, fallback) {
+  const i = imp.headers.findIndex((h) => re.test(keyNorm(h)));
+  return i >= 0 ? i : fallback;
+}
+async function readImportFile(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const magic = String.fromCharCode(...buf.slice(0, 4));
+  if (magic.startsWith("PK") || (buf[0] === 0xd0 && buf[1] === 0xcf)) throw new Error("Ese Excel no se puede leer aquí. Exporta en CSV, TXT o JSON (o abre el Excel, copia las columnas y pégalas abajo).");
+  if (magic === "%PDF") throw new Error("Del PDF no se pueden sacar los datos. Exporta en CSV, TXT o JSON.");
+  let text = new TextDecoder("utf-8").decode(buf);
+  if (text.includes("�")) text = new TextDecoder("windows-1252").decode(buf); // CSV de Excel en Windows
+  return text;
+}
+function loadImport(text) {
+  clear($("#impMsg")); $("#impProgress").textContent = "";
+  try {
+    const t = parseImport(text);
+    if (!t.rows.length) throw new Error("No hay ninguna fila con datos");
+    imp.headers = t.headers.map((h, i) => String(h || `Columna ${i + 1}`));
+    imp.rows = t.rows;
+    const opts = imp.headers.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join("");
+    $("#impColU").innerHTML = opts; $("#impColP").innerHTML = opts;
+    $("#impColN").innerHTML = `<option value="">(ninguna)</option>` + opts;
+    $("#impColU").value = guessCol(IMP_USER, 0);
+    $("#impColP").value = guessCol(IMP_PASS, Math.min(1, imp.headers.length - 1));
+    const n = imp.headers.findIndex((h) => IMP_NOTE.test(keyNorm(h)));
+    $("#impColN").value = n >= 0 ? String(n) : "";
+    $("#impProv").innerHTML = providers.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    if (!providers.length) throw new Error("Antes crea el proveedor (arriba, «Proveedores»).");
+    impServers();
+    $("#impStep2").classList.remove("hidden");
+    impPreview();
+  } catch (err) { $("#impStep2").classList.add("hidden"); show($("#impMsg"), err.message, "err"); }
+}
+function impServers() {
+  const p = providers.find((x) => x.id === $("#impProv").value);
+  $("#impServer").innerHTML = `<option value="">Automático (en orden)</option>` + (p?.servers || []).map((s, i) => `<option value="${i}">${esc(hostOf(s))}</option>`).join("");
+}
+/* Lista de lo que se va a hacer con cada fila. */
+function impPlan() {
+  const cu = Number($("#impColU").value), cp = Number($("#impColP").value), cn = $("#impColN").value;
+  const have = new Set(users.map((u) => u.name.trim().toLowerCase())), seen = new Set();
+  return imp.rows.map((r) => {
+    const name = String(r[cu] ?? "").trim(), pass = String(r[cp] ?? "").trim();
+    const note = cn === "" ? "" : String(r[Number(cn)] ?? "").trim().slice(0, 100);
+    const key = name.toLowerCase();
+    let why = "";
+    if (!name) why = "sin usuario";
+    else if (name.length > 64) why = "usuario demasiado largo";
+    else if (!pass) why = "sin contraseña";
+    else if (pass.length < 4) why = "contraseña de menos de 4 letras";
+    else if (have.has(key)) why = "ya existe";
+    else if (seen.has(key)) why = "repetido en la lista";
+    seen.add(key);
+    return { name, pass, note, why };
+  });
+}
+function impPreview() {
+  const plan = impPlan(), ok = plan.filter((x) => !x.why).length;
+  const dup = plan.filter((x) => x.why === "ya existe").length, bad = plan.length - ok - dup;
+  const prov = providers.find((x) => x.id === $("#impProv").value);
+  $("#impSummary").innerHTML = `${plan.length} fila${plan.length === 1 ? "" : "s"}: <b>${ok} nuevo${ok === 1 ? "" : "s"}</b>` +
+    (dup ? `, ${dup} ya existe${dup === 1 ? "" : "n"} (se saltan)` : "") + (bad ? `, ${bad} con problemas (se saltan)` : "") +
+    (prov ? ` · Proveedor: <b>${esc(prov.name)}</b>` : "") +
+    (ok > 900 ? `<br>⚠️ En el plan gratis de Cloudflare se pueden guardar unas 1.000 cosas al día: crea unos 900 hoy y el resto mañana (los ya creados se saltarán solos).` : "");
+  const shown = plan.slice(0, 300);
+  $("#impPreview").innerHTML = shown.map((x, i) => `<tr${x.why ? ' class="muted"' : ""}>
+      <td class="small-text">${i + 1}</td><td><strong>${esc(x.name || "—")}</strong></td>
+      <td class="mono">${esc(x.pass ? x.pass.slice(0, 2) + "•".repeat(Math.max(1, Math.min(8, x.pass.length - 2))) : "—")}</td>
+      <td class="small-text">${esc(x.note)}</td>
+      <td>${x.why ? `<span class="pill ${x.why === "ya existe" ? "" : "off"}" style="${x.why === "ya existe" ? "background:#2a2d36;color:var(--muted)" : ""}">${esc(x.why)}</span>` : '<span class="pill on">se crea</span>'}</td></tr>`).join("") +
+    (plan.length > shown.length ? `<tr><td colspan="5" class="empty">…y ${plan.length - shown.length} más</td></tr>` : "");
+  $("#impGo").textContent = ok ? `Crear ${ok} usuario${ok === 1 ? "" : "s"}` : "Nada que crear";
+  $("#impGo").disabled = !ok || imp.busy;
+}
+async function runImport() {
+  const todo = impPlan().filter((x) => !x.why);
+  const provId = $("#impProv").value, serverIndex = $("#impServer").value === "" ? null : Number($("#impServer").value), common = $("#impNote").value.trim();
+  if (!todo.length || !providers.some((p) => p.id === provId)) return;
+  const prov = providers.find((p) => p.id === provId);
+  if (!confirm(`¿Crear ${todo.length} usuario${todo.length === 1 ? "" : "s"} en el proveedor ${prov.name}?`)) return;
+  imp.busy = true; $("#impGo").disabled = true; $("#impCancel").disabled = true;
+  let done = 0, made = 0, skipped = 0, stop = null;
+  const failed = [];
+  const one = async (x) => {
+    const note = [x.note, common].filter(Boolean).join(" · ").slice(0, 100);
+    try {
+      await api("/api/admin/users", { method: "POST", body: {
+        id: await userId(x.name), pass: await loginHash(x.name, x.pass), nameEnc: await seal({ n: x.name }),
+        ...(note ? { noteEnc: await seal({ t: note }) } : {}),
+        mode: "provider", providerId: provId, serverIndex, linked: true, credEnc: await seal({ u: x.name, p: x.pass }),
+      } });
+      made++;
+    } catch (err) {
+      if (/ya existe/i.test(err.message)) skipped++;
+      else if (/sesión|429|límite|limit|quota/i.test(err.message)) stop = err.message;
+      else failed.push(`${x.name}: ${err.message}`);
+    }
+    done++; $("#impProgress").textContent = `Creando… ${done} de ${todo.length}`;
+  };
+  const queue = todo.slice();
+  await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length && !stop) await one(queue.shift()); }));
+  imp.busy = false; $("#impCancel").disabled = false; $("#impProgress").textContent = "";
+  const lines = [`Creados ${made} de ${todo.length} usuarios en ${prov.name}. Cada uno entra en Zenit Play con el usuario y la contraseña de su línea.`];
+  if (skipped) lines.push(`${skipped} ya existían (saltados).`);
+  if (stop) lines.push(`Se ha parado: ${stop}. Vuelve a pulsar «Crear» más tarde: los ya creados se saltan.`);
+  if (failed.length) lines.push(`No se han podido crear ${failed.length}:\n` + failed.slice(0, 15).join("\n") + (failed.length > 15 ? `\n…y ${failed.length - 15} más` : ""));
+  show($("#impMsg"), lines.join("\n"), failed.length || stop ? "warn" : "ok");
+  await load();
+  impPreview();
+}
+$("#impFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { loadImport(await readImportFile(f)); } catch (err) { $("#impStep2").classList.add("hidden"); show($("#impMsg"), err.message, "err"); }
+});
+$("#impRead").addEventListener("click", () => loadImport($("#impText").value));
+for (const id of ["#impColU", "#impColP", "#impColN"]) $(id).addEventListener("change", impPreview);
+$("#impProv").addEventListener("change", () => { impServers(); impPreview(); });
+$("#impGo").addEventListener("click", runImport);
+$("#impCancel").addEventListener("click", () => {
+  imp.headers = []; imp.rows = []; $("#impFile").value = ""; $("#impText").value = "";
+  $("#impStep2").classList.add("hidden"); clear($("#impMsg"));
 });
 
 token ? ensureKey().catch(() => logout()) : logout();
