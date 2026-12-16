@@ -1079,28 +1079,36 @@ async function runImport() {
   imp.busy = true; $("#impGo").disabled = true; $("#impCancel").disabled = true;
   let done = 0, made = 0, skipped = 0, stop = null;
   const failed = [];
+  // Uno a uno y con pausas: si Cloudflare frena (Error 503/5xx o sin conexión), espera y reintenta.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const WAITS = [3, 8, 15, 30, 60];
   const one = async (x) => {
     const note = [x.note, common].filter(Boolean).join(" · ").slice(0, 100);
-    try {
-      await api("/api/admin/users", { method: "POST", body: {
-        id: await userId(x.name), pass: await loginHash(x.name, x.pass), nameEnc: await seal({ n: x.name }),
-        ...(note ? { noteEnc: await seal({ t: note }) } : {}),
-        mode: "provider", providerId: provId, serverIndex, linked: true, credEnc: await seal({ u: x.name, p: x.pass }),
-      } });
-      made++;
-    } catch (err) {
-      if (/ya existe/i.test(err.message)) skipped++;
-      else if (/sesión|429|límite|limit|quota/i.test(err.message)) stop = err.message;
-      else failed.push(`${x.name}: ${err.message}`);
+    const body = {
+      id: await userId(x.name), pass: await loginHash(x.name, x.pass), nameEnc: await seal({ n: x.name }),
+      ...(note ? { noteEnc: await seal({ t: note }) } : {}),
+      mode: "provider", providerId: provId, serverIndex, linked: true, credEnc: await seal({ u: x.name, p: x.pass }),
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await api("/api/admin/users", { method: "POST", body });
+        made++; break;
+      } catch (err) {
+        if (/ya existe/i.test(err.message)) { if (attempt) made++; else skipped++; break; } // tras reintentar: se creó la primera vez
+        if (/sesión|429|límite|limit|quota/i.test(err.message)) { stop = err.message; break; }
+        const busy = /Error 5\d\d|fetch|network|load failed|conexi/i.test(err.message);
+        if (!busy) { failed.push(`${x.name}: ${err.message}`); break; }
+        if (attempt >= WAITS.length) { stop = `Cloudflare no responde (${err.message})`; break; }
+        for (let t = WAITS[attempt]; t > 0; t--) { $("#impProgress").textContent = `Cloudflare va con calma, sigo en ${t} s… (${done} de ${todo.length})`; await sleep(1000); }
+      }
     }
     done++; $("#impProgress").textContent = `Creando… ${done} de ${todo.length}`;
   };
-  const queue = todo.slice();
-  await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length && !stop) await one(queue.shift()); }));
+  for (const x of todo) { if (stop) break; await one(x); await sleep(250); }
   imp.busy = false; $("#impCancel").disabled = false; $("#impProgress").textContent = "";
   const lines = [`Creados ${made} de ${todo.length} usuarios en ${prov.name}. Cada uno entra en Zenit Play con el usuario y la contraseña de su línea.`];
   if (skipped) lines.push(`${skipped} ya existían (saltados).`);
-  if (stop) lines.push(`Se ha parado: ${stop}. Vuelve a pulsar «Crear» más tarde: los ya creados se saltan.`);
+  if (stop) lines.push(`Se ha parado: ${stop}. Espera unos minutos y vuelve a pulsar «Crear»: los ya creados se saltan.`);
   if (failed.length) lines.push(`No se han podido crear ${failed.length}:\n` + failed.slice(0, 15).join("\n") + (failed.length > 15 ? `\n…y ${failed.length - 15} más` : ""));
   show($("#impMsg"), lines.join("\n"), failed.length || stop ? "warn" : "ok");
   await load();
