@@ -9,9 +9,9 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
-## Compilación 36
+## Compilación 37
 
-- ⚽ Deportes hoy reconoce Movistar LaLiga aunque tu lista lo llame «M Laligatv», y ya no te lleva a LaLiga TV Bar.
+- ⚽ Deportes hoy reconoce Movistar LaLiga y Liga de Campeones aunque tu lista los llame «M Laligatv» o «… FHD OPC 1», y ya no te lleva a los canales de bares.
 
 ## Compilación 34
 

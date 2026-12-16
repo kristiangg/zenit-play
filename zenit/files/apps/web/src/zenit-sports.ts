@@ -166,6 +166,9 @@ export function channelWords(name: string): string[] {
     t = t
         // «M Laligatv FHD», «LaLigaTV Bar»: «laligatv» pegado = «laliga tv».
         .replace(/\blaligatv\b/g, 'laliga tv')
+        // «FHD OP1», «FHD OPC 1», «Opción 2»: es la copia del canal, no su número
+        // («M+ Liga de Campeones 3 FHD OPC 1» es la 3, no la 1).
+        .replace(/\bop(?:c|cion)?\s*\.?\s*\d+\b/g, ' ')
         .replace(
             /\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g,
             ' movistar '
@@ -188,6 +191,7 @@ export function channelWords(name: string): string[] {
             ' la liga hypermotion '
         )
         .replace(/\bgol\s*play\b/g, ' gol ')
+        .replace(/\besport\s*3\b/g, ' esport3 ')
         .replace(/\bvamos\b/g, ' vamos ')
         .replace(/\bea\s*sports?\b/g, ' ')
         .replace(/\bdeportes\b/g, ' deportes ')
