@@ -261,6 +261,7 @@
       <button class="small" id="bulkApply">Aplicar</button>
       <button class="small ghost" data-bulk-enabled="false">Bloquear</button>
       <button class="small ghost" data-bulk-enabled="true">Activar</button>
+      <button class="small danger" id="bulkDel">Borrar</button>
       <button class="small ghost" id="bulkClear">Quitar selección</button>
     </div>
     <table>
@@ -802,6 +803,32 @@ $("#bulkApply").addEventListener("click", () => {
   if (srv !== "__keep") body.serverIndex = srv === "" ? null : Number(srv);
   if (!Object.keys(body).length) return show($("#msg"), "Elige un proveedor o un servidor para aplicar.", "err");
   bulk(body);
+});
+/* Borrar los seleccionados: pide escribir BORRAR si son varios. */
+$("#bulkDel").addEventListener("click", async () => {
+  const list = users.filter((u) => selected.has(u.id)); if (!list.length) return;
+  clear($("#msg"));
+  if (list.length === 1) { if (!confirm(`¿Borrar a ${list[0].name}? Perderá el acceso al momento.`)) return; }
+  else {
+    const names = list.slice(0, 5).map((u) => u.name).join(", ") + (list.length > 5 ? ` y ${list.length - 5} más` : "");
+    const ans = prompt(`Vas a borrar ${list.length} usuarios (${names}).\nPerderán el acceso al momento y no se puede deshacer.\n\nEscribe BORRAR para confirmar:`);
+    if (ans === null) return;
+    if (ans.trim().toUpperCase() !== "BORRAR") return show($("#msg"), "No se ha borrado nada: no has escrito BORRAR.", "err");
+  }
+  const btn = $("#bulkDel"); btn.disabled = true;
+  const queue = list.slice(), failed = []; let done = 0, stop = null;
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (queue.length && !stop) {
+      const u = queue.shift();
+      try { await api("/api/admin/users/" + u.id, { method: "DELETE" }); selected.delete(u.id); }
+      catch (err) { if (/sesión/i.test(err.message)) stop = err.message; else if (!/no encontrado/i.test(err.message)) failed.push(`${u.name}: ${err.message}`); }
+      done++; btn.textContent = `Borrando… ${done}/${list.length}`;
+    }
+  }));
+  btn.disabled = false; btn.textContent = "Borrar";
+  const ok = done - failed.length;
+  show($("#msg"), `Borrados: ${ok} de ${list.length}.` + (stop ? `\nSe ha parado: ${stop}` : "") + (failed.length ? `\nNo se han podido borrar:\n${failed.slice(0, 15).join("\n")}` : ""), failed.length || stop ? "err" : "ok");
+  load();
 });
 $$("[data-bulk-enabled]").forEach((b) => b.addEventListener("click", () => bulk({ enabled: b.dataset.bulkEnabled === "true" })));
 
