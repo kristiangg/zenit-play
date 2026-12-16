@@ -189,7 +189,8 @@ Limitaciones conocidas:
   16-12: un canal de bares guardado a mano para un nombre que no es de bares («M+ LaLiga» → «LaLiga TV Bar», p. ej.
   de «Buscar otro canal…», que antes lo guardaba con el primer nombre del evento) se ignora (`savedHit`); lo buscado
   a mano se guarda con el nombre del evento que encaja (`agendaNameFor`). «M LaLiga», «M. LaLiga», «MLALIGA», «MOV
-  LALIGA» y «M＋» (NFKD) cuentan como Movistar. Si acaba en el de bares teniendo otro, sale un aviso (`fellBackToBar`).
+  LALIGA» y «M＋» (NFKD) cuentan como Movistar. Su lista llama a Movistar LaLiga «M Laligatv FHD OP1/OP2», «M Laligatv SIN
+  Delay FHD», «M Laligatv SD (conexiones Lentas)» y a DAZN «DAZN Laliga FHD OP1»: «laligatv» pegado se separa. Si acaba en el de bares teniendo otro, sale un aviso (`fellBackToBar`).
 - Mis equipos, avisos Sí/No (13-12): `sports.notify` (falta = sí), `favoriteAlerts`/`setFavoriteAlerts`; con No los
   recordatorios con `team` no avisan (`setReminderSkip` en `zenit-reminders.ts`), pero se siguen creando.
 - Deportes hoy, «Cambiar canal» (13-12): mantener OK en la tarjeta (tele; `toggleFavorite` de `zenit-remote.ts` lanza

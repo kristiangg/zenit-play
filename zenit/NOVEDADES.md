@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- ⚽ Deportes hoy reconoce Movistar LaLiga aunque tu lista lo llame «M Laligatv», y ya no te lleva a LaLiga TV Bar.
+
 ## Compilación 34
 
 - 👥 Si tu cuenta aún no tiene perfiles, al abrir la app te ofrece crearlos (una sola vez).

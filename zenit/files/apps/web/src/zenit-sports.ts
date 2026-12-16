@@ -164,6 +164,8 @@ export function channelWords(name: string): string[] {
                   : all
     );
     t = t
+        // «M Laligatv FHD», «LaLigaTV Bar»: «laligatv» pegado = «laliga tv».
+        .replace(/\blaligatv\b/g, 'laliga tv')
         .replace(
             /\bm\s*\+|\bm\s*plus\b|\bmovistar\s*\+|\bmovistar\s*plus\+?/g,
             ' movistar '
