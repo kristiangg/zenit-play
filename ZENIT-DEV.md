@@ -22,7 +22,7 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 - No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
 - No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, R2/Dropbox,
   contraseña del panel). Nunca pedirlos por chat.
-- No lanzar compilaciones de GitHub por API: el dueño compila (Actions → Compilar Zenit Play).
+- Compilar: lo hace el dueño (Actions → Compilar Zenit Play) o Claude por API solo cuando él lo pida.
 - En las apps no se ve IPTVnator ni su GitHub, ni la URL o el usuario del proveedor.
 - Textos para el usuario, en español de España y sencillos.
 - **Cada novedad se añade también a la guía** (`panel/public/guia/index.html`) y, si toca, a la pantalla
