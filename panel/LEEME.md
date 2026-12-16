@@ -37,6 +37,7 @@ npx wrangler d1 create zenit-sync --location weur --binding SYNC --update-config
 npx wrangler pages deploy --branch main
 ```
 
+Con D1 también va ahí la hora de cada inicio de sesión, así que entrar en la app no gasta escrituras de KV.
 El primer comando añade solo el bloque `[[d1_databases]]` a `wrangler.toml`. Lo que ya estaba
 guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincronizar.
 

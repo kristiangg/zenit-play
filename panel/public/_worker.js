@@ -457,7 +457,9 @@ async function handleApi(request, env, url, ctx) {
 
   // --- Apps ---
   if (path === "/api/login" && method === "POST") {
-    if (await tooManyFails(env, "user", ip)) return json({ error: "Demasiados intentos. Prueba en 15 minutos." }, 429);
+    const fails = parseInt((await env.USERS.get(failKey("user", ip))) || "0", 10);
+    if (fails >= MAX_FAILS) return json({ error: "Demasiados intentos. Prueba en 15 minutos." }, 429);
+    const hadFails = fails > 0;
     const { id, pass } = await readJson(request);
     const data = ID_RE.test(String(id || "")) ? await getUser(env, id) : null;
     let ok = false;
@@ -467,10 +469,16 @@ async function handleApi(request, env, url, ctx) {
       return json({ error: "Usuario o contraseña incorrectos" }, 401);
     }
     if (data.enabled === false) return json({ error: "Cuenta desactivada. Habla con el administrador." }, 403);
-    await clearFails(env, "user", ip);
-    data.lastLogin = now();
-    data.lastSeen = data.lastLogin;
-    await putUser(env, id, data);
+    if (hadFails) await clearFails(env, "user", ip);
+    // Con D1 la hora de entrada va ahí: así iniciar sesión no gasta escrituras de KV
+    // (plan gratis: ~1.000 al día), aunque entre mucha gente el mismo día.
+    const at = now();
+    const seen = await getSeen(env, id).catch(() => null);
+    if (!(await putSeen(env, id, at, seen?.apps || data.apps || {}).catch(() => false))) {
+      data.lastLogin = at;
+      data.lastSeen = at;
+      await putUser(env, id, data);
+    }
     const days = parseInt(env.SESSION_DAYS || "30", 10);
     return json({ token: await signToken(env, { role: "user", u: id, v: data.tokenVersion || 0, exp: Date.now() + days * 864e5 }) });
   }
