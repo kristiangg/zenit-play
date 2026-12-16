@@ -254,6 +254,34 @@ export function setAutoProfile(id: string | null): void {
 /** Al abrir la app: ¿hay que preguntar quién está viendo? */
 export const needsPicker = (): boolean => hasProfiles() && autoProfile() === null;
 
+// ---------------------------------------------------------------- aviso de la novedad
+
+const introKey = () => `zenit.profiles.intro:${user()}`;
+
+/**
+ * Tras actualizar, una vez en cada aparato: si la cuenta aún no tiene perfiles,
+ * se ofrece crearlos (aviso «Novedad: perfiles»).
+ */
+export const introPending = (): boolean => !hasProfiles() && read(introKey()) === null;
+
+export function markIntroDone(): void {
+    write(introKey(), '1');
+}
+
+export const INTRO_TITLE = '👥 Novedad: perfiles';
+export const INTRO_TEXT =
+    'Ahora cada persona puede tener su perfil, con sus favoritos, «Seguir viendo» e historial (hasta 5 por cuenta). ' +
+    'Al abrir la app se elige quién está viendo. También puedes crear un perfil de peques.';
+
+/** Espera a que no haya otra ventana abierta (novedades, actualizar…), como mucho 2 min. */
+export async function whenQuiet(selector: string): Promise<boolean> {
+    for (let i = 0; i < 120; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        if (i >= 2 && !document.querySelector(selector)) return true;
+    }
+    return false;
+}
+
 // ---------------------------------------------------------------- documento principal
 
 interface AccountDoc {

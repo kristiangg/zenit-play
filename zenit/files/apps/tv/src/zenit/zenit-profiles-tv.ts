@@ -16,6 +16,10 @@ import {
     createProfile,
     deleteProfile,
     fetchProfiles,
+    INTRO_TEXT,
+    INTRO_TITLE,
+    introPending,
+    markIntroDone,
     MAX_PROFILES,
     migrateOldKidsMode,
     needsPicker,
@@ -27,6 +31,7 @@ import {
     setAutoProfile,
     setProfileKids,
     type Profile,
+    whenQuiet,
 } from '../../../web/src/zenit-profiles';
 import { button, dialog, line } from './zenit-downloads';
 import { askPin, choose, createPin, currentOrg, lockNow, promptText } from './zenit-org';
@@ -179,6 +184,19 @@ async function chooseAuto(): Promise<void> {
     await switchProfile(target.id);
 }
 
+/** La primera vez tras actualizar (cuenta sin perfiles): ofrece crearlos. */
+async function offerProfiles(): Promise<void> {
+    if (!introPending() || !(await whenQuiet('.tv-dialog-backdrop, .zenit-who'))) return;
+    if (!introPending()) return;
+    markIntroDone();
+    const i = await choose(
+        INTRO_TITLE,
+        ['Crear perfiles', 'Ahora no'],
+        `${INTRO_TEXT} Si ahora no, puedes hacerlo cuando quieras en Descargas → Perfil.`
+    );
+    if (i === 0) await manageProfiles();
+}
+
 /** Para Mi cuenta (libs/tv/feature/src/zenit-account.tsx). */
 function state() {
     const auto = autoProfile();
@@ -223,5 +241,6 @@ export function installProfilesTv(): void {
         if (activeProfile().kids) lockNow();
         w.__zenitPicking = false;
         if (id !== before) await loadProfileData();
+        void offerProfiles();
     })();
 }

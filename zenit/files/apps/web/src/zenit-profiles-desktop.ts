@@ -18,6 +18,10 @@ import {
     createProfile,
     deleteProfile,
     fetchProfiles,
+    INTRO_TEXT,
+    INTRO_TITLE,
+    introPending,
+    markIntroDone,
     MAX_PROFILES,
     migrateOldKidsMode,
     needsPicker,
@@ -29,6 +33,7 @@ import {
     setAutoProfile,
     setProfileKids,
     type Profile,
+    whenQuiet,
 } from './zenit-profiles';
 import {
     confirmPinDesktop,
@@ -71,7 +76,7 @@ function ensureStyle(): void {
 function ask(
     title: string,
     options: string[],
-    opts: { text?: string; input?: string; mainFirst?: boolean } = {}
+    opts: { text?: string; input?: string; mainFirst?: boolean; cancelText?: string } = {}
 ): Promise<{ i: number; value: string }> {
     ensureStyle();
     return new Promise((resolve) => {
@@ -116,7 +121,7 @@ function ask(
         const cancel = document.createElement('button');
         cancel.type = 'button';
         cancel.className = 'zpd-cancel';
-        cancel.textContent = 'Cancelar';
+        cancel.textContent = opts.cancelText ?? 'Cancelar';
         cancel.addEventListener('click', () => done(-1));
         box.append(list, cancel);
         back.append(box);
@@ -267,6 +272,19 @@ export async function chooseAutoDesktop(): Promise<void> {
 
 // ---------------------------------------------------------------- al abrir
 
+/** La primera vez tras actualizar (cuenta sin perfiles): ofrece crearlos. */
+async function offerProfiles(): Promise<void> {
+    if (!introPending() || !(await whenQuiet('#zenit-update, .zpd-back, .zenit-who'))) return;
+    if (!introPending()) return;
+    markIntroDone();
+    const { i } = await ask(INTRO_TITLE, ['Crear perfiles'], {
+        cancelText: 'Ahora no',
+        text: `${INTRO_TEXT} Si ahora no, puedes hacerlo cuando quieras en Ajustes → Acerca de → Perfiles.`,
+        mainFirst: true,
+    });
+    if (i === 0) await manageProfilesDesktop();
+}
+
 /** Mac y Windows: al abrir, pregunta quién está viendo (si hace falta). */
 export function installProfilesDesktop(): void {
     if (!w.electron) return;
@@ -293,6 +311,7 @@ export function installProfilesDesktop(): void {
             applyKidsFlag();
             if (activeProfile().kids) lockParentalDesktop();
             w.__zenitPicking = false;
+            void offerProfiles();
             return;
         }
         // Antes de cambiar, sube lo último del perfil de antes.
