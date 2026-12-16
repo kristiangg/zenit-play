@@ -628,7 +628,7 @@ function renderProviders() {
       <td><strong>${esc(p.name)}</strong></td>
       <td class="mono">${p.servers.length ? p.servers.map((s, i) => `${i + 1}. ${esc(hostOf(s))}`).join("<br>") : "(no se puede leer)"}</td>
       <td>${p.kind === "m3u" ? "Lista M3U" : "Xtream"}<div class="small-text">${esc(p.output)}</div></td>
-      <td>${p.users}</td>
+      <td>${users.filter((u) => u.providerId === p.id).length}</td>
       <td class="actions"><button class="small ghost" data-pact="edit">Editar</button><button class="small danger" data-pact="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="5" class="empty">Todavía no hay proveedores. Añade el primero.</td></tr>`;
   if (!providers.length) $("#provAdd").open = true;

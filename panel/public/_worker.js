@@ -227,16 +227,21 @@ const getProvider = (env, id) => (id ? env.USERS.get(`p2:${id}`, "json") : null)
 const putProvider = (env, p) => env.USERS.put(`p2:${p.id}`, JSON.stringify(p));
 
 async function listPrefix(env, prefix) {
-  const out = [];
+  // Primero los nombres y luego los datos en paralelo (de uno en uno, con cientos de
+  // usuarios, el panel tardaba minutos en cargar).
+  const names = [];
   let cursor;
   do {
     const page = await env.USERS.list({ prefix, cursor });
-    for (const k of page.keys) {
-      const d = await env.USERS.get(k.name, "json");
-      if (d) out.push([k.name.slice(prefix.length), d]);
-    }
+    for (const k of page.keys) names.push(k.name);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  const out = [];
+  for (let i = 0; i < names.length; i += 50) {
+    const chunk = names.slice(i, i + 50);
+    const vals = await Promise.all(chunk.map((n) => env.USERS.get(n, "json").catch(() => null)));
+    chunk.forEach((n, j) => { if (vals[j]) out.push([n.slice(prefix.length), vals[j]]); });
+  }
   return out;
 }
 
@@ -711,11 +716,8 @@ async function handleApi(request, env, url, ctx) {
     return json(clean);
   }
   if (path === "/api/admin/providers" && method === "GET") {
-    const users = await listPrefix(env, "u2:");
-    const providers = (await listPrefix(env, "p2:")).map(([, p]) => ({
-      ...p,
-      users: users.filter(([, d]) => d.providerId === p.id).length,
-    }));
+    // Cuántos usuarios tiene cada uno lo cuenta el panel con la lista de usuarios.
+    const providers = (await listPrefix(env, "p2:")).map(([, p]) => p);
     providers.sort((a, b) => a.name.localeCompare(b.name));
     return json({ providers });
   }
