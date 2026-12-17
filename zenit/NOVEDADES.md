@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 38
+
 - [tele] 🔊 Películas y series que se veían sin sonido en algunos aparatos (audio DD+, DTS…) ya se oyen.
 - [tele] 🎬 Si tu aparato no puede con una película o serie, se abre sola en VLC o MX Player si los tienes instalados.
 
