@@ -37,6 +37,11 @@ interface NativeState {
     audio?: AudioTrack[];
     subs?: SubTrack[];
     message?: string;
+    /** 'external': otro reproductor instalado (VLC, MX Player…) que lo ha abierto. */
+    app?: string;
+    /** El aparato no puede con este vídeo: 'codec' (no arranca) o 'audio' (sin sonido). */
+    unplayable?: string;
+    why?: string;
 }
 
 interface SubTrack {
@@ -406,7 +411,37 @@ function onNative(state: NativeState): void {
         case 'timeupdate':
             if (state.playing) fire('timeupdate');
             break;
+        case 'external':
+            // Este aparato no podía con el vídeo y se ha abierto en VLC / MX Player.
+            clearStall();
+            netToast(
+                `Este vídeo no se puede ver con el reproductor de Zenit Play en este aparato: se ha abierto en ${state.app ?? 'otro reproductor'}. Al terminar, pulsa Atrás.`,
+                10000
+            );
+            console.warn(`[zenit] Abierto en otro reproductor (${state.why ?? '?'})`);
+            if (!st.paused) {
+                st.paused = true;
+                fire('pause');
+            }
+            break;
+        case 'noaudio':
+            netToast(
+                'Este aparato no tiene sonido para este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.',
+                12000
+            );
+            break;
         case 'error':
+            if (state.unplayable) {
+                // Es el aparato, no el servidor: reintentar o cambiar de servidor no sirve.
+                clearStall();
+                netToast(
+                    'Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.',
+                    12000
+                );
+                st.error = { code: 4, message: state.message ?? 'error' };
+                fire('error');
+                break;
+            }
             if (canRecover()) {
                 void recover('error');
                 break;

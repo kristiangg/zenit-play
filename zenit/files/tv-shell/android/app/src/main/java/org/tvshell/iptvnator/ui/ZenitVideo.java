@@ -1,6 +1,8 @@
 package org.tvshell.iptvnator.ui;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
@@ -165,6 +167,7 @@ final class ZenitVideo {
         live = isLive;
         startMs = Math.max(0, start);
         started = false;
+        audioChecked = false;
         Log.setLogLevel(Log.LOG_LEVEL_OFF); // los registros de Media3 pueden llevar la URL
         DataSource.Factory dataSource = local
             ? new DefaultDataSource.Factory(activity)
@@ -219,11 +222,16 @@ final class ZenitVideo {
             public void onTracksChanged(Tracks tracks) {
                 autoSubtitles(tracks);
                 send("tracks");
+                if (!audioChecked && silent(tracks)) {
+                    audioChecked = true;
+                    unplayable("audio", "AUDIO_UNSUPPORTED");
+                }
             }
 
             @Override
             public void onPlayerError(PlaybackException error) {
-                sendError(error.getErrorCodeName());
+                if (isCodecProblem(error.errorCode)) unplayable("codec", error.getErrorCodeName());
+                else sendError(error.getErrorCodeName());
             }
         });
         subsDecided = false;
@@ -245,6 +253,98 @@ final class ZenitVideo {
         player.prepare();
         handler.removeCallbacks(ticker);
         handler.postDelayed(ticker, TICK_MS);
+    }
+
+    // ------------------------------------------------------ otro reproductor
+
+    /**
+     * Reproductores que, si están instalados, abren lo que este aparato no puede
+     * (vídeo HEVC/4K que no aguanta, audio sin decodificador…). Traen sus propios
+     * decodificadores, como MX Player o MaxPlayer.
+     */
+    private static final String[][] EXTERNAL = {
+        { "org.videolan.vlc", "VLC" },
+        { "com.mxtech.videoplayer.pro", "MX Player" },
+        { "com.mxtech.videoplayer.ad", "MX Player" },
+        { "com.mxtech.videoplayer.beta", "MX Player" },
+        { "com.brouken.player", "Just Player" },
+    };
+
+    /** Este vídeo ya se intentó en otro reproductor (no repetir en bucle). */
+    private String externalTried;
+    /** Ya se ha mirado si este vídeo se queda sin sonido. */
+    private boolean audioChecked;
+
+    /** Hay pistas de audio pero este aparato no puede con ninguna: se vería mudo. */
+    private boolean silent(Tracks tracks) {
+        if (live || player == null) return false;
+        boolean any = false;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            any = true;
+            for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) return false;
+        }
+        return any;
+    }
+
+    /** Fallos del propio aparato (decodificador, formato), no de la red ni del servidor. */
+    private static boolean isCodecProblem(int code) {
+        return (code >= PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                && code < PlaybackException.ERROR_CODE_DECODER_INIT_FAILED + 1000)
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+            || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED;
+    }
+
+    /**
+     * Este aparato no puede con el vídeo: películas y series se abren en VLC o
+     * MX Player si están instalados (por donde ibas). Si no hay ninguno, se
+     * avisa a la página para que lo explique.
+     */
+    private void unplayable(String why, String code) {
+        String target = url;
+        if (target == null || live) {
+            sendError(code);
+            return;
+        }
+        boolean local = target.startsWith("file://");
+        if (!local && !target.equals(externalTried)) {
+            long at = player == null ? startMs : Math.max(0, player.getCurrentPosition());
+            if (at <= 0) at = startMs;
+            for (String[] app : EXTERNAL) {
+                if (!openExternal(app[0], target, at)) continue;
+                externalTried = target;
+                Map<String, Object> extra = new LinkedHashMap<>();
+                extra.put("app", app[1]);
+                extra.put("why", why);
+                send("external", extra);
+                // Fuera de la llamada de ExoPlayer: soltarlo aquí dentro no es seguro.
+                handler.post(() -> {
+                    if (target.equals(url)) stop();
+                });
+                return;
+            }
+        }
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("message", code);
+        extra.put("unplayable", why);
+        if ("audio".equals(why)) send("noaudio", extra); // el vídeo sigue, sin sonido
+        else send("error", extra);
+    }
+
+    private boolean openExternal(String pkg, String target, long atMs) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(Uri.parse(target), "video/*");
+            intent.setPackage(pkg);
+            // VLC lee "position" como long y MX Player como int (ms).
+            if (pkg.startsWith("org.videolan")) intent.putExtra("position", atMs);
+            else intent.putExtra("position", (int) Math.min(Integer.MAX_VALUE, atMs));
+            intent.putExtra("from_start", atMs <= 0);
+            activity.startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
     }
 
     private void stop() {

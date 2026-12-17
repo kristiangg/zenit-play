@@ -281,7 +281,7 @@ export const EXACT: Record<string, string> = {
     'OK to play · Back to hide': 'OK para ver · Atrás para ocultar',
     'Retry saving progress': 'Reintentar guardar el progreso',
     'This stream could not be played. Check codec, network and provider media headers. The API backend does not relay video.':
-        'No se ha podido reproducir aquí. Se abre el reproductor de Android…',
+        'No se ha podido reproducir. Pulsa Reintentar.',
     'Viewing progress could not be saved. Free TV storage and retry.':
         'No se ha guardado el progreso. Libera espacio en la TV y reinténtalo.',
     'Playback could not resume.': 'No se ha podido continuar.',
@@ -575,7 +575,7 @@ export const PATTERNS: [RegExp, string | ((...m: string[]) => string)][] = [
     ],
     [
         /^Playback did not start \((.+)\)\. Press Play to retry\..*$/,
-        () => 'No se ha podido reproducir aquí. Se abre el reproductor de Android…',
+        () => 'No se ha podido reproducir. Pulsa Reintentar.',
     ],
     [
         /^(.+) watched · (.+) left$/,

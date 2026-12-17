@@ -154,6 +154,17 @@ aviso decía «empieza a las 21:50» de un partido de las 20:50). Los recordator
 (`SPORT_EARLY`; los de la guía, 1 min), porque la agenda puede traer la hora con unos minutos de más. (13-12: en la tele de Cristian el
 Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban la hora de la tele.)
 
+### Códecs en la tele (diciembre 2026)
+
+- Media3 usa primero los decodificadores del aparato y, si no tiene, los de FFmpeg que van en el APK.
+  IPTVnator solo compila AC3; `apply.mjs` añade E-AC3, DTS, TrueHD, AAC, MP3/MP2, FLAC, ALAC, Opus,
+  Vorbis (antes, series con DD+/DTS se veían mudas en aparatos sin esos códecs). Vídeo por software no
+  hay (el de FFmpeg en Media3 no funciona aún).
+- `ZenitVideo.java`: si una película/serie falla por el aparato (errores 4xxx de decodificador, 3003,
+  5001) o ninguna pista de audio es reproducible, se abre en VLC / MX Player / Just Player si están
+  instalados (Intent con `setPackage`, sin `<queries>`), por donde iba. Si no hay ninguno, la página
+  avisa de que instalen VLC. Ojo: el otro reproductor ve la dirección del proveedor (su historial).
+
 ## Pendiente
 
 Por hacer (cuando el dueño avise, no antes):

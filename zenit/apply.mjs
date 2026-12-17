@@ -89,6 +89,19 @@ edit('tv-shell/android/app/src/main/res/values-fr/strings.xml', [{ ...allIptvnat
 edit('tv-shell/android/app/build.gradle', [
     { from: /applicationId '[^']+'/, to: "applicationId 'com.zenitplay.tv'" },
 ]);
+// FFmpeg de la tele: IPTVnator solo trae el decodificador AC3. Muchas películas y
+// series vienen con E-AC3 («DD+»), DTS o TrueHD y, en aparatos que no los traen
+// de serie, se veían SIN SONIDO. Se añaden los de audio que entiende Media3.
+edit('tv-shell/scripts/build-media3-ffmpeg.sh', [
+    {
+        from: /--enable-decoder=ac3\n/,
+        to:
+            [
+                'ac3', 'eac3', 'dca', 'truehd', 'mlp', 'aac', 'mp3', 'mp2', 'mp1',
+                'flac', 'alac', 'opus', 'vorbis', 'pcm_mulaw', 'pcm_alaw',
+            ].map((d) => `--enable-decoder=${d}`).join(' ') + '\n',
+    },
+]);
 edit('tv-shell/android/app/src/main/res/drawable/iptvnator_launcher_background.xml', [
     { from: /android:startColor="#[0-9A-Fa-f]+"/, to: 'android:startColor="#2E1C6B"' },
     { from: /android:endColor="#[0-9A-Fa-f]+"/, to: 'android:endColor="#6D5DFC"' },
