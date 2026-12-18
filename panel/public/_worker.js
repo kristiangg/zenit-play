@@ -1061,7 +1061,7 @@ function leftText(line) {
   if (d === null) return "sin caducidad";
   if (d < 0) return "caducada";
   if (d < 1) return `${Math.max(1, Math.round(d * 24))} h`;
-  return `${Math.floor(d)} días`;
+  return Math.floor(d) === 1 ? "1 día" : `${Math.floor(d)} días`;
 }
 function lineIcon(line) {
   const d = daysLeft(line);
@@ -1076,7 +1076,8 @@ const results = (lines) => lines.map(([k, v]) => `${/^(creado|hecho|ya existía|
 const menuRows = [
   [["➕ Crear cliente", "new"], ["🧪 Crear demo", "demo"]],
   [["👥 Mis clientes", "l:a:0"], ["🔎 Buscar", "q"]],
-  [["⏰ Caducan pronto", "l:s:0"], ["💳 Saldo", "bal"]],
+  [["⏩ Extender", "ex"], ["📊 Estado", "st"]],
+  [["🔴 Caducan pronto", "l:s:0"], ["💳 Saldo", "bal"]],
 ];
 const MENU_TEXT = "👋 ¿Qué hacemos?";
 
@@ -1086,30 +1087,123 @@ async function showMenu(env, chat, msg) {
 }
 
 // --- listas de clientes ---
+// Se piden todas las líneas (de 250 en 250) y se ordenan aquí por lo que les queda:
+// primero las caducadas, luego las que antes caducan. Así también se cuentan «viendo ahora».
+async function allLines(env) {
+  const out = [];
+  for (let start = 0; start < 5000; start += 250) {
+    const j = await xm(env, "get_lines", { start, limit: 250 });
+    const rows = xmRows(j);
+    out.push(...rows);
+    const total = Number(j.total ?? j.recordsTotal ?? NaN);
+    if (rows.length < 250 || (total && out.length >= total) || j.has_more === false) break;
+  }
+  const exp = (l) => (Number(l.exp_date) ? Number(l.exp_date) : Infinity);
+  return out.sort((a, b) => exp(a) - exp(b));
+}
+const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const isExpired = (l) => { const d = daysLeft(l); return d !== null && d < 0; };
+const isWatching = (l) => Number(l.active_connections) > 0;
+const isSoon = (l) => { const d = daysLeft(l); return d !== null && d >= 0 && d < 7; };
+const isDemo = (l) => String(l.is_trial) === "1" && !isExpired(l);
+const FILTERS = {
+  a: { title: "👥 Clientes · todos", test: () => true },
+  v: { title: "🟢 Viendo ahora", test: isWatching },
+  s: { title: "🔴 Caducan en 7 días", test: isSoon },
+  x: { title: "⚫ Caducados", test: isExpired },
+  d: { title: "🧪 Demos en curso", test: isDemo },
+};
+function searchLines(lines, text) {
+  const words = fold(text).split(/\s+/).filter(Boolean);
+  return lines.filter((l) => { const hay = fold(`${l.username} ${l.reseller_notes}`); return words.every((w) => hay.includes(w)); });
+}
 const PAGE = 10;
 async function showList(env, chat, msg, filter, start, search) {
-  const params = { start, limit: PAGE };
-  let title = "👥 Clientes · todos";
-  if (filter === "1") { params.filter = 1; title = "👥 Clientes · activos"; }
-  if (filter === "4") { params.filter = 4; title = "👥 Clientes · caducados"; }
-  if (filter === "5") { params.filter = 5; title = "🧪 Demos"; }
-  if (filter === "s") { params.filter = 1; params.order_by = "exp_date"; params.order_dir = "asc"; title = "⏰ Caducan pronto"; }
-  if (filter === "q") { params.search = search; params["search[value]"] = search; title = `🔎 «${esc(search)}»`; }
-  const j = await xm(env, "get_lines", params);
-  const rows = xmRows(j);
-  const total = Number(j.total ?? j.recordsFiltered ?? j.recordsTotal ?? rows.length);
-  const buttons = rows.map((l) => [[cut(`${lineIcon(l)} ${l.username} · ${leftText(l)}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `f:${l.id}`]]);
+  const all = await allLines(env);
+  const f = FILTERS[filter] || (filter === "q" ? { title: `🔎 «${esc(search)}»` } : FILTERS.a);
+  const rows = filter === "q" ? searchLines(all, search || "") : all.filter(f.test);
+  if (start >= rows.length) start = Math.max(0, Math.floor((rows.length - 1) / PAGE) * PAGE);
+  const page = rows.slice(start, start + PAGE);
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  const count = (fn) => all.filter(fn).length;
+  const buttons = page.map((l) => [[cut(`${lineIcon(l)} ${l.username} · ${leftText(l)}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `f:${l.id}`]]);
   const nav = [];
-  if (start > 0) nav.push(["◀️", `l:${filter}:${Math.max(0, start - PAGE)}`]);
-  if (start + PAGE < total) nav.push(["Siguiente ▶️", `l:${filter}:${start + PAGE}`]);
-  const text = `${title}\nTotal: ${total}${total > PAGE ? ` · página ${Math.floor(start / PAGE) + 1}/${Math.ceil(total / PAGE)}` : ""}\n` +
-    (rows.length ? "Pulsa un cliente para ver su ficha.\n🟢 viendo · 🔴 caduca en menos de 7 días · ⚫ caducada · ⛔ desactivada" : "No hay ninguno.");
-  const rowsOut = [
+  if (pages > 1) {
+    nav.push(start > 0 ? ["◀️", `l:${filter}:${start - PAGE}`] : ["·", `l:${filter}:${start}`]);
+    nav.push([`${Math.floor(start / PAGE) + 1}/${pages}`, `l:${filter}:${start}`]);
+    nav.push(start + PAGE < rows.length ? ["Siguiente ▶️", `l:${filter}:${start + PAGE}`] : ["·", `l:${filter}:${start}`]);
+  }
+  const text = `${f.title}\nTotal: <b>${rows.length}</b> · 🟢 <b>${count(isWatching)}</b> viendo ahora\n` +
+    (page.length ? "Pulsa un cliente para ver su ficha." : "No hay ninguno.");
+  const out = [
     ...buttons, nav,
-    [["Todos", "l:a:0"], ["Activos", "l:1:0"], ["Caducados", "l:4:0"], ["Demos", "l:5:0"]],
-    [["🔎 Buscar", "q"], ["🏠 Menú", "menu"]],
+    [["👥 Todos", "l:a:0"], [`🟢 Viendo (${count(isWatching)})`, "l:v:0"]],
+    [[`🔴 Caducan (${count(isSoon)})`, "l:s:0"], [`⚫ Caducados (${count(isExpired)})`, "l:x:0"]],
+    [[`🧪 Demos (${count(isDemo)})`, "l:d:0"], ["🔎 Buscar", "q"]],
+    [["🔄 Actualizar", `l:${filter}:${start}`], ["🏠 Menú", "menu"]],
   ];
-  return msg ? edit(env, chat, msg, text, rowsOut) : say(env, chat, text, rowsOut);
+  return msg ? edit(env, chat, msg, text, out) : say(env, chat, text, out);
+}
+
+async function showStatus(env, chat, msg) {
+  const [all, info] = await Promise.all([allLines(env), xm(env, "user_info").catch(() => null)]);
+  const credits = info?.data?.credits ?? info?.credits;
+  const n = (fn) => all.filter(fn).length;
+  const month = Date.now() - 30 * 86400_000;
+  const created = all.filter((l) => l.created_at && Date.parse(String(l.created_at).replace(" ", "T")) >= month).length;
+  const hasCreated = all.some((l) => l.created_at);
+  const disabled = n((l) => String(l.enabled) === "0" || String(l.admin_enabled) === "0");
+  const text = [
+    "📊 <b>Estado de tus clientes</b>\n",
+    `👥 Total: <b>${all.length}</b>`,
+    `✅ Activos: <b>${n((l) => !isExpired(l))}</b>`,
+    `🟢 Viendo ahora: <b>${n(isWatching)}</b>`,
+    `🔴 Caducan en 7 días: <b>${n(isSoon)}</b>`,
+    `⚫ Caducados: <b>${n(isExpired)}</b>`,
+    `🧪 Demos en curso: <b>${n(isDemo)}</b>`,
+    disabled ? `⛔ Desactivados: <b>${disabled}</b>` : "",
+    hasCreated ? `🆕 Altas en 30 días: <b>${created}</b>` : "",
+    credits !== undefined ? `\n💳 Saldo en Ibérica: <b>${esc(credits)}</b> créditos` : "",
+  ].filter((x) => x !== "").join("\n");
+  const rows = [
+    [[`🟢 Viendo (${n(isWatching)})`, "l:v:0"], [`🔴 Caducan (${n(isSoon)})`, "l:s:0"]],
+    [[`⚫ Caducados (${n(isExpired)})`, "l:x:0"], [`🧪 Demos (${n(isDemo)})`, "l:d:0"]],
+    [["🔄 Actualizar", "st"], ["🏠 Menú", "menu"]],
+  ];
+  return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
+}
+
+// Extender desde el menú: se busca el cliente por usuario o nota.
+async function extendSearch(env, chat, text) {
+  const found = searchLines(await allLines(env), text);
+  if (!found.length) return say(env, chat, `No encuentro a nadie con «${esc(text)}». Escribe otro usuario o parte de la nota:`, [[["✖️ Cancelar", "menu"]]]);
+  await botState(env, chat, {});
+  if (found.length === 1) return showExtend(env, chat, null, found[0].id);
+  const rows = found.slice(0, 20).map((l) => [[cut(`${lineIcon(l)} ${l.username} · ${leftText(l)}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `e:${l.id}`]]);
+  rows.push([["✖️ Cancelar", "menu"]]);
+  return say(env, chat, `¿Cuál de ellos?${found.length > 20 ? ` (salen 20 de ${found.length}; escribe algo más concreto para afinar)` : ""}`, rows);
+}
+async function showExtend(env, chat, msg, id) {
+  const [l, pkgs, info] = await Promise.all([xmLine(env, id), xmPackages(env, false), xm(env, "user_info").catch(() => null)]);
+  const credits = info?.data?.credits ?? info?.credits;
+  const rows = [];
+  for (let i = 0; i < pkgs.length; i += 2) rows.push(pkgs.slice(i, i + 2).map((p) => [cut(`${pkgName(p)}${p.credits !== undefined ? ` · ${Number(p.credits)} cr` : ""}`, 40), `ep:${id}:${p.id}`]));
+  rows.push([["✖️ Cancelar", `f:${id}`]]);
+  const text = [
+    `⏩ <b>Extender ${esc(l.username)}</b>`,
+    l.reseller_notes ? `📝 ${esc(l.reseller_notes)}` : "",
+    `Ahora: ${esc(await planName(env, l, pkgs))} · ${esc(l.max_connections || 1)} conexión(es) · ${isExpired(l) ? "caducada" : `quedan ${leftText(l)}`}`,
+    credits !== undefined ? `💳 Tu saldo: <b>${esc(credits)}</b> créditos` : "",
+    "\nElige cuánto lo extiendes (se suma a lo que le queda):",
+  ].filter(Boolean).join("\n");
+  return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
+}
+async function planName(env, l, pkgs) {
+  if (l.package_name) return l.package_name;
+  if (!l.package_id) return "—";
+  const list = pkgs || xmRows(await xm(env, "packages").catch(() => []));
+  const p = list.find((x) => String(x.id) === String(l.package_id));
+  return p ? pkgName(p) : `Plan ${l.package_id}`;
 }
 
 async function showLine(env, chat, msg, id) {
@@ -1120,7 +1214,7 @@ async function showLine(env, chat, msg, id) {
     `${lineIcon(l)} <b>${esc(l.username)}</b>`,
     `👤 Usuario: <code>${esc(l.username)}</code>`,
     `🔑 Contraseña: <code>${esc(l.password)}</code>`,
-    `📦 Plan: ${esc(l.package_name || l.package_id || "—")} · ${esc(l.max_connections || 1)} conexión(es)${String(l.is_trial) === "1" ? " · demo" : ""}`,
+    `📦 Plan: ${esc(await planName(env, l))} · ${esc(l.max_connections || 1)} conexión(es)${String(l.is_trial) === "1" ? " · demo" : ""}`,
     `📅 Caduca: ${exp ? `${fmtDate(exp)} (${leftText(l)})` : "sin caducidad"}`,
     l.active_connections !== undefined ? `📺 Viendo ahora: ${esc(l.active_connections)}` : "",
     `📝 Nota: ${esc(l.reseller_notes || "—")}`,
@@ -1130,7 +1224,7 @@ async function showLine(env, chat, msg, id) {
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
     [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
-    [["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
+    [["🔄 Actualizar", `f:${id}`], ["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
   ];
   return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
 }
@@ -1276,6 +1370,11 @@ async function onButton(env, chat, msg, data) {
     return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]);
   }
   if (a === "f") return showLine(env, chat, msg, b);
+  if (a === "st") return showStatus(env, chat, msg);
+  if (a === "ex") {
+    await botState(env, chat, { step: "ext" });
+    return say(env, chat, "⏩ <b>Extender</b>\nEscribe el usuario o parte de la nota del cliente:", [[["✖️ Cancelar", "menu"]]]);
+  }
 
   // Pasos de crear
   if (st.f === "new") {
@@ -1303,13 +1402,7 @@ async function onButton(env, chat, msg, data) {
   }
 
   // Ficha de un cliente
-  if (a === "e") {
-    const pkgs = await xmPackages(env, false);
-    const rows = [];
-    for (let i = 0; i < pkgs.length; i += 2) rows.push(pkgs.slice(i, i + 2).map((p) => [cut(pkgName(p), 40), `ep:${b}:${p.id}`]));
-    rows.push([["✖️ Cancelar", `f:${b}`]]);
-    return edit(env, chat, msg, "⏩ ¿Cuánto lo extiendo?", rows);
-  }
+  if (a === "e") return showExtend(env, chat, msg, b);
   if (a === "ep") {
     let info = "";
     try {
@@ -1359,10 +1452,13 @@ async function onText(env, chat, text) {
     }
     if (cmd === "/clientes") return showList(env, chat, null, "a", 0);
     if (cmd === "/caducan") return showList(env, chat, null, "s", 0);
+    if (cmd === "/estado") return showStatus(env, chat, null);
+    if (cmd === "/extender") { await botState(env, chat, { step: "ext" }); return say(env, chat, "⏩ <b>Extender</b>\nEscribe el usuario o parte de la nota del cliente:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/saldo") { const j = await xm(env, "user_info"); return say(env, chat, `💳 Saldo en Ibérica: <b>${esc(j.data?.credits ?? j.credits)}</b> créditos`); }
     return showMenu(env, chat);
   }
+  if (st.step === "ext") return extendSearch(env, chat, t);
   if (st.step === "search") {
     await botState(env, chat, { search: t });
     return showList(env, chat, null, "q", 0, t);
@@ -1403,7 +1499,7 @@ async function onText(env, chat, text) {
 
 const BOT_COMMANDS = [
   ["crear", "Nuevo cliente"], ["demo", "Nueva demo"], ["clientes", "Tus clientes"],
-  ["caducan", "Los que caducan pronto"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["menu", "Menú"],
+  ["caducan", "Los que caducan pronto"], ["extender", "Extender un cliente"], ["estado", "Resumen de tus clientes"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["menu", "Menú"],
 ];
 
 async function handleBot(request, env, url, ctx) {

@@ -124,4 +124,5 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
    `npx wrangler pages secret put BOT_CHAT_ID --project-name zenit-play-app` (varios, separados por comas) y
    vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
 
-Comandos: /crear, /demo, /clientes, /caducan, /buscar, /saldo, /menu.
+Comandos: /crear, /demo, /clientes, /caducan, /extender, /estado, /buscar, /saldo, /menu. La lista sale ordenada por lo
+que le queda a cada línea (primero las caducadas) y dice cuántos están viendo ahora.
