@@ -134,7 +134,18 @@ async function r2Put(file, name, contentType) {
         const signature = createHmac('sha256', key).update(toSign).digest('hex');
         const auth = `AWS4-HMAC-SHA256 Credential=${env.R2_ACCESS_KEY_ID}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
         const { host, ...sent } = headers;
-        const res = await fetch(`https://${R2_HOST}${path}`, { method: 'PUT', headers: { ...sent, authorization: auth }, body });
+        // Una conexión cortada (EPIPE, «fetch failed») también se reintenta.
+        const res = await fetch(`https://${R2_HOST}${path}`, { method: 'PUT', headers: { ...sent, authorization: auth }, body }).catch(
+            (error) => {
+                if (attempt >= 4) throw error;
+                console.log(`Conexión cortada subiendo ${name} (${error?.cause?.code ?? error?.message}); reintento ${attempt}`);
+                return null;
+            }
+        );
+        if (!res) {
+            await new Promise((r) => setTimeout(r, 5000 * attempt));
+            continue;
+        }
         if (res.ok) return;
         const text = await res.text().catch(() => '');
         if (attempt >= 3 || res.status < 500) fail(`R2 rechazó la subida (${res.status}): ${text.slice(0, 200)}`);

@@ -94,12 +94,12 @@ edit('tv-shell/android/app/build.gradle', [
 // de serie, se veían SIN SONIDO. Se añaden los de audio que entiende Media3.
 edit('tv-shell/scripts/build-media3-ffmpeg.sh', [
     {
-        from: /--enable-decoder=ac3\n/,
+        from: /--enable-decoder=ac3(?=\r?\n)/,
         to:
             [
                 'ac3', 'eac3', 'dca', 'truehd', 'mlp', 'aac', 'mp3', 'mp2', 'mp1',
                 'flac', 'alac', 'opus', 'vorbis', 'pcm_mulaw', 'pcm_alaw',
-            ].map((d) => `--enable-decoder=${d}`).join(' ') + '\n',
+            ].map((d) => `--enable-decoder=${d}`).join(' '),
     },
 ]);
 edit('tv-shell/android/app/src/main/res/drawable/iptvnator_launcher_background.xml', [
