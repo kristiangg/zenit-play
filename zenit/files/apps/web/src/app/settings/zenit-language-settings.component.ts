@@ -14,7 +14,21 @@ export interface ZenitLanguage {
     subLang: string;
 }
 
-const KEY = 'zenit.language';
+/**
+ * Cada perfil tiene sus ajustes de audio y subtítulos: el principal usa la
+ * clave de siempre y los demás «<clave>:usuario~perfil» (como en zenit-profiles.ts).
+ */
+function profileKey(base: string): string {
+    try {
+        const user = localStorage.getItem('family.user') ?? '';
+        const id = localStorage.getItem(`zenit.profile:${user}`) ?? '';
+        return id ? `${base}:${user}~${id}` : base;
+    } catch {
+        return base;
+    }
+}
+/** Clave del perfil activo (al cambiar de perfil la ventana se recarga). */
+export const zenitLanguageKey = () => profileKey('zenit.language');
 const DEFAULTS: ZenitLanguage = { audioLang: 'es', subMode: 'forced', subLang: 'es' };
 
 export const ZENIT_LANGS: [string, string][] = [
@@ -29,7 +43,7 @@ export const ZENIT_LANGS: [string, string][] = [
 
 export function readZenitLanguage(): ZenitLanguage {
     try {
-        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(zenitLanguageKey()) || '{}') };
     } catch {
         return { ...DEFAULTS };
     }
@@ -127,7 +141,7 @@ export class ZenitLanguageSettingsComponent {
         const next = { ...this.value(), ...change };
         this.value.set(next);
         try {
-            localStorage.setItem(KEY, JSON.stringify(next));
+            localStorage.setItem(zenitLanguageKey(), JSON.stringify(next));
         } catch {
             /* sin espacio */
         }

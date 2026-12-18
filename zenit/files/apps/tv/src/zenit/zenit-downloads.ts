@@ -108,14 +108,27 @@ export function dialog(title: string): {
             event.key === 'Escape' ||
             event.key === 'BrowserBack';
         if (!back) return;
+        // Con varias ventanas abiertas, Atrás cierra solo la de encima.
+        if (!isTop()) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         close();
     };
+    const isTop = () => {
+        const all = document.querySelectorAll('.tv-dialog-backdrop');
+        return all[all.length - 1] === backdrop;
+    };
     const close = () => {
         document.removeEventListener('keydown', onKey, true);
         backdrop.remove();
-        previous?.focus?.();
+        // Si lo que tenía el foco ya no está (otra ventana cerrada), el foco va
+        // a la ventana que quede abierta; si no, el mando se quedaba sin foco.
+        if (previous?.isConnected) previous.focus?.();
+        else {
+            const left = document.querySelectorAll('.tv-dialog-backdrop');
+            const top = left[left.length - 1];
+            (top?.querySelector('.zenit-catchup-list button, button') as HTMLElement | null)?.focus();
+        }
     };
     document.addEventListener('keydown', onKey, true);
     closeButton.addEventListener('click', close);

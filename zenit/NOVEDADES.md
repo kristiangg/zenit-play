@@ -9,6 +9,9 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- [tele] 👶 Ya se pueden crear perfiles de peques y pasar un perfil a peques sin que la app se quede pillada (si faltan las categorías de peques, ahora te lo dice).
+- 🗣️ Cada perfil tiene sus propios ajustes de audio y subtítulos: si uno los cambia, los demás no cambian.
+
 ## Compilación 38
 
 - [tele] 🔊 Películas y series que se veían sin sonido en algunos aparatos (audio DD+, DTS…) ya se oyen.

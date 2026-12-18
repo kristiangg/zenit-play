@@ -3737,7 +3737,7 @@ index 3cd9a4f..9179adb 100644
 +    opacity: 0.9;
 +}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..33bda94 100644
+index 9e51ba8..d27313f 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 @@ -64,6 +64,10 @@ import {
@@ -3791,7 +3791,7 @@ index 9e51ba8..33bda94 100644
      readonly isErrored = computed(() => this.session()?.status === 'error');
      /**
       * The main process is waiting to reload a dropped stream or has the
-@@ -431,6 +461,43 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -431,6 +461,47 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -3814,7 +3814,11 @@ index 9e51ba8..33bda94 100644
 +                let mode = 'forced';
 +                let audioLang = 'es';
 +                try {
-+                    const prefs = JSON.parse(localStorage.getItem('zenit.language') || '{}');
++                    // Los ajustes son de cada perfil (zenit-language-settings.component.ts).
++                    const user = localStorage.getItem('family.user') ?? '';
++                    const profile = localStorage.getItem(`zenit.profile:${user}`) ?? '';
++                    const key = profile ? `zenit.language:${user}~${profile}` : 'zenit.language';
++                    const prefs = JSON.parse(localStorage.getItem(key) || '{}');
 +                    mode = prefs.subMode ?? 'forced';
 +                    audioLang = prefs.audioLang || 'es';
 +                } catch {
@@ -3835,7 +3839,7 @@ index 9e51ba8..33bda94 100644
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +772,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +776,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
@@ -3844,7 +3848,7 @@ index 9e51ba8..33bda94 100644
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1061,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1065,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
@@ -3852,7 +3856,7 @@ index 9e51ba8..33bda94 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
-@@ -1056,3 +1126,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -1056,3 +1130,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
  }
  
  export type EmbeddedMpvAudioTrackView = EmbeddedMpvAudioTrack;

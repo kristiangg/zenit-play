@@ -141,6 +141,14 @@ favoritos, tombs, Mis equipos, recordatorios, tiempo de peques). Por aparato: `z
 `zenit.kids:<usuario>` lo pone `applyKidsFlag()` según si el perfil activo es `kids` (todo lo que miraba esa marca sigue
 igual). Al actualizar, un aparato que tenía el modo peques puesto crea (o usa) el perfil `peques` y entra siempre con
 él (`migrateOldKidsMode`). Salir de un perfil de peques, gestionar perfiles desde él o cambiar «Al abrir» pide el PIN.
+Ajustes de audio y subtítulos por perfil (18-12): la tele guarda `zenit.subs` y Mac/Windows `zenit.language` (idioma de audio
+y subtítulos forzados del MPV integrado) en la clave de siempre para el principal y en `…:usuario~perfil` para los demás
+(helper `profileKey` copiado en `zenit-video.ts`, `zenit-subtitle-settings.tsx`, `zenit-language-settings.component.ts` y el
+parche de `embedded-mpv-player.component.ts`). Son por aparato (no se sincronizan). En Mac/Windows el tamaño/color de
+subtítulos de IPTVnator sigue siendo del ordenador. 18-12 también: en la tele, crear un perfil de peques (o pasar uno a
+peques) sin categorías 👶 marcadas parecía no hacer nada: el aviso no se esperaba y la lista de perfiles se abría encima,
+y Atrás cerraba el aviso tapado y dejaba el mando sin foco. Ahora `message()` se espera, `dialog()` (zenit-downloads.ts)
+solo cierra con Atrás la ventana de encima y devuelve el foco a la que quede.
 Probado en la nube (16-12): tele en Chrome con el panel de verdad en Node (KV en memoria) y dos «teles» a la vez;
 escritorio con esbuild y un `window.electron` falso. Sin probar en aparato real.
 Hora: `GET /api/clock` da `{now, tz}` (hora del Worker y `request.cf.timezone` de la conexión). La tele

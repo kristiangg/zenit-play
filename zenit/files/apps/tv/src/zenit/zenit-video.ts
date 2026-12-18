@@ -92,9 +92,24 @@ export const SUBS_DEFAULTS: SubsPrefs = {
     color: '#FFFFFF',
     box: false,
 };
+/**
+ * Cada perfil tiene sus ajustes de audio y subtítulos: el principal usa la
+ * clave de siempre y los demás «<clave>:usuario~perfil» (como en zenit-profiles.ts).
+ */
+function profileKey(base: string): string {
+    try {
+        const user = localStorage.getItem('family.user') ?? '';
+        const id = localStorage.getItem(`zenit.profile:${user}`) ?? '';
+        return id ? `${base}:${user}~${id}` : base;
+    } catch {
+        return base;
+    }
+}
+const SUBS_KEY = () => profileKey('zenit.subs');
+
 export function subsPrefs(): SubsPrefs {
     try {
-        return { ...SUBS_DEFAULTS, ...JSON.parse(localStorage.getItem('zenit.subs') || '{}') };
+        return { ...SUBS_DEFAULTS, ...JSON.parse(localStorage.getItem(SUBS_KEY()) || '{}') };
     } catch {
         return { ...SUBS_DEFAULTS };
     }

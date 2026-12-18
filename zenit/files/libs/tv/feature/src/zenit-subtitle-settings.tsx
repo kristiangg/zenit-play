@@ -1,6 +1,6 @@
 /**
  * Zenit Play: Ajustes → Audio y subtítulos.
- * Se guarda en esta TV (localStorage "zenit.subs") y lo usa el reproductor
+ * Se guarda en esta TV, por perfil (localStorage "zenit.subs", o «zenit.subs:usuario~perfil»), y lo usa el reproductor
  * de Android en cada vídeo (apps/tv/src/zenit/zenit-video.ts).
  */
 import { useState } from 'preact/hooks';
@@ -47,9 +47,23 @@ const COLORS: [string, string][] = [
     ['#9BFF7F', 'Verde'],
 ];
 
+/**
+ * Cada perfil tiene sus ajustes de audio y subtítulos: el principal usa la
+ * clave de siempre y los demás «<clave>:usuario~perfil» (como en zenit-profiles.ts).
+ */
+function profileKey(base: string): string {
+    try {
+        const user = localStorage.getItem('family.user') ?? '';
+        const id = localStorage.getItem(`zenit.profile:${user}`) ?? '';
+        return id ? `${base}:${user}~${id}` : base;
+    } catch {
+        return base;
+    }
+}
+
 function read(): Prefs {
     try {
-        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('zenit.subs') || '{}') };
+        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(profileKey('zenit.subs')) || '{}') };
     } catch {
         return { ...DEFAULTS };
     }
@@ -61,7 +75,7 @@ export function ZenitSubtitleSettings() {
         const value = { ...prefs, ...next };
         setPrefs(value);
         try {
-            localStorage.setItem('zenit.subs', JSON.stringify(value));
+            localStorage.setItem(profileKey('zenit.subs'), JSON.stringify(value));
         } catch {
             /* sin espacio */
         }
@@ -168,7 +182,7 @@ export function ZenitSubtitleSettings() {
                     data-focus="subs:reset"
                     onClick={() => {
                         try {
-                            localStorage.removeItem('zenit.subs');
+                            localStorage.removeItem(profileKey('zenit.subs'));
                         } catch {
                             /* nada */
                         }

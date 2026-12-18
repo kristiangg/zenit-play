@@ -323,9 +323,18 @@ export async function createPin(): Promise<boolean> {
     if (!first) return false;
     const second = await pinPad('Repite el PIN', 'Vuelve a escribirlo para confirmarlo');
     if (second !== first) {
-        const { body, close } = dialog('Los PIN no coinciden');
-        body.append(line('No se ha cambiado nada. Inténtalo otra vez.'), button('Vale', close));
-        (body.querySelector('button') as HTMLElement)?.focus();
+        // Se espera a que lo cierre: si no, la ventana de después lo tapaba.
+        await new Promise<void>((resolve) => {
+            const { body, close } = dialog('Los PIN no coinciden');
+            const observer = new MutationObserver(() => {
+                if (body.isConnected) return;
+                observer.disconnect();
+                resolve();
+            });
+            observer.observe(document.body, { childList: true });
+            body.append(line('No se ha cambiado nada. Inténtalo otra vez.'), button('Vale', close));
+            (body.querySelector('button') as HTMLElement)?.focus();
+        });
         return false;
     }
     const pin = await hash(first);

@@ -42,10 +42,29 @@ const w = window as unknown as {
     __zenitProfiles?: unknown;
 };
 
-function message(title: string, text: string): void {
-    const { body, close } = dialog(title);
-    body.append(line(text), button('Vale', close));
-    (body.querySelector('.zenit-catchup-list button') as HTMLElement | null)?.focus();
+/** Aviso con «Vale». Espera a que se cierre (si no, la lista de perfiles se abría encima y lo tapaba). */
+function message(title: string, text: string): Promise<void> {
+    return new Promise((resolve) => {
+        const { body, close } = dialog(title);
+        let done = false;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            observer.disconnect();
+            resolve();
+        };
+        // También se cierra con Atrás o con «Cerrar».
+        const observer = new MutationObserver(() => !body.isConnected && finish());
+        observer.observe(document.body, { childList: true });
+        body.append(
+            line(text),
+            button('Vale', () => {
+                close();
+                finish();
+            })
+        );
+        (body.querySelector('button') as HTMLElement | null)?.focus();
+    });
 }
 
 /** Desde un perfil de peques hace falta el PIN para tocar perfiles. */
@@ -56,9 +75,11 @@ async function adultOk(reason: string): Promise<boolean> {
 /** Lo que hace falta para un perfil de peques: categorías marcadas y PIN. */
 async function kidsReady(): Promise<boolean> {
     if (!Object.keys(currentOrg().kidsCats ?? {}).length) {
-        message(
+        await message(
             'Faltan las categorías de peques',
-            'Primero ve a Ajustes → Organizar y marca con 👶 Peques las categorías que pueden ver los niños.'
+            'Un perfil de peques solo enseña las categorías que tú elijas, y aún no hay ninguna. ' +
+                'Ve a Ajustes → Organizar y control parental, marca con «👶 Peques» las categorías que pueden ' +
+                'ver los niños y vuelve aquí para crear el perfil.'
         );
         return false;
     }
@@ -80,7 +101,7 @@ export async function switchProfile(id: string): Promise<boolean> {
     if (id === from.id) return true;
     if (from.kids && !(await askPin('Introduce el PIN para salir del perfil de peques'))) return false;
     if (!(await flushSync())) {
-        message(
+        await message(
             'Sin conexión',
             'No se puede cambiar de perfil sin conexión a internet: inténtalo dentro de un momento.'
         );
@@ -100,7 +121,7 @@ async function changeProfile(): Promise<void> {
 
 async function addProfile(): Promise<void> {
     if (profiles().length >= MAX_PROFILES) {
-        message('Perfiles', `Como mucho puede haber ${MAX_PROFILES} perfiles por cuenta.`);
+        await message('Perfiles', `Como mucho puede haber ${MAX_PROFILES} perfiles por cuenta.`);
         return;
     }
     const name = await promptText('Nombre del perfil nuevo');
