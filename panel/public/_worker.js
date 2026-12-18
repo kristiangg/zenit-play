@@ -1129,12 +1129,14 @@ async function showList(env, chat, msg, filter, start, search) {
   const buttons = page.map((l) => [[cut(`${lineIcon(l)} ${l.username} · ${leftText(l)}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `f:${l.id}`]]);
   const nav = [];
   if (pages > 1) {
-    nav.push(start > 0 ? ["◀️", `l:${filter}:${start - PAGE}`] : ["·", `l:${filter}:${start}`]);
+    if (start > 0) nav.push(["◀️ Anterior", `l:${filter}:${start - PAGE}`]);
     nav.push([`${Math.floor(start / PAGE) + 1}/${pages}`, `l:${filter}:${start}`]);
-    nav.push(start + PAGE < rows.length ? ["Siguiente ▶️", `l:${filter}:${start + PAGE}`] : ["·", `l:${filter}:${start}`]);
+    if (start + PAGE < rows.length) nav.push(["Siguiente ▶️", `l:${filter}:${start + PAGE}`]);
   }
   const text = `${f.title}\nTotal: <b>${rows.length}</b> · 🟢 <b>${count(isWatching)}</b> viendo ahora\n` +
-    (page.length ? "Pulsa un cliente para ver su ficha." : "No hay ninguno.");
+    (page.length
+      ? "Pulsa un cliente para ver su ficha.\n🟢 viendo · 🔴 caduca en menos de 7 días · ⚫ caducada · 🧪 demo · ⛔ desactivada"
+      : "No hay ninguno.");
   const out = [
     ...buttons, nav,
     [["👥 Todos", "l:a:0"], [`🟢 Viendo (${count(isWatching)})`, "l:v:0"]],
@@ -1223,6 +1225,7 @@ async function showLine(env, chat, msg, id) {
   const rows = [
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
+    [["✏️🔑 Cambiar usuario y contraseña", `cb:${id}`]],
     [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
     [["🔄 Actualizar", `f:${id}`], ["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
   ];
@@ -1427,6 +1430,17 @@ async function onButton(env, chat, msg, data) {
     const rows = [...(a === "cp" ? [[["🎲 Aleatoria", `cpr:${b}`]]] : []), ...(a === "cu" ? [[["🎲 Aleatorio", `cur:${b}`]]] : []), [["✖️ Cancelar", `f:${b}`]]];
     return say(env, chat, ask, rows);
   }
+  if (a === "cb") {
+    await botState(env, chat, { step: "cb1", id: b });
+    return say(env, chat, "✏️ Escribe el <b>usuario nuevo</b>, o pulsa para ponerlo aleatorio:", [[["🎲 Aleatorio", `cbu:${b}`], ["🎲 Los dos aleatorios", `cbr:${b}`]], [["✖️ Cancelar", `f:${b}`]]]);
+  }
+  if (a === "cbu") return askBothPass(env, chat, b, randomText(10));
+  if (a === "cbp") {
+    if (st.step !== "cb2" || st.id !== b) return showLine(env, chat, null, b);
+    await botState(env, chat, {});
+    return changeCreds(env, chat, b, st.user, randomText(10));
+  }
+  if (a === "cbr") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), randomText(10)); }
   if (a === "cpr") { await botState(env, chat, {}); return changeCreds(env, chat, b, null, randomText(10)); }
   if (a === "cur") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), null); }
   if (a === "di" || a === "en") return setEnabled(env, chat, msg, b, a === "en");
@@ -1436,6 +1450,11 @@ async function onButton(env, chat, msg, data) {
   }
   if (a === "rmo") return doDelete(env, chat, msg, b);
   return showMenu(env, chat, msg);
+}
+
+async function askBothPass(env, chat, id, user) {
+  await botState(env, chat, { step: "cb2", id, user });
+  return say(env, chat, `👤 Usuario nuevo: <code>${esc(user)}</code>\n🔑 Ahora escribe la <b>contraseña nueva</b>, o pulsa para ponerla aleatoria:`, [[["🎲 Aleatoria", `cbp:${id}`]], [["✖️ Cancelar", `f:${id}`]]]);
 }
 
 // --- texto escrito ---
@@ -1479,6 +1498,12 @@ async function onText(env, chat, text) {
     st.note = cut(t, 100);
     await botState(env, chat, st);
     return askNext(env, chat, null, st);
+  }
+  if (st.step === "cb1" || st.step === "cb2") {
+    if (!USER_RE.test(t)) return say(env, chat, "No vale: sin espacios ni acentos, de 4 a 30 letras o números. Prueba otra vez:");
+    if (st.step === "cb1") return askBothPass(env, chat, st.id, t);
+    await botState(env, chat, {});
+    return changeCreds(env, chat, st.id, st.user, t);
   }
   if (st.step === "cu" || st.step === "cp") {
     if (!USER_RE.test(t)) return say(env, chat, "No vale: sin espacios ni acentos, de 4 a 30 letras o números. Prueba otra vez:");
