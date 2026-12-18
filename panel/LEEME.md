@@ -72,6 +72,8 @@ secretos `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`. Con ellos
 - Sí: el nombre que pongas a cada proveedor, su tipo y número de servidores, cuándo entra cada usuario y su IP.
 - No: servidores, usuarios ni contraseñas de los proveedores, nombres de usuario de Zenit Play, notas.
   La contraseña de login llega transformada desde la app.
+- Excepción: si activas el **bot de altas** (abajo), sus secretos sí guardan las claves de Ibérica y MaxPlayer y la
+  clave de cifrado del panel, y el bot habla con Ibérica y MaxPlayer.
 
 ## Agenda deportiva y avisos
 
@@ -91,3 +93,35 @@ secretos `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`. Con ellos
   «mismo usuario y contraseña que en el proveedor». Se saltan los que ya existen, los repetidos y las contraseñas de
   menos de 4 letras. Todo se lee y se cifra en el navegador; cada usuario es 1 escritura de KV (plan gratis: unas
   1.000 al día, así que con más de 900 haz el resto otro día: volver a importar el mismo archivo salta los creados).
+
+## Bot de Telegram para altas (Ibérica + MaxPlayer + Zenit)
+
+Desde Telegram creas, extiendes, cambias usuario o contraseña, desactivas y borras un cliente **a la vez** en
+Ibérica, en MaxPlayer y en Zenit (mismo usuario y contraseña, en el proveedor que digas). También ves tus
+clientes (todos, activos, caducados, demos, los que caducan antes), buscas por usuario o nota y ves el saldo.
+Los usuarios y contraseñas aleatorios no llevan l minúscula, I mayúscula, 0 ni O/o.
+
+**Ojo:** es lo único del panel que guarda en Cloudflare claves del proveedor y la clave de cifrado (como
+secretos). Sin esos secretos, el bot no hace nada y el panel funciona como siempre.
+
+Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
+
+1. En Telegram, habla con **@BotFather** → `/newbot` → copia el token.
+2. Pon los secretos (cada orden pide el valor; pégalo y pulsa Intro):
+   ```
+   npx wrangler pages secret put BOT_TOKEN --project-name zenit-play-app     # el token de @BotFather
+   npx wrangler pages secret put BOT_SECRET --project-name zenit-play-app    # inventa una cadena larga
+   npx wrangler pages secret put ZENIT_KEY --project-name zenit-play-app     # la clave del panel
+   npx wrangler pages secret put XM_URL --project-name zenit-play-app        # Ibérica: «API Endpoint» entero
+   npx wrangler pages secret put XM_KEY --project-name zenit-play-app        # Ibérica: «API Key»
+   npx wrangler pages secret put MP_TOKEN --project-name zenit-play-app      # MaxPlayer: clave mpk_… (crea una solo para el bot)
+   npx wrangler pages secret put MP_DOMAIN --project-name zenit-play-app     # MaxPlayer: «Domain ID» (Dominios)
+   npx wrangler pages secret put BOT_PROVIDER --project-name zenit-play-app  # nombre del proveedor en Zenit, p. ej. Prov 1
+   ```
+3. Publica el panel (`npx wrangler pages deploy --branch main`) y abre en el navegador
+   `https://zenit-play-app.pages.dev/api/telegram/setup?secret=<tu BOT_SECRET>`. Debe decir «activado».
+4. Escribe al bot: te contesta con **tu ID de Telegram**. Ponlo con
+   `npx wrangler pages secret put BOT_CHAT_ID --project-name zenit-play-app` (varios, separados por comas) y
+   vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
+
+Comandos: /crear, /demo, /clientes, /caducan, /buscar, /saldo, /menu.

@@ -7,7 +7,8 @@
 //    (HMAC): aquí no se guarda el nombre.
 //  - La contraseña de login llega ya transformada por la app (PBKDF2) y aquí se vuelve
 //    a derivar con sal aleatoria: nunca se ve en claro.
-// Este servidor no se conecta nunca a ningún proveedor.
+// Este servidor no se conecta nunca a ningún proveedor, salvo el bot de Telegram de altas
+// (más abajo), que solo funciona si el dueño le pone sus secretos.
 
 const enc = new TextEncoder();
 
@@ -836,6 +837,615 @@ async function handleApi(request, env, url, ctx) {
   return json({ error: "No encontrado" }, 404);
 }
 
+// ---------- bot de Telegram para altas (Ibérica + MaxPlayer + Zenit) ----------
+// Crea, edita, extiende y borra líneas a la vez en:
+//  - Ibérica (API de revendedor Xtream-Masters: XM_URL + XM_KEY),
+//  - MaxPlayer (API pública: MP_TOKEN + MP_DOMAIN),
+//  - Zenit (este panel, proveedor BOT_PROVIDER, mismo usuario y contraseña).
+// Es la única parte del panel que habla con un proveedor y que tiene la clave de cifrado
+// (ZENIT_KEY), porque tiene que crear usuarios sin navegador. Todo va en secretos de
+// Cloudflare. Solo obedece a los chats de BOT_CHAT_ID.
+//
+// Secretos (npx wrangler pages secret put NOMBRE --project-name zenit-play-app):
+//   BOT_TOKEN    token de @BotFather          BOT_CHAT_ID  tu ID de Telegram (varios: 1,2)
+//   BOT_SECRET   cadena aleatoria larga       ZENIT_KEY    la clave del panel
+//   XM_URL       «API Endpoint» de Ibérica    XM_KEY       «API Key» de Ibérica
+//   MP_TOKEN     clave mpk_… de MaxPlayer     MP_DOMAIN    «Domain ID» de MaxPlayer
+//   BOT_PROVIDER nombre del proveedor en Zenit (ej. «Prov 1»)
+// Activar: abrir https://<panel>/api/telegram/setup?secret=<BOT_SECRET>
+
+const SAFE = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz123456789"; // sin l, I, 0, O, o
+function randomText(n = 10) {
+  const r = crypto.getRandomValues(new Uint8Array(n * 2));
+  let s = "";
+  for (const b of r) {
+    if (b >= 252) continue; // 252 = 4 × 63: sin sesgo (57 símbolos → se descartan los altos)
+    s += SAFE[b % SAFE.length];
+    if (s.length === n) break;
+  }
+  return s.length === n ? s : randomText(n);
+}
+const USER_RE = /^[A-Za-z0-9_.-]{4,30}$/;
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const cut = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+
+// --- Telegram ---
+async function tg(env, method, body) {
+  const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok && !/message is not modified/.test(j.description || "")) console.warn("telegram", method, j.description);
+  return j;
+}
+const kb = (rows) => ({ inline_keyboard: rows.filter((r) => r && r.length).map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });
+const say = (env, chat, text, rows) =>
+  tg(env, "sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...(rows ? { reply_markup: kb(rows) } : {}) });
+const edit = (env, chat, msg, text, rows) =>
+  tg(env, "editMessageText", { chat_id: chat, message_id: msg, text, parse_mode: "HTML", disable_web_page_preview: true, ...(rows ? { reply_markup: kb(rows) } : {}) });
+
+// --- estado de la conversación (D1 si la hay; si no, KV con caducidad) ---
+async function botState(env, chat, next) {
+  const db = await d1(env).catch(() => null);
+  if (db) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS bot_state (chat TEXT PRIMARY KEY, data TEXT, at INTEGER)").run();
+    if (next === undefined) {
+      const row = await db.prepare("SELECT data, at FROM bot_state WHERE chat = ?").bind(String(chat)).first();
+      return row && Date.now() - row.at < 3600_000 ? JSON.parse(row.data) : {};
+    }
+    await db
+      .prepare("INSERT INTO bot_state (chat, data, at) VALUES (?1, ?2, ?3) ON CONFLICT(chat) DO UPDATE SET data = ?2, at = ?3")
+      .bind(String(chat), JSON.stringify(next || {}), Date.now())
+      .run();
+    return next;
+  }
+  if (next === undefined) return (await env.USERS.get(`bot:${chat}`, "json")) || {};
+  if (!next || !Object.keys(next).length) await env.USERS.delete(`bot:${chat}`);
+  else await env.USERS.put(`bot:${chat}`, JSON.stringify(next), { expirationTtl: 3600 });
+  return next;
+}
+
+// --- Ibérica (Xtream-Masters) ---
+async function xm(env, action, params = {}, post = false) {
+  const url = new URL(env.XM_URL);
+  const all = { api_key: env.XM_KEY, action, ...params };
+  let r;
+  if (post) {
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== null) body.set(k, String(v));
+    r = await fetch(url, { method: "POST", body });
+  } else {
+    for (const [k, v] of Object.entries(all)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+    r = await fetch(url);
+  }
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error(`Ibérica no responde bien (HTTP ${r.status})`); }
+  if (j && j.status && j.status !== "STATUS_SUCCESS")
+    throw new Error(j.hint || j.message || j.error || (j.status === "STATUS_EXISTS_USERNAME" ? "Ese usuario ya existe en Ibérica" : j.status));
+  return j;
+}
+const xmRows = (j) => (Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : Array.isArray(j?.aaData) ? j.aaData : Array.isArray(j?.data?.rows) ? j.data.rows : []);
+async function xmPackages(env, trial) {
+  const list = xmRows(await xm(env, "packages"));
+  return list.filter((p) => Boolean(Number(p.is_trial)) === Boolean(trial));
+}
+const pkgName = (p) => p.package_name || p.name || `Plan ${p.id}`;
+async function xmLine(env, id) {
+  const j = await xm(env, "get_line", { id });
+  return j.data || j;
+}
+async function xmFindByName(env, username) {
+  const rows = xmRows(await xm(env, "get_lines", { line_username: username, limit: 5 }));
+  return rows.find((r) => String(r.username).toLowerCase() === username.toLowerCase()) || null;
+}
+
+// --- MaxPlayer ---
+async function mp(env, method, path, body) {
+  const r = await fetch("https://api.maxplayer.tv/v3/api/public" + path, {
+    method,
+    headers: { "Api-Token": env.MP_TOKEN, "content-type": "application/json", accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === 0) throw new Error(j.error || `MaxPlayer respondió ${r.status}`);
+  return j;
+}
+async function mpFind(env, username) {
+  const j = await mp(env, "POST", "/users/search?limit=20", { username });
+  return (j.users || []).find((u) => String(u.username).toLowerCase() === username.toLowerCase()) || null;
+}
+const mpOn = (env) => Boolean(env.MP_TOKEN && env.MP_DOMAIN);
+
+// --- Zenit (este panel) ---
+let zk = null;
+async function zKeys(env) {
+  if (zk && zk.raw === env.ZENIT_KEY) return zk;
+  const bytes = b64u.dec(String(env.ZENIT_KEY || "").trim());
+  if (bytes.length !== 32) throw new Error("Falta el secreto ZENIT_KEY (o no es la clave del panel)");
+  const master = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sign = (t) => crypto.subtle.sign("HMAC", master, enc.encode(t));
+  zk = {
+    raw: env.ZENIT_KEY,
+    aes: await crypto.subtle.importKey("raw", await sign("zenit-enc-v1"), "AES-GCM", false, ["encrypt", "decrypt"]),
+    id: await crypto.subtle.importKey("raw", await sign("zenit-id-v1"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]),
+  };
+  return zk;
+}
+async function zSeal(env, obj) {
+  const K = await zKeys(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, K.aes, enc.encode(JSON.stringify(obj)));
+  return `v1.${b64u.enc(iv)}.${b64u.enc(ct)}`;
+}
+async function zId(env, name) {
+  const K = await zKeys(env);
+  return b64u.enc(await crypto.subtle.sign("HMAC", K.id, enc.encode("user:" + name.trim().toLowerCase()))).slice(0, 32);
+}
+async function zPassHash(env, name, pass) {
+  // Igual que la app: PBKDF2 del login con sal derivada del id; luego, como en /api/admin/users.
+  const salt = enc.encode("zenit-login:" + (await zId(env, name)));
+  const key = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const login = b64u.enc(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256));
+  return hashPassword(login);
+}
+async function zProvider(env) {
+  const all = (await listPrefix(env, "p2:")).map(([, p]) => p);
+  const want = String(env.BOT_PROVIDER || "").trim().toLowerCase();
+  const p = want ? all.find((x) => x.id === env.BOT_PROVIDER || String(x.name).trim().toLowerCase() === want) : all.length === 1 ? all[0] : null;
+  if (!p) throw new Error(want ? `No encuentro el proveedor «${env.BOT_PROVIDER}» en Zenit` : "Pon el secreto BOT_PROVIDER con el nombre del proveedor de Zenit");
+  return p;
+}
+async function zCreate(env, name, pass, note) {
+  const id = await zId(env, name);
+  const old = await getUser(env, id);
+  const p = await zProvider(env);
+  const d = old || { enabled: true, createdAt: now(), tokenVersion: 0 };
+  Object.assign(d, {
+    nameEnc: await zSeal(env, { n: name }),
+    mode: "provider", providerId: p.id, serverIndex: Number.isInteger(d.serverIndex) ? d.serverIndex : null,
+    linked: true, credEnc: await zSeal(env, { u: name, p: pass }),
+    ...(await zPassHash(env, name, pass)),
+  });
+  delete d.urlEnc;
+  if (note) d.noteEnc = await zSeal(env, { t: cut(note, 100) });
+  if (old) d.tokenVersion = (d.tokenVersion || 0) + 1;
+  await putUser(env, id, d);
+  return old ? "ya existía: actualizado" : "creado";
+}
+async function zUpdate(env, name, fn) {
+  const id = await zId(env, name);
+  const d = await getUser(env, id);
+  if (!d) return "no estaba";
+  await fn(d, id);
+  await putUser(env, id, d);
+  return "hecho";
+}
+async function zRename(env, oldName, newName, pass) {
+  const oldId = await zId(env, oldName), newId = await zId(env, newName);
+  const d = await getUser(env, oldId);
+  if (!d) return zCreate(env, newName, pass);
+  if (await getUser(env, newId)) throw new Error(`«${newName}» ya existe en Zenit`);
+  Object.assign(d, {
+    nameEnc: await zSeal(env, { n: newName }),
+    credEnc: d.linked !== false ? await zSeal(env, { u: newName, p: pass }) : d.credEnc,
+    ...(await zPassHash(env, newName, pass)),
+    tokenVersion: (d.tokenVersion || 0) + 1,
+  });
+  await putUser(env, newId, d);
+  await env.USERS.delete(`u2:${oldId}`);
+  // Favoritos, historial y perfiles pasan al nombre nuevo.
+  const db = await d1(env).catch(() => null);
+  if (db)
+    await db.batch([
+      db.prepare("UPDATE sync SET id = ?1 || substr(id, ?3) WHERE id = ?2 OR id LIKE ?2 || '~%'").bind(newId, oldId, oldId.length + 1),
+      db.prepare("UPDATE seen SET id = ?1 WHERE id = ?2").bind(newId, oldId),
+    ]);
+  const kv = await env.USERS.get(`s2:${oldId}`);
+  if (kv) { await env.USERS.put(`s2:${newId}`, kv); await env.USERS.delete(`s2:${oldId}`); }
+  return "hecho";
+}
+
+// --- textos ---
+const fmtDate = (sec) =>
+  new Date(sec * 1000).toLocaleString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+function daysLeft(line) {
+  const e = Number(line.exp_date);
+  if (!e) return null;
+  return (e * 1000 - Date.now()) / 86400_000;
+}
+function leftText(line) {
+  const d = daysLeft(line);
+  if (d === null) return "sin caducidad";
+  if (d < 0) return "caducada";
+  if (d < 1) return `${Math.max(1, Math.round(d * 24))} h`;
+  return `${Math.floor(d)} días`;
+}
+function lineIcon(line) {
+  const d = daysLeft(line);
+  if (String(line.enabled) === "0" || String(line.admin_enabled) === "0") return "⛔";
+  if (d !== null && d < 0) return "⚫";
+  if (Number(line.active_connections) > 0) return "🟢";
+  if (d !== null && d < 7) return "🔴";
+  if (String(line.is_trial) === "1") return "🧪";
+  return "✅";
+}
+const results = (lines) => lines.map(([k, v]) => `${/^(creado|hecho|ya existía|no estaba)/.test(v) ? "✅" : v === "—" ? "➖" : "❌"} ${k}: ${esc(v)}`).join("\n");
+const menuRows = [
+  [["➕ Crear cliente", "new"], ["🧪 Crear demo", "demo"]],
+  [["👥 Mis clientes", "l:a:0"], ["🔎 Buscar", "q"]],
+  [["⏰ Caducan pronto", "l:s:0"], ["💳 Saldo", "bal"]],
+];
+const MENU_TEXT = "👋 ¿Qué hacemos?";
+
+async function showMenu(env, chat, msg) {
+  await botState(env, chat, {});
+  return msg ? edit(env, chat, msg, MENU_TEXT, menuRows) : say(env, chat, MENU_TEXT, menuRows);
+}
+
+// --- listas de clientes ---
+const PAGE = 10;
+async function showList(env, chat, msg, filter, start, search) {
+  const params = { start, limit: PAGE };
+  let title = "👥 Clientes · todos";
+  if (filter === "1") { params.filter = 1; title = "👥 Clientes · activos"; }
+  if (filter === "4") { params.filter = 4; title = "👥 Clientes · caducados"; }
+  if (filter === "5") { params.filter = 5; title = "🧪 Demos"; }
+  if (filter === "s") { params.filter = 1; params.order_by = "exp_date"; params.order_dir = "asc"; title = "⏰ Caducan pronto"; }
+  if (filter === "q") { params.search = search; params["search[value]"] = search; title = `🔎 «${esc(search)}»`; }
+  const j = await xm(env, "get_lines", params);
+  const rows = xmRows(j);
+  const total = Number(j.total ?? j.recordsFiltered ?? j.recordsTotal ?? rows.length);
+  const buttons = rows.map((l) => [[cut(`${lineIcon(l)} ${l.username} · ${leftText(l)}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `f:${l.id}`]]);
+  const nav = [];
+  if (start > 0) nav.push(["◀️", `l:${filter}:${Math.max(0, start - PAGE)}`]);
+  if (start + PAGE < total) nav.push(["Siguiente ▶️", `l:${filter}:${start + PAGE}`]);
+  const text = `${title}\nTotal: ${total}${total > PAGE ? ` · página ${Math.floor(start / PAGE) + 1}/${Math.ceil(total / PAGE)}` : ""}\n` +
+    (rows.length ? "Pulsa un cliente para ver su ficha.\n🟢 viendo · 🔴 caduca en menos de 7 días · ⚫ caducada · ⛔ desactivada" : "No hay ninguno.");
+  const rowsOut = [
+    ...buttons, nav,
+    [["Todos", "l:a:0"], ["Activos", "l:1:0"], ["Caducados", "l:4:0"], ["Demos", "l:5:0"]],
+    [["🔎 Buscar", "q"], ["🏠 Menú", "menu"]],
+  ];
+  return msg ? edit(env, chat, msg, text, rowsOut) : say(env, chat, text, rowsOut);
+}
+
+async function showLine(env, chat, msg, id) {
+  const l = await xmLine(env, id);
+  const disabled = String(l.enabled) === "0" || String(l.admin_enabled) === "0";
+  const exp = Number(l.exp_date);
+  const text = [
+    `${lineIcon(l)} <b>${esc(l.username)}</b>`,
+    `👤 Usuario: <code>${esc(l.username)}</code>`,
+    `🔑 Contraseña: <code>${esc(l.password)}</code>`,
+    `📦 Plan: ${esc(l.package_name || l.package_id || "—")} · ${esc(l.max_connections || 1)} conexión(es)${String(l.is_trial) === "1" ? " · demo" : ""}`,
+    `📅 Caduca: ${exp ? `${fmtDate(exp)} (${leftText(l)})` : "sin caducidad"}`,
+    l.active_connections !== undefined ? `📺 Viendo ahora: ${esc(l.active_connections)}` : "",
+    `📝 Nota: ${esc(l.reseller_notes || "—")}`,
+    disabled ? "⛔ Desactivada" : "",
+  ].filter(Boolean).join("\n");
+  const rows = [
+    [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
+    [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
+    [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
+    [["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
+  ];
+  return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
+}
+
+// --- crear ---
+async function askPackage(env, chat, msg, st) {
+  const pkgs = await xmPackages(env, st.trial);
+  if (!pkgs.length) return edit(env, chat, msg, st.trial ? "No tienes paquetes de demo en Ibérica." : "No tienes paquetes en Ibérica.", [[["🏠 Menú", "menu"]]]);
+  const rows = [];
+  for (let i = 0; i < pkgs.length; i += 2)
+    rows.push(pkgs.slice(i, i + 2).map((p) => [cut(`${pkgName(p)}${p.credits !== undefined ? ` · ${Number(p.credits)} cr` : ""}`, 40), `p:${p.id}`]));
+  rows.push([["✖️ Cancelar", "menu"]]);
+  return edit(env, chat, msg, st.trial ? "🧪 Nueva demo\nElige el paquete:" : "➕ Nuevo cliente\nElige el plan:", rows);
+}
+async function askNext(env, chat, msg, st) {
+  // Pide lo que falte, en orden.
+  if (!st.pkg) return askPackage(env, chat, msg, st);
+  if (!st.trial && !st.conns)
+    return edit(env, chat, msg, `📦 ${esc(st.pkgName)}\n¿Cuántas conexiones (pantallas a la vez)?`, [[["1", "c:1"], ["2", "c:2"], ["3", "c:3"]], [["✖️ Cancelar", "menu"]]]);
+  if (!st.user && st.step !== "user")
+    return edit(env, chat, msg, "¿Usuario y contraseña?", [[["🎲 Aleatorios", "r"], ["✏️ Los escribo yo", "w"]], [["✖️ Cancelar", "menu"]]]);
+  if (st.step === "user") return say(env, chat, "✏️ Escribe el <b>usuario</b> (sin espacios, de 4 a 30 letras o números):", [[["✖️ Cancelar", "menu"]]]);
+  if (!st.pass) return say(env, chat, "🔑 Escribe la <b>contraseña</b>, o pulsa para ponerla aleatoria:", [[["🎲 Aleatoria", "rp"]], [["✖️ Cancelar", "menu"]]]);
+  if (st.note === undefined) return say(env, chat, "📝 Escribe una <b>nota</b> (por ejemplo, el nombre del cliente):", [[["Sin nota", "nn"]], [["✖️ Cancelar", "menu"]]]);
+  if (st.mp === undefined && mpOn(env)) return say(env, chat, "📱 ¿La pongo también en <b>MaxPlayer</b>?", [[["Sí", "m:1"], ["No", "m:0"]], [["✖️ Cancelar", "menu"]]]);
+  let cost = "";
+  try {
+    const dry = await xm(env, "create_line", lineParams(st, { dry_run: 1 }), true);
+    const c = dry.cost ?? dry.data?.cost, after = dry.credits_after ?? dry.data?.credits_after;
+    if (c !== undefined) cost = `\n💳 Coste: ${Number(c)} créditos${after !== undefined ? ` (te quedarán ${Number(after)})` : ""}`;
+  } catch (e) {
+    return say(env, chat, `❌ Ibérica no lo acepta: ${esc(e.message)}`, [[["🏠 Menú", "menu"]]]);
+  }
+  const text = `${st.trial ? "🧪 Nueva demo" : "➕ Nuevo cliente"}\n📦 ${esc(st.pkgName)}${st.trial ? "" : ` · ${st.conns} conexión(es)`}\n👤 <code>${esc(st.user)}</code>\n🔑 <code>${esc(st.pass)}</code>\n📝 ${esc(st.note || "—")}\n` +
+    `Se creará en: Ibérica, Zenit${st.mp ? " y MaxPlayer" : ""}.${cost}`;
+  return say(env, chat, text, [[["✅ Crear", "ok"], ["✖️ Cancelar", "menu"]]]);
+}
+const lineParams = (st, extra = {}) => ({
+  package: st.pkg, trial: st.trial ? 1 : 0, username: st.user, password: st.pass,
+  ...(st.note ? { reseller_notes: st.note } : {}), ...(st.trial ? {} : { max_connections: st.conns }), ...extra,
+});
+async function doCreate(env, chat, st) {
+  const out = [];
+  let line;
+  try {
+    const j = await xm(env, "create_line", lineParams(st, { request_id: st.rid }), true);
+    line = j.data || j;
+    out.push(["Ibérica", "creado"]);
+  } catch (e) {
+    return say(env, chat, `❌ No se ha creado nada: Ibérica dice «${esc(e.message)}».`, [[["🏠 Menú", "menu"]]]);
+  }
+  const user = line.username || st.user, pass = line.password || st.pass;
+  try { out.push(["Zenit", await zCreate(env, user, pass, st.note)]); } catch (e) { out.push(["Zenit", e.message]); }
+  if (st.mp) {
+    try { await mp(env, "POST", "/users", { domain_id: String(env.MP_DOMAIN), iptv_user: user, iptv_pass: pass }); out.push(["MaxPlayer", "creado"]); }
+    catch (e) { out.push(["MaxPlayer", e.message]); }
+  }
+  const exp = Number(line.exp_date);
+  await say(env, chat,
+    `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
+    [[["📄 Ficha", `f:${line.id}`], ["🏠 Menú", "menu"]]]);
+}
+
+// --- cambios sobre una línea ---
+async function changeCreds(env, chat, id, newUser, newPass) {
+  const l = await xmLine(env, id);
+  const oldUser = l.username, user = newUser || oldUser, pass = newPass || l.password;
+  const out = [];
+  try { await xm(env, "edit_line", { id, ...(newUser ? { username: newUser } : {}), ...(newPass ? { password: newPass } : {}) }, true); out.push(["Ibérica", "hecho"]); }
+  catch (e) { return say(env, chat, `❌ No se ha cambiado nada: Ibérica dice «${esc(e.message)}».`, [[["📄 Ficha", `f:${id}`]]]); }
+  try {
+    out.push(["Zenit", newUser
+      ? await zRename(env, oldUser, user, pass)
+      : await zUpdate(env, user, async (d) => {
+          if (d.linked !== false) d.credEnc = await zSeal(env, { u: user, p: pass });
+          Object.assign(d, await zPassHash(env, user, pass));
+          d.tokenVersion = (d.tokenVersion || 0) + 1;
+        })]);
+  } catch (e) { out.push(["Zenit", e.message]); }
+  if (mpOn(env)) {
+    try {
+      const m = await mpFind(env, oldUser);
+      if (!m) out.push(["MaxPlayer", "—"]);
+      else {
+        if (newUser) await mp(env, "PUT", "/users/username", { user_id: m.id, username: user });
+        await mp(env, "PUT", "/users/password", { user_id: m.id, password: pass });
+        await mp(env, "PUT", "/users/list", { user_id: m.id, domain_id: String(env.MP_DOMAIN), iptv_username: user, iptv_password: pass });
+        out.push(["MaxPlayer", "hecho"]);
+      }
+    } catch (e) { out.push(["MaxPlayer", e.message]); }
+  }
+  await say(env, chat, `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>`, [[["📄 Ficha", `f:${id}`], ["🏠 Menú", "menu"]]]);
+}
+async function setEnabled(env, chat, msg, id, on) {
+  const l = await xmLine(env, id);
+  const out = [];
+  try { await xm(env, on ? "enable_line" : "disable_line", { id }, true); out.push(["Ibérica", "hecho"]); }
+  catch (e) { out.push(["Ibérica", e.message]); }
+  try { out.push(["Zenit", await zUpdate(env, l.username, (d) => { d.enabled = on; })]); } catch (e) { out.push(["Zenit", e.message]); }
+  await say(env, chat, `${on ? "✅ Activada" : "⛔ Desactivada"}: <b>${esc(l.username)}</b>\n${results(out)}`);
+  return showLine(env, chat, msg, id);
+}
+async function doDelete(env, chat, msg, id) {
+  const l = await xmLine(env, id);
+  const out = [];
+  try { await xm(env, "delete_line", { id }, true); out.push(["Ibérica", "hecho"]); }
+  catch (e) { return edit(env, chat, msg, `❌ No se ha borrado nada: Ibérica dice «${esc(e.message)}».`, [[["📄 Ficha", `f:${id}`]]]); }
+  try {
+    const zid = await zId(env, l.username);
+    if (await getUser(env, zid)) {
+      await env.USERS.delete(`u2:${zid}`);
+      await deleteSync(env, zid);
+      out.push(["Zenit", "hecho"]);
+    } else out.push(["Zenit", "no estaba"]);
+  } catch (e) { out.push(["Zenit", e.message]); }
+  if (mpOn(env)) {
+    try {
+      const m = await mpFind(env, l.username);
+      if (m) { await mp(env, "DELETE", `/users/${encodeURIComponent(m.id)}`); out.push(["MaxPlayer", "hecho"]); } else out.push(["MaxPlayer", "—"]);
+    } catch (e) { out.push(["MaxPlayer", e.message]); }
+  }
+  return edit(env, chat, msg, `🗑 Borrado: <b>${esc(l.username)}</b>\n${results(out)}`, [[["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]]]);
+}
+
+// --- botones ---
+async function onButton(env, chat, msg, data) {
+  const st = await botState(env, chat);
+  const [a, b, c] = data.split(":");
+  if (a === "menu") return showMenu(env, chat, msg);
+  if (a === "new" || a === "demo") {
+    const next = { f: "new", trial: a === "demo", rid: crypto.randomUUID() };
+    await botState(env, chat, next);
+    return askPackage(env, chat, msg, next);
+  }
+  if (a === "bal") {
+    const j = await xm(env, "user_info");
+    const credits = j.data?.credits ?? j.credits;
+    return edit(env, chat, msg, `💳 Saldo en Ibérica: <b>${esc(credits)}</b> créditos`, [[["🏠 Menú", "menu"]]]);
+  }
+  if (a === "l") return showList(env, chat, msg, b, Number(c) || 0, st.search);
+  if (a === "q") {
+    await botState(env, chat, { step: "search" });
+    return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]);
+  }
+  if (a === "f") return showLine(env, chat, msg, b);
+
+  // Pasos de crear
+  if (st.f === "new") {
+    if (a === "p") {
+      const p = (await xmPackages(env, st.trial)).find((x) => String(x.id) === b);
+      if (!p) return askPackage(env, chat, msg, st);
+      Object.assign(st, { pkg: p.id, pkgName: pkgName(p) });
+    }
+    if (a === "c") st.conns = Math.min(3, Math.max(1, Number(b) || 1));
+    if (a === "r") Object.assign(st, { user: randomText(10), pass: randomText(10) });
+    if (a === "w") st.step = "user";
+    if (a === "rp") st.pass = randomText(10);
+    if (a === "nn") st.note = "";
+    if (a === "m") st.mp = b === "1";
+    if (a === "ok") {
+      if (st.done) return;
+      st.done = true;
+      await botState(env, chat, st);
+      await edit(env, chat, msg, "⏳ Creando…");
+      await doCreate(env, chat, st);
+      return botState(env, chat, {});
+    }
+    await botState(env, chat, st);
+    return askNext(env, chat, msg, st);
+  }
+
+  // Ficha de un cliente
+  if (a === "e") {
+    const pkgs = await xmPackages(env, false);
+    const rows = [];
+    for (let i = 0; i < pkgs.length; i += 2) rows.push(pkgs.slice(i, i + 2).map((p) => [cut(pkgName(p), 40), `ep:${b}:${p.id}`]));
+    rows.push([["✖️ Cancelar", `f:${b}`]]);
+    return edit(env, chat, msg, "⏩ ¿Cuánto lo extiendo?", rows);
+  }
+  if (a === "ep") {
+    let info = "";
+    try {
+      const dry = await xm(env, "extend_line", { id: b, package: c, dry_run: 1 }, true);
+      const cost = dry.cost ?? dry.data?.cost;
+      if (cost !== undefined) info = `\n💳 Coste: ${Number(cost)} créditos`;
+    } catch (e) { return edit(env, chat, msg, `❌ Ibérica no lo acepta: ${esc(e.message)}`, [[["📄 Ficha", `f:${b}`]]]); }
+    return edit(env, chat, msg, `⏩ ¿Extender?${info}`, [[["✅ Extender", `eo:${b}:${c}`], ["✖️ Cancelar", `f:${b}`]]]);
+  }
+  if (a === "eo") {
+    await edit(env, chat, msg, "⏳ Extendiendo…");
+    try {
+      const j = await xm(env, "extend_line", { id: b, package: c }, true);
+      const exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
+      await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.`);
+    } catch (e) { await say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`); }
+    return showLine(env, chat, null, b);
+  }
+  if (a === "cu" || a === "cp" || a === "cn") {
+    await botState(env, chat, { step: a, id: b });
+    const ask = a === "cu" ? "✏️ Escribe el <b>usuario nuevo</b>:" : a === "cp" ? "🔑 Escribe la <b>contraseña nueva</b>, o pulsa para ponerla aleatoria:" : "📝 Escribe la <b>nota nueva</b>:";
+    const rows = [...(a === "cp" ? [[["🎲 Aleatoria", `cpr:${b}`]]] : []), ...(a === "cu" ? [[["🎲 Aleatorio", `cur:${b}`]]] : []), [["✖️ Cancelar", `f:${b}`]]];
+    return say(env, chat, ask, rows);
+  }
+  if (a === "cpr") { await botState(env, chat, {}); return changeCreds(env, chat, b, null, randomText(10)); }
+  if (a === "cur") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), null); }
+  if (a === "di" || a === "en") return setEnabled(env, chat, msg, b, a === "en");
+  if (a === "rm") {
+    const l = await xmLine(env, b);
+    return edit(env, chat, msg, `🗑 ¿Borrar <b>${esc(l.username)}</b> de Ibérica, Zenit${mpOn(env) ? " y MaxPlayer" : ""}?\nNo se puede deshacer.`, [[["🗑 Sí, borrar", `rmo:${b}`], ["✖️ No", `f:${b}`]]]);
+  }
+  if (a === "rmo") return doDelete(env, chat, msg, b);
+  return showMenu(env, chat, msg);
+}
+
+// --- texto escrito ---
+async function onText(env, chat, text) {
+  const st = await botState(env, chat);
+  const t = text.trim();
+  const cmd = t.split(/[\s@]/)[0].toLowerCase();
+  if (t.startsWith("/")) {
+    if (cmd === "/crear" || cmd === "/demo") {
+      const next = { f: "new", trial: cmd === "/demo", rid: crypto.randomUUID() };
+      await botState(env, chat, next);
+      const m = await say(env, chat, "⏳");
+      return askPackage(env, chat, m.result?.message_id, next);
+    }
+    if (cmd === "/clientes") return showList(env, chat, null, "a", 0);
+    if (cmd === "/caducan") return showList(env, chat, null, "s", 0);
+    if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
+    if (cmd === "/saldo") { const j = await xm(env, "user_info"); return say(env, chat, `💳 Saldo en Ibérica: <b>${esc(j.data?.credits ?? j.credits)}</b> créditos`); }
+    return showMenu(env, chat);
+  }
+  if (st.step === "search") {
+    await botState(env, chat, { search: t });
+    return showList(env, chat, null, "q", 0, t);
+  }
+  if (st.f === "new" && st.step === "user") {
+    if (!USER_RE.test(t)) return say(env, chat, "Ese usuario no vale: sin espacios ni acentos, de 4 a 30 letras o números. Prueba otro:");
+    Object.assign(st, { user: t, step: null });
+    await botState(env, chat, st);
+    return askNext(env, chat, null, st);
+  }
+  if (st.f === "new" && st.user && !st.pass) {
+    if (!USER_RE.test(t)) return say(env, chat, "Esa contraseña no vale: sin espacios ni acentos, de 4 a 30 letras o números. Prueba otra:");
+    st.pass = t;
+    await botState(env, chat, st);
+    return askNext(env, chat, null, st);
+  }
+  if (st.f === "new" && st.pass && st.note === undefined) {
+    st.note = cut(t, 100);
+    await botState(env, chat, st);
+    return askNext(env, chat, null, st);
+  }
+  if (st.step === "cu" || st.step === "cp") {
+    if (!USER_RE.test(t)) return say(env, chat, "No vale: sin espacios ni acentos, de 4 a 30 letras o números. Prueba otra vez:");
+    await botState(env, chat, {});
+    return st.step === "cu" ? changeCreds(env, chat, st.id, t, null) : changeCreds(env, chat, st.id, null, t);
+  }
+  if (st.step === "cn") {
+    await botState(env, chat, {});
+    const l = await xmLine(env, st.id);
+    const out = [];
+    try { await xm(env, "edit_line", { id: st.id, reseller_notes: cut(t, 100) }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
+    try { out.push(["Zenit", await zUpdate(env, l.username, async (d) => { d.noteEnc = await zSeal(env, { t: cut(t, 100) }); })]); } catch (e) { out.push(["Zenit", e.message]); }
+    await say(env, chat, `📝 Nota cambiada\n${results(out)}`);
+    return showLine(env, chat, null, st.id);
+  }
+  return showMenu(env, chat);
+}
+
+const BOT_COMMANDS = [
+  ["crear", "Nuevo cliente"], ["demo", "Nueva demo"], ["clientes", "Tus clientes"],
+  ["caducan", "Los que caducan pronto"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["menu", "Menú"],
+];
+
+async function handleBot(request, env, url, ctx) {
+  if (!env.BOT_TOKEN || !env.BOT_SECRET) return json({ error: "Faltan los secretos BOT_TOKEN y BOT_SECRET" }, 503);
+  if (url.pathname === "/api/telegram/setup") {
+    if (!safeEqual(url.searchParams.get("secret") || "", env.BOT_SECRET)) return json({ error: "No autorizado" }, 403);
+    const hook = await tg(env, "setWebhook", {
+      url: `${url.origin}/api/telegram`, secret_token: env.BOT_SECRET,
+      allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
+    });
+    await tg(env, "setMyCommands", { commands: BOT_COMMANDS.map(([command, description]) => ({ command, description })) });
+    const missing = ["BOT_CHAT_ID", "ZENIT_KEY", "XM_URL", "XM_KEY", "BOT_PROVIDER"].filter((k) => !env[k]);
+    if (!mpOn(env)) missing.push("MP_TOKEN/MP_DOMAIN (sin ellos no usa MaxPlayer)");
+    return json({ webhook: hook.ok ? "activado" : hook.description, faltan: missing });
+  }
+  if (request.method !== "POST") return json({ error: "No encontrado" }, 404);
+  if (!safeEqual(request.headers.get("x-telegram-bot-api-secret-token") || "", env.BOT_SECRET)) return json({ error: "No autorizado" }, 403);
+  const u = await readJson(request);
+  const from = u.message?.chat?.id ?? u.callback_query?.message?.chat?.id;
+  if (from === undefined) return json({ ok: true });
+  const allowed = String(env.BOT_CHAT_ID || "").split(/[\s,]+/).filter(Boolean);
+  const work = async () => {
+    if (!allowed.includes(String(from))) {
+      if (u.message) await say(env, from, `Este bot es privado.\nTu ID de Telegram es <code>${from}</code>.`);
+      return;
+    }
+    try {
+      if (u.callback_query) {
+        await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id });
+        await onButton(env, from, u.callback_query.message.message_id, String(u.callback_query.data || ""));
+      } else if (typeof u.message?.text === "string") {
+        await onText(env, from, u.message.text);
+      }
+    } catch (e) {
+      await say(env, from, `❌ Algo ha fallado: ${esc(e.message || e)}`, [[["🏠 Menú", "menu"]]]);
+    }
+  };
+  // Telegram reintenta si tardamos: se contesta ya y el trabajo sigue en segundo plano.
+  if (ctx?.waitUntil) ctx.waitUntil(work()); else await work();
+  return json({ ok: true });
+}
+
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
 const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock"]);
 const CORS = {
@@ -912,6 +1522,13 @@ export default {
       }
     }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (url.pathname === "/api/telegram" || url.pathname === "/api/telegram/setup") {
+      try {
+        return await handleBot(request, env, url, ctx);
+      } catch (e) {
+        return json({ error: e.message || "Error interno" }, 500);
+      }
+    }
     const cors = PUBLIC_API.has(url.pathname);
     if (request.method === "OPTIONS") return new Response(null, { status: cors ? 204 : 403, headers: cors ? CORS : {} });
     let res;

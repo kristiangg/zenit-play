@@ -18,7 +18,10 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 
 ## Reglas que no se rompen
 
-- Nada del proveedor (dominio, servidores, credenciales, vídeo) pasa por Cloudflare.
+- Nada del proveedor (dominio, servidores, credenciales, vídeo) pasa por Cloudflare. Única excepción (el dueño la
+  eligió el 18-12-2026 frente a montarlo en su Mac o en un servidor): el bot de Telegram de altas del panel
+  (`handleBot` en `_worker.js`), que con sus secretos habla con Ibérica (API Xtream-Masters) y MaxPlayer y crea
+  usuarios en Zenit con `ZENIT_KEY`. Cómo se activa: `panel/LEEME.md`.
 - No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
 - No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, R2/Dropbox,
   contraseña del panel). Nunca pedirlos por chat.
