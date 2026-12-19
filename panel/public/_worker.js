@@ -1221,6 +1221,7 @@ async function showLine(env, chat, msg, id) {
     `📅 Caduca: ${exp ? `${fmtDate(exp)} (${leftText(l)})` : "sin caducidad"}`,
     l.active_connections !== undefined ? `📺 Viendo ahora: ${esc(l.active_connections)}` : "",
     `📝 Nota: ${esc(l.reseller_notes || "—")}`,
+    l.is_adult !== undefined ? `🔞 Canales xxx: ${String(l.is_adult) === "1" ? "sí" : "no"}` : "",
     disabled ? "⛔ Desactivada" : "",
   ].filter(Boolean).join("\n");
   const rows = [
@@ -1230,6 +1231,9 @@ async function showLine(env, chat, msg, id) {
     ...(isTrialNote(l.reseller_notes)
       ? [[["✅ Ha contratado (quita «Disponible prueba»)", `wc:${id}`]], [["✉️ Mensaje de prueba (24 h)", `wp:${id}`]]]
       : [[["✉️ Bienvenida", `wm:${id}`], ["✉️ Renovación", `wr:${id}`]]]),
+    l.is_adult === undefined
+      ? [["🔞 Quitar canales xxx", `ad:${id}:0`], ["🔞 Poner canales xxx", `ad:${id}:1`]]
+      : [[String(l.is_adult) === "1" ? "🔞 Quitar canales xxx" : "🔞 Poner canales xxx", `ad:${id}:${String(l.is_adult) === "1" ? 0 : 1}`]],
     [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
     [["🔄 Actualizar", `f:${id}`], ["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
   ];
@@ -1313,8 +1317,9 @@ const TWO_APPS_CLIENT =
 
 async function sendTrialMessage(env, chat, user, pass) {
   const text = [
-    "🧪 <b>Aquí tienes tu prueba de 24 horas</b>",
+    "🧪 <b>¡Ya tienes tu prueba de 24 horas en marcha!</b>",
     "",
+    "Tus datos, por si los necesitas otra vez:",
     `👤 Usuario: <code>${esc(user)}</code>`,
     `🔑 Contraseña: <code>${esc(pass)}</code>`,
     "<i>(respeta mayúsculas y minúsculas)</i>",
@@ -1523,6 +1528,15 @@ async function onButton(env, chat, msg, data) {
 
   // Ficha de un cliente
   if (a === "e") return showExtend(env, chat, msg, b);
+  // Canales de adultos (Ibérica: add_special_bouquets=1 los pone, 0 los quita).
+  if (a === "ad") {
+    try {
+      const j = await xm(env, "edit_line", { id: b, add_special_bouquets: c === "1" ? 1 : 0 }, true);
+      const warn = [j.warnings, j.data?.warnings].flat().filter(Boolean).map((w) => w.message || w.code || String(w)).join("\n");
+      await say(env, chat, `${c === "1" ? "🔞 Canales xxx puestos" : "🚫 Canales xxx quitados"} en Ibérica.${warn ? `\n⚠️ Ibérica avisa: ${esc(warn)}` : ""}\n<i>Al cliente le aparece al recargar la lista o volver a abrir la app.</i>`);
+    } catch (e) { await say(env, chat, `❌ No se ha podido cambiar: ${esc(e.message)}`); }
+    return showLine(env, chat, null, b);
+  }
   if (a === "wp") {
     const l = await xmLine(env, b);
     return sendTrialMessage(env, chat, l.username, l.password);

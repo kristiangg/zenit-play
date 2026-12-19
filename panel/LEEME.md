@@ -125,13 +125,16 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
    vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
 
 **Mensajes para el cliente** (reenvíalos con «Ocultar remitente»):
-- Al crear una línea con la nota «Disponible prueba @usuario», el bot te deja el **mensaje de prueba de 24 h**.
+- Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
   ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app, enlaces (canal,
   @DigitalTVAyudaBot, agenda) y la ventaja por recomendación aparte. **✉️ Renovación**: datos + recordatorio de la ventaja.
 - Al crear una línea sin «prueba» en la nota sale la bienvenida directamente. El enlace de invitación del
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
+
+**Canales xxx**: en la ficha, «🔞 Quitar canales xxx» / «🔞 Poner canales xxx» (Ibérica, `add_special_bouquets`).
+Cambia la línea, así que vale para todas las apps. Necesita que tu grupo de revendedor tenga «Enable Adult».
 
 Comandos: /crear, /demo, /clientes, /caducan, /extender, /estado, /buscar, /saldo, /menu. La lista sale ordenada por lo
 que le queda a cada línea (primero las caducadas) y dice cuántos están viendo ahora.
