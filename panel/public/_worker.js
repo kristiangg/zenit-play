@@ -1826,9 +1826,19 @@ async function screen(env, id, origin) {
       return {
         text:
           "📱 <b>Móvil o tablet Android</b>\n\n" + LEGEND +
-          "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\n✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n✅ <b>MaxPlayer</b> · en Google Play\n\n" +
-          "📲 Si prefieres el archivo APK de Zenit Play o de Ibérica, pídenoslo y te lo pasamos.\n\n" + TWO_APPS,
-        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+          "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)\n✅ <b>MaxPlayer</b> · en Google Play\n\n" +
+          "📲 <b>Cómo instalar Zenit Play o Ibérica en el móvil</b>\n" +
+          "1. Pulsa su botón de abajo: se descarga el archivo.\n" +
+          "2. Abre la descarga y pulsa <b>Instalar</b>.\n" +
+          "3. Si el móvil dice que no permite instalar apps de esta fuente, pulsa <b>Ajustes</b>, activa <b>Permitir de esta fuente</b> y vuelve atrás.\n" +
+          "4. Si sale «App no segura», pulsa <b>Más detalles → Instalar de todas formas</b>.\n" +
+          "5. Ábrela y entra con tu usuario y contraseña.\n\n" + TWO_APPS,
+        rows: [
+          [["📲 Descargar Zenit Play", `${origin}/tv`]],
+          [["📲 Descargar Ibérica", "https://aftv.news/8910420"]],
+          [["⬇ Cómo instalar MaxPlayer", "g:max:0"]],
+          [["⬅ Atrás", "ap:i"], HOME_BTN],
+        ],
       };
     case "ap:i:ap":
       return {
