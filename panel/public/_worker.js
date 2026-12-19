@@ -1227,7 +1227,9 @@ async function showLine(env, chat, msg, id) {
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
     [["✏️🔑 Cambiar usuario y contraseña", `cb:${id}`]],
-    [["✉️ Mensajes de bienvenida", `wm:${id}`], ["✉️ De renovación", `wr:${id}`]],
+    ...(isTrialNote(l.reseller_notes)
+      ? [[["✅ Ha contratado (quita «Disponible prueba»)", `wc:${id}`]], [["✉️ Mensaje de prueba (24 h)", `wp:${id}`]]]
+      : [[["✉️ Bienvenida", `wm:${id}`], ["✉️ Renovación", `wr:${id}`]]]),
     [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
     [["🔄 Actualizar", `f:${id}`], ["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
   ];
@@ -1291,7 +1293,8 @@ async function doCreate(env, chat, st) {
   await say(env, chat,
     `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
     [[["📄 Ficha", `f:${line.id}`], ["🏠 Menú", "menu"]]]);
-  await sendClientMessages(env, chat, user, pass, exp, "new");
+  if (isTrialNote(st.note)) await sendTrialMessage(env, chat, user, pass);
+  else await sendClientMessages(env, chat, user, pass, exp, "new");
 }
 
 // --- mensajes para mandar al cliente (los reenvías con «Ocultar remitente») ---
@@ -1299,7 +1302,38 @@ async function doCreate(env, chat, st) {
 const CLIENT_AGENDA = "https://t.me/AgendaDeportivaES";
 const CLIENT_AYUDA = "@DigitalTVAyudaBot";
 const CLIENT_PIN = "0000";
-// mode: "new" (cliente nuevo), "demo" (pasa de la prueba a la lista de verdad: mismo usuario), "renew" (renovación).
+// Las pruebas son líneas de un mes con la nota «Disponible prueba @usuario»; al contratar se quita eso de la nota.
+const isTrialNote = (note) => /disponible\s*prueba/i.test(String(note || ""));
+const TWO_APPS_CLIENT =
+  "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN UNA SEGUNDA APP</b>\n" +
+  "Si un día tu app falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
+  "• <b>Fire TV, TV Box o tele Android</b>: instala otra app más en el mismo aparato.\n" +
+  "• <b>Tele Samsung o LG</b>: ahí solo va una app, pero puedes tenerla de reserva en el <b>móvil o la tablet</b> (o conectar un TV Box).\n" +
+  "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.</blockquote>";
+
+async function sendTrialMessage(env, chat, user, pass) {
+  const text = [
+    "🧪 <b>Aquí tienes tu prueba de 24 horas</b>",
+    "",
+    `👤 Usuario: <code>${esc(user)}</code>`,
+    `🔑 Contraseña: <code>${esc(pass)}</code>`,
+    "<i>(respeta mayúsculas y minúsculas)</i>",
+    "",
+    `🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
+    "",
+    `📱 ¿Quieres probarlo en otro aparato (móvil, tablet, iPhone, ordenador…)? En nuestro asistente ${CLIENT_AYUDA} te decimos qué app usar y cómo instalarla, paso a paso.`,
+    "",
+    "📣 Cuando contrates, te añado a mi <b>canal de noticias solo para clientes</b>, donde solo pongo cosas importantes del servicio.",
+    "",
+    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí.",
+    "",
+    "Cualquier duda, problema o lo que sea, pregúntame por aquí. 😊",
+  ].join("\n");
+  await say(env, chat, "👇 <b>Mensaje de prueba para el cliente</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».");
+  await say(env, chat, text);
+}
+
+// mode: "new" (acaba de contratar; mismo usuario que la prueba) o "renew" (renovación).
 async function sendClientMessages(env, chat, user, pass, exp, mode) {
   const renew = mode === "renew";
   const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
@@ -1310,12 +1344,10 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     `👤 Usuario: <code>${esc(user)}</code>`,
     `🔑 Contraseña: <code>${esc(pass)}</code>`,
     "<i>(respeta mayúsculas y minúsculas)</i>",
-    renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : mode === "demo" ? "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>" : null,
+    renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
     `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
-    "<blockquote>⚠️ <b>MUY IMPORTANTE: INSTALA UNA SEGUNDA APP</b>\n" +
-      "Ya tienes una app funcionando, pero instala <b>otra más</b>: si un día la tuya falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
-      `👉 En nuestro asistente ${CLIENT_AYUDA} te decimos cuál y cómo instalarla, paso a paso y con fotos.</blockquote>`,
+    renew ? null : TWO_APPS_CLIENT,
     "",
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].filter((x) => x !== null).join("\n");
@@ -1491,6 +1523,19 @@ async function onButton(env, chat, msg, data) {
 
   // Ficha de un cliente
   if (a === "e") return showExtend(env, chat, msg, b);
+  if (a === "wp") {
+    const l = await xmLine(env, b);
+    return sendTrialMessage(env, chat, l.username, l.password);
+  }
+  if (a === "wc") {
+    const l = await xmLine(env, b);
+    const note = String(l.reseller_notes || "").replace(/disponible\s*prueba\s*/i, "").trim();
+    const out = [];
+    try { await xm(env, "edit_line", { id: b, reseller_notes: cut(note, 100) }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
+    try { out.push(["Zenit", await zUpdate(env, l.username, async (d) => { d.noteEnc = await zSeal(env, { t: cut(note, 100) }); })]); } catch (e) { out.push(["Zenit", e.message]); }
+    await say(env, chat, `✅ <b>${esc(l.username)}</b> ya es cliente. Nota: «${esc(note || "—")}»\n${results(out)}\n\n1️⃣ Amplíale la fecha con <b>⏩ Extender</b> (las veces que haga falta).\n2️⃣ Al acabar, pulsa <b>✉️ Bienvenida</b> y te preparo sus mensajes con la fecha buena.`, [[["⏩ Extender", `e:${b}`], ["📄 Ficha", `f:${b}`]]]);
+    return;
+  }
   if (a === "wm" || a === "wr") {
     const l = await xmLine(env, b);
     return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr" ? "renew" : "new");
@@ -1506,13 +1551,11 @@ async function onButton(env, chat, msg, data) {
   }
   if (a === "eo") {
     await edit(env, chat, msg, "⏳ Extendiendo…");
-    const before = await xmLine(env, b).catch(() => null);
     try {
       const j = await xm(env, "extend_line", { id: b, package: c }, true);
       const exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
-      await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.`);
-      const l = await xmLine(env, b).catch(() => null);
-      if (l) await sendClientMessages(env, chat, l.username, l.password, exp || Number(l.exp_date), String(before?.is_trial) === "1" ? "demo" : "renew");
+      await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.\nCuando termines de ampliar, prepárale sus mensajes:`, [[["✉️ Bienvenida (acaba de contratar)", `wm:${b}`]], [["✉️ Renovación", `wr:${b}`]]]);
+
     } catch (e) { await say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`); }
     return showLine(env, chat, null, b);
   }

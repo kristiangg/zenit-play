@@ -124,9 +124,12 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
    `npx wrangler pages secret put BOT_CHAT_ID --project-name zenit-play-app` (varios, separados por comas) y
    vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
 
-**Mensajes para el cliente**: al crear un cliente (o al extender una demo) el bot te deja tres mensajes listos (datos con aviso de instalar una segunda app; enlaces: canal, asistente
-@DigitalTVAyudaBot y agenda; y la ventaja por recomendación aparte, destacada); al renovar, datos + recordatorio de la ventaja. También desde la ficha
-(«✉️ Mensajes de bienvenida» / «✉️ De renovación»). Reenvíalos con «Ocultar remitente». El enlace de invitación del
+**Mensajes para el cliente** (reenvíalos con «Ocultar remitente»):
+- Al crear una línea con la nota «Disponible prueba @usuario», el bot te deja el **mensaje de prueba de 24 h**.
+- Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
+  ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app, enlaces (canal,
+  @DigitalTVAyudaBot, agenda) y la ventaja por recomendación aparte. **✉️ Renovación**: datos + recordatorio de la ventaja.
+- Al crear una línea sin «prueba» en la nota sale la bienvenida directamente. El enlace de invitación del
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
 
