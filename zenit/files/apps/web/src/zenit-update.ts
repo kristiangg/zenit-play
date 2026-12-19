@@ -88,7 +88,9 @@ export async function newsSinceLastOpen(
 }
 
 const SNOOZE_KEY = 'zenit.update.snooze';
-const SNOOZE_MS = 20 * 60 * 60 * 1000; // "Más tarde": se vuelve a avisar al día siguiente
+// El aviso sale solo como mucho una vez cada 24 h, aunque haya varias versiones
+// nuevas ese día («Buscar actualizaciones» siempre mira al momento).
+const SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 export function currentBuild(): number {
     return ZENIT_BUILD;
@@ -104,17 +106,21 @@ export async function checkForUpdate(
     const info = data?.[platform];
     const build = Number(info?.build);
     if (!info || !Number.isFinite(build) || build <= ZENIT_BUILD) return null;
-    if (!ignoreSnooze && isSnoozed(build)) return null;
+    if (!ignoreSnooze) {
+        if (isSnoozed(build)) return null;
+        snoozeUpdate(build); // ya se ha avisado: hasta dentro de 24 h, nada
+    }
     return { ...info, build };
 }
 
-function isSnoozed(build: number): boolean {
+/** ¿Se avisó (o pulsaron «Más tarde») hace menos de 24 h? Vale para cualquier versión. */
+function isSnoozed(_build: number): boolean {
     try {
         const saved = JSON.parse(localStorage.getItem(SNOOZE_KEY) || 'null') as {
             build: number;
             until: number;
         } | null;
-        return !!saved && saved.build === build && saved.until > Date.now();
+        return !!saved && saved.until > Date.now();
     } catch {
         return false;
     }
