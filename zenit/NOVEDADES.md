@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+## Compilación 42
+
 - [tele] 📱 En el móvil o tablet Android, si sales de la app viendo algo, el vídeo sigue en una ventana flotante.
 - 🔗 Nuevo: puedes enlazar tu perfil con Simkl (y con él Sofa Time). Lo que acabes de ver se marca allí y favoritos y pendientes se comparten. En Mi cuenta (tele) o Ajustes → Acerca de (ordenador).
 - ⭐ Mis equipos: con «Real Madrid» (o cualquier equipo) ya no avisa de los partidos de su cantera, filial o femenino (Academy, Castilla, Sub-19…). Si también los quieres, añádelos con su nombre completo.
