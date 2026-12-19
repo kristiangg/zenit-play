@@ -1711,7 +1711,7 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
-const TWO_APPS = "💡 Usa la que <b>más te guste</b> y con la que estés más cómodo. Eso sí, ten siempre <b>al menos dos instaladas</b>: si una falla o la estamos mejorando, entras por la otra y sigues viendo.";
+const TWO_APPS = "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.</blockquote>\n\n";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
@@ -1809,10 +1809,10 @@ async function screen(env, id, origin) {
     case "ap:i:tv":
       return {
         text:
-          "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" + LEGEND +
+          "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" + TWO_APPS + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\nLa que te recomiendo: tiene muchas funciones (perfiles, deportes de hoy, recordatorios…).\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n\n" +
-          "✅ <b>MaxPlayer</b> · en la tienda de apps\n\n" + TWO_APPS + "\n\n" + SPACE,
+          "✅ <b>MaxPlayer</b> · en la tienda de apps\n\n" + SPACE,
         rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "ap:i:sl":
@@ -1825,14 +1825,14 @@ async function screen(env, id, origin) {
     case "ap:i:an":
       return {
         text:
-          "📱 <b>Móvil o tablet Android</b>\n\n" + LEGEND +
+          "📱 <b>Móvil o tablet Android</b>\n\n" + TWO_APPS + LEGEND +
           "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)\n✅ <b>MaxPlayer</b> · en Google Play\n\n" +
           "📲 <b>Cómo instalar Zenit Play o Ibérica en el móvil</b>\n" +
           "1. Pulsa su botón de abajo: se descarga el archivo.\n" +
           "2. Abre la descarga y pulsa <b>Instalar</b>.\n" +
           "3. Si el móvil dice que no permite instalar apps de esta fuente, pulsa <b>Ajustes</b>, activa <b>Permitir de esta fuente</b> y vuelve atrás.\n" +
           "4. Si sale «App no segura», pulsa <b>Más detalles → Instalar de todas formas</b>.\n" +
-          "5. Ábrela y entra con tu usuario y contraseña.\n\n" + TWO_APPS,
+          "5. Ábrela y entra con tu usuario y contraseña.",
         rows: [
           [["📲 Descargar Zenit Play", `${origin}/tv`]],
           [["📲 Descargar Ibérica", "https://aftv.news/8910420"]],
@@ -1848,7 +1848,7 @@ async function screen(env, id, origin) {
     case "ap:i:pc":
       return {
         text:
-          "💻 <b>Mac o Windows</b>\n\n" + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows\n\n" + TWO_APPS,
+          "💻 <b>Mac o Windows</b>\n\n" + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows",
         rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "zpc":
@@ -1868,10 +1868,10 @@ async function screen(env, id, origin) {
       return {
         text:
           "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" +
-          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + LEGEND +
+          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.</blockquote>\n\n" + LEGEND +
           "📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · <code>1747992</code> (en español y sin logo en pantalla)\n✅ NEWEDEN · <code>2664719</code>\n✅ P2P V8 · <code>2523693</code> (sin logo en pantalla)\n\n" +
           "🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · <code>7957856</code>\n✅ EDT VOD · <code>5669508</code>\n\n" +
-          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.\n💡 Usa las que <b>más te gusten</b>. Eso sí, ten siempre <b>al menos dos de tele y dos de pelis</b>: si estamos actualizando una, usas la otra.",
+          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.",
         rows: [
           [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
           [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
