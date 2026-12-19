@@ -62,7 +62,7 @@ import {
                         <p class="zabout__hint zabout__hint--top">
                             Vinculado{{ simkl().name ? ' con ' + simkl().name : '' }} en este perfil. Lo que acabes
                             de ver se marca como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que
-                            añadas a «Pendientes» desde ahora (si está en tu lista) aparece en favoritos. Nunca se borra nada.
+                            pongas en «Pendientes» (si está en tu lista) aparece en favoritos. Nunca se borra nada.
                             {{ simkl().busy ? ' · Sincronizando…' : simklWhen() }}
                         </p>
                         @if (simkl().error) {

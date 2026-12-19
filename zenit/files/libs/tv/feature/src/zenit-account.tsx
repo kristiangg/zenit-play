@@ -151,8 +151,8 @@ function SimklBlock() {
                 <>
                     <p class="muted">
                         Vinculado{st.name ? ` con ${st.name}` : ''} en este perfil. Lo que acabes de ver se marca
-                        como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que añadas a
-                        «Pendientes» desde ahora (si está en tu lista) aparece en favoritos. Nunca se borra nada.
+                        como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que pongas en
+                        «Pendientes» (si está en tu lista) aparece en favoritos. Nunca se borra nada.
                         {st.busy ? ' · Sincronizando…' : when ? ` · Última vez: ${when}` : ''}
                     </p>
                     {st.error ? <p class="muted">⚠️ {st.error}</p> : null}
