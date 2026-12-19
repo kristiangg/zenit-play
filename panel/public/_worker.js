@@ -1712,6 +1712,7 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
 const TWO_APPS = "💡 Ten al menos <b>dos apps instaladas</b>: si una falla o la estamos mejorando, entras por la otra y sigues viendo.";
+const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
 async function screen(env, id, origin) {
@@ -1808,7 +1809,7 @@ async function screen(env, id, origin) {
     case "ap:i:tv":
       return {
         text:
-          "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" +
+          "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\nLa que te recomiendo: tiene muchas funciones (perfiles, deportes de hoy, recordatorios…).\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps\n\n" + TWO_APPS + "\n\n" + SPACE,
@@ -1824,7 +1825,7 @@ async function screen(env, id, origin) {
     case "ap:i:an":
       return {
         text:
-          "📱 <b>Móvil o tablet Android</b>\n\n" +
+          "📱 <b>Móvil o tablet Android</b>\n\n" + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\n✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n✅ <b>MaxPlayer</b> · en Google Play\n\n" +
           "📲 Si prefieres el archivo APK de Zenit Play o de Ibérica, pídenoslo y te lo pasamos.\n\n" + TWO_APPS,
         rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
@@ -1837,7 +1838,7 @@ async function screen(env, id, origin) {
     case "ap:i:pc":
       return {
         text:
-          "💻 <b>Mac o Windows</b>\n\n⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows\n\n" + TWO_APPS,
+          "💻 <b>Mac o Windows</b>\n\n" + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows\n\n" + TWO_APPS,
         rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "zpc":
@@ -1857,7 +1858,7 @@ async function screen(env, id, origin) {
       return {
         text:
           "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" +
-          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra:\n\n" +
+          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + LEGEND +
           "📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · <code>1747992</code> (en español y sin logo en pantalla)\n✅ NEWEDEN · <code>2664719</code>\n✅ P2P V8 · <code>2523693</code> (sin logo en pantalla)\n\n" +
           "🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · <code>7957856</code>\n✅ EDT VOD · <code>5669508</code>\n\n" +
           "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.\n💡 Ten al menos <b>dos de tele y dos de pelis</b>: si estamos actualizando una, usas la otra.",
