@@ -1617,7 +1617,8 @@ async function handleBot(request, env, url, ctx) {
 // Las fotos de los pasos están en public/ayuda/ y Telegram las coge de la web del panel.
 // Secretos: AYUDA_TOKEN (token de @BotFather del bot de ayuda). El webhook usa BOT_SECRET.
 // Activar: abrir https://<panel>/api/ayuda/setup?secret=<BOT_SECRET>
-const AYUDA_CONTACTO = "https://t.me/digitaltvpremiumtv";
+// Con ?text= Telegram abre directamente el chat con un saludo ya escrito (sin pasar por el perfil).
+const AYUDA_CONTACTO = "https://t.me/digitaltvpremiumtv?text=" + encodeURIComponent("¡Hola! Vengo del asistente de ayuda 👋");
 const AYUDA_GUIA = "https://zenit-play-app.pages.dev/guia";
 const AYUDA_APPLE_MAX = "https://apps.apple.com/es/app/max-player/id1660982028";
 const CONTACT_BTN = ["💬 Hablar con Digital TV Premium", AYUDA_CONTACTO];
