@@ -881,12 +881,16 @@ async function tg(env, method, body) {
   return j;
 }
 // Al volver al menú se borra lo anterior del chat: los ids de un chat privado son seguidos, así que se borran
-// los 100 anteriores al mensaje pulsado (Telegram salta los que no existen o tienen más de 48 h).
+// los 100 anteriores al mensaje pulsado y también los 60 de después (el botón puede estar en un mensaje
+// que quedó por encima de otros, p. ej. la ficha y luego el mensaje para el cliente). Telegram salta los
+// que no existen o tienen más de 48 h. El menú nuevo se manda después, así que no se borra.
 async function clearChat(send, chat, upto) {
   if (!upto) return;
-  const ids = [];
-  for (let i = upto; i > Math.max(0, upto - 100); i--) ids.push(i);
-  await send("deleteMessages", { chat_id: chat, message_ids: ids });
+  const after = [], before = [];
+  for (let i = upto + 60; i > upto; i--) after.push(i);
+  for (let i = upto; i > Math.max(0, upto - 100); i--) before.push(i);
+  await send("deleteMessages", { chat_id: chat, message_ids: after });
+  await send("deleteMessages", { chat_id: chat, message_ids: before });
 }
 const kb = (rows) => ({ inline_keyboard: rows.filter((r) => r && r.length).map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });
 const say = (env, chat, text, rows) =>
