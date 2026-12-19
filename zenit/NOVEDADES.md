@@ -9,7 +9,7 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
-- 🔗 Simkl: ahora sí pasan a favoritos tus «Pendientes» de Simkl que estén en tu lista (antes casi no encontraba ninguno).
+- 🔗 Simkl: ahora sí pasan a favoritos tus «Pendientes» de Simkl que estén en tu lista (antes casi no encontraba ninguno), también los que en tu lista tienen el título en español.
 
 ## Compilación 43
 

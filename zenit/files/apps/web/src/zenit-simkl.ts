@@ -17,6 +17,7 @@
  * recién visto o se pide a mano.
  */
 import { activeProfile, syncUser } from './zenit-profiles';
+import { ZENIT_TMDB } from './zenit-build';
 
 const CLIENT_ID = 'eefe5ee5a16265fe3b762605df4518bc049ac2d2a1e832da34f3cacebaeb7cd2';
 const API = 'https://api.simkl.com';
@@ -94,6 +95,40 @@ function readJson<T>(k: string, fallback: T): T {
         return fallback;
     }
 }
+const ES_KEY = 'zenit.simkl.es';
+
+/**
+ * Títulos en español (y el original) de TMDB, para encontrar en tu lista lo que
+ * en Simkl sale con otro nombre («Avengers» → «Vengadores»). Se guardan para no
+ * volver a preguntar. Sin clave de TMDB en la compilación no hace nada.
+ */
+async function spanishTitles(kind: 'movie' | 'series', tmdb: number): Promise<string[]> {
+    if (!ZENIT_TMDB || !tmdb) return [];
+    const cache = readJson<Record<string, string[]>>(ES_KEY, {});
+    const k = `${kind === 'movie' ? 'm' : 't'}${tmdb}`;
+    if (cache[k]) return cache[k];
+    const bearer = ZENIT_TMDB.startsWith('eyJ');
+    const url =
+        `https://api.themoviedb.org/3/${kind === 'movie' ? 'movie' : 'tv'}/${tmdb}?language=es-ES` +
+        (bearer ? '' : `&api_key=${encodeURIComponent(ZENIT_TMDB)}`);
+    let titles: string[] = [];
+    try {
+        const r = await fetch(url, bearer ? { headers: { Authorization: `Bearer ${ZENIT_TMDB}` } } : {});
+        if (!r.ok) return [];
+        const j = (await r.json()) as Record<string, unknown>;
+        titles = [j.title, j.name, j.original_title, j.original_name].filter(
+            (t, i, all): t is string => typeof t === 'string' && !!t && all.indexOf(t) === i
+        );
+    } catch {
+        return [];
+    }
+    const keys = Object.keys(cache);
+    if (keys.length >= 3000) for (const old of keys.slice(0, 500)) delete cache[old];
+    cache[k] = titles;
+    writeJson(ES_KEY, cache);
+    return titles;
+}
+
 function writeJson(k: string, value: unknown): void {
     try {
         if (value === undefined) localStorage.removeItem(k);
@@ -697,10 +732,14 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
         }
         for (const i of want.slice(0, 60)) {
             let hit = i.tmdb ? byTmdb.get(i.tmdb) : undefined;
-            if (!hit) {
-                const same = (byTitle.get(plainTitle(i.t)) ?? []).filter((x) => yearOk(x.year, i.y));
-                hit = (same.find((x) => i.y && x.year === String(i.y)) ?? same[0])?.c;
-            }
+            const byName = (name: string) => {
+                const same = (byTitle.get(plainTitle(name)) ?? []).filter((x) => yearOk(x.year, i.y));
+                return (same.find((x) => i.y && x.year === String(i.y)) ?? same[0])?.c;
+            };
+            if (!hit && i.t) hit = byName(i.t);
+            // Con otro nombre en tu lista: se prueba con el título en español de TMDB.
+            if (!hit && i.tmdb)
+                for (const name of await spanishTitles(kind, i.tmdb)) if ((hit = byName(name))) break;
             if (hit && (await hit.add().catch(() => false))) added.push(i.s);
             else miss[i.s] = Date.now();
         }
