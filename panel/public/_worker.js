@@ -1911,6 +1911,7 @@ async function screen(env, id, origin) {
           [["🛠 Tengo un problema", "pr"]],
           [["📱 Qué app uso en mi aparato", "ap"]],
           [["⬇ Instalar una app paso a paso", "in"]],
+          [["⚽ ¿Dónde echan un partido?", "dep"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
           [["💡 Ideas o mejoras para Zenit Play", "fb"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
@@ -2075,6 +2076,21 @@ async function screen(env, id, origin) {
           [["💡 Una idea: me gustaría que tuviera…", "fb:zen"]],
           [["🔧 Algo que arreglar o mejorar", "fb:zfa"]],
           [["🛠 Tengo un problema", "pr"], HOME_BTN],
+        ],
+      };
+    case "dep":
+      return {
+        text:
+          "⚽ <b>¿Dónde echan un partido?</b>\n\n" +
+          "📅 <b>Canal Agenda Deportiva</b>\nCada día publicamos ahí <b>todos los partidos y eventos del día</b> (fútbol, baloncesto, F1, motos, tenis…) con la <b>hora</b> y el <b>canal</b> donde los echan. Únete y lo tendrás siempre a mano.\n\n" +
+          "🏆 <b>En Zenit Play es todavía más fácil</b>\nAbre el menú de la izquierda y entra en <b>«Deportes hoy»</b>: salen los partidos de hoy y, al pulsar uno, <b>se abre directamente el canal</b>. Sin buscar nada.\n" +
+          "⭐ Con <b>«Mis equipos»</b> puedes marcar tus equipos y la app te avisa antes de que empiecen.\n\n" +
+          "🤔 ¿No encuentras el partido o el canal no va? Escríbenos y te ayudamos.",
+        rows: [
+          [["📅 Abrir la Agenda Deportiva", CLIENT_AGENDA]],
+          [["⬇ Instalar Zenit Play", "g:d-zen:0"]],
+          [CONTACT_BTN],
+          [HOME_BTN],
         ],
       };
     case "co":
