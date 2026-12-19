@@ -2,6 +2,10 @@
 
 Lo que hay bajo «## Próxima versión
 
+## Próxima versión
+
+- [tele] 🔄 Al actualizar por primera vez, después de dar el permiso a Zenit Play ya no hay que volver a pulsar «Actualizar ahora»: al volver atrás sigue sola.
+
 ## Compilación 47
 
 - 🔗 Simkl: las series y pelis que estás viendo en Simkl también pasan a favoritos (como en Sofa Time), también las que esperan temporada nueva.

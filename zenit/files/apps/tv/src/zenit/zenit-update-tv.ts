@@ -150,7 +150,7 @@ function show(raw: UpdateInfo): void {
                     status.textContent = 'Descargada. Abriendo el instalador…';
                 } else if (e.state === 'permission') {
                     status.textContent =
-                        'La primera vez, Android pide permiso: activa «Permitir» para Zenit Play, vuelve atrás y pulsa otra vez «Actualizar ahora».';
+                        'Solo la primera vez, Android pide permiso: activa Zenit Play y vuelve atrás con el mando. La actualización sigue sola (si no, pulsa otra vez «Actualizar ahora»).';
                     setBusy(false);
                 } else if (e.state === 'installing') {
                     status.textContent =

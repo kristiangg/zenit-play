@@ -2075,10 +2075,18 @@ const GUIDES = {
   zvlc: {
     steps: [
       ["zenit-error", "🎬 <b>Una película o serie no se ve o no se oye en Zenit Play</b>\n\n¿Te sale abajo el aviso rosa de <b>«No se ha podido reproducir aquí…»</b>? Es que tu tele o aparato no puede con el formato de ese vídeo. Zenit Play intenta abrirlo con otro reproductor, y el que mejor va es <b>VLC</b>.\n\nSigue los pasos con <b>Siguiente ▶</b>."],
-      ["vlc-logo", "<b>1.</b> Actualiza Zenit Play cuando la tele te lo avise (o en <b>Descargas → Mi cuenta → Buscar actualizaciones</b>). Solo con esto, casi todo lo que no se oía ya se oye.\n\n<b>2.</b> Instala <b>VLC</b> (gratis, es este cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play.\n\n<b>3.</b> Ya está. No hace falta abrir VLC: cuando Zenit Play no pueda con una película o serie, la abrirá sola en VLC por donde ibas. Al terminar, pulsa Atrás para volver."],
+      ["vlc-logo", "<b>1.</b> Actualiza Zenit Play cuando la tele te lo avise (o en <b>Mi cuenta → Buscar actualizaciones</b>). Solo con esto, casi todo lo que no se oía ya se oye.\n\n<b>2.</b> Instala <b>VLC</b> (gratis, es este cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play.\n\n<b>3.</b> Ya está. No hace falta abrir VLC: cuando Zenit Play no pueda con una película o serie, la abrirá sola en VLC por donde ibas. Al terminar, pulsa Atrás para volver."],
     ],
     extra: [[["😕 Sigue sin verse", "pr:o"]]],
     back: "pr:p",
+  },
+  zupd: {
+    steps: [
+      ["zenit-login", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nPulsa <b>Actualizar ahora</b>, espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
+      ["zenit-permiso", "<b>Solo la primera vez</b>, sale esta pantalla de <b>«Instalar aplicaciones desconocidas»</b>:\n\n1. Baja hasta <b>Zenit Play</b> y pulsa OK para activarlo (pasa a <b>Autorizadas</b>).\n2. Vuelve atrás con el mando ↩.\n3. La actualización sigue sola. Si no se abre el instalador, pulsa otra vez <b>Actualizar ahora</b> (o <b>Mi cuenta → Buscar actualizaciones</b>).\n\nLas siguientes veces ya no te lo pide. 🎉"],
+    ],
+    extra: [[["📖 Guía de Zenit Play", AYUDA_GUIA]]],
+    back: "pr",
   },
 };
 const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id]);
@@ -2125,6 +2133,7 @@ async function screen(env, id, origin) {
           [["📺 Se corta, va a saltos o no se ve nada", "pr:c"]],
           [["🎬 Una película o serie no se ve", "pr:p"]],
           [["🔑 No me deja entrar", "pr:e"]],
+          [["🔄 Actualizar Zenit Play", "g:zupd:0"]],
           [["💬 Es otra cosa: hablar con nosotros", AYUDA_CONTACTO]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
         ],

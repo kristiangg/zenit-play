@@ -283,7 +283,7 @@ export async function desktopUpdateCheck({ manual = false } = {}): Promise<boole
                     say('Descargada. Abriendo el instalador…');
                 } else if (e.state === 'permission') {
                     busy = false;
-                    say('La primera vez, Android pide permiso: activa «Permitir» para Zenit Play, vuelve atrás y pulsa otra vez «Actualizar ahora».');
+                    say('Solo la primera vez, Android pide permiso: activa Zenit Play y vuelve atrás con el mando. La actualización sigue sola (si no, pulsa otra vez «Actualizar ahora»).');
                 } else if (e.state === 'installing') {
                     busy = false;
                     update.textContent = 'Abrir el instalador';

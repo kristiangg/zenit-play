@@ -4408,15 +4408,16 @@ index daa7735..90b4e89 100644
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1357,6 +1415,7 @@ public class MainActivity extends ComponentActivity {
+@@ -1357,6 +1415,8 @@ public class MainActivity extends ComponentActivity {
          }
          webView.onResume();
          js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
 +        if (zenitPip != null) zenitPip.onResume();
++        if (zenitUpdater != null) zenitUpdater.onResume(); // Zenit Play: seguir tras dar el permiso
          updateNativePlaybackAvailability();
          deliverNativePlaybackResult();
          deliverNativePlaybackCheckpoint();
-@@ -1390,13 +1449,21 @@ public class MainActivity extends ComponentActivity {
+@@ -1390,13 +1450,21 @@ public class MainActivity extends ComponentActivity {
          resumed = false;
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
@@ -4440,7 +4441,7 @@ index daa7735..90b4e89 100644
      }
  
      @Override
-@@ -1414,6 +1481,8 @@ public class MainActivity extends ComponentActivity {
+@@ -1414,6 +1482,8 @@ public class MainActivity extends ComponentActivity {
      @Override
      public void onConfigurationChanged(android.content.res.Configuration newConfig) {
          super.onConfigurationChanged(newConfig);
@@ -4449,7 +4450,7 @@ index daa7735..90b4e89 100644
          tvDevice = Prefs.isTvDevice(this);
          updatePresentation();
          int width = screenCssWidth(this);
-@@ -1459,6 +1528,9 @@ public class MainActivity extends ComponentActivity {
+@@ -1459,6 +1529,9 @@ public class MainActivity extends ComponentActivity {
  
      @Override
      protected void onStop() {
@@ -4459,7 +4460,7 @@ index daa7735..90b4e89 100644
          cancelConnection();
          libraryQrScanner.cancel();
          pairing.cancel();
-@@ -1474,6 +1546,13 @@ public class MainActivity extends ComponentActivity {
+@@ -1474,6 +1547,13 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);

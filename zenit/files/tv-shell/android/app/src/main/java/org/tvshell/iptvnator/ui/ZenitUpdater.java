@@ -41,6 +41,8 @@ final class ZenitUpdater {
     /** El .apk ya descargado (para volver a abrir el instalador sin descargar otra vez). */
     private volatile File downloaded;
     private int retries;
+    /** Se ha abierto la pantalla del permiso: al volver, se sigue solo. */
+    private volatile boolean waitingPermission;
 
     ZenitUpdater(Activity activity, Sink sink) {
         this.activity = activity;
@@ -137,6 +139,7 @@ final class ZenitUpdater {
         try {
             if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
                 // Primera vez: Android pide permitir instalar desde Zenit Play.
+                waitingPermission = true;
                 progress("permission", 0, 0, null);
                 Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName()));
@@ -161,6 +164,24 @@ final class ZenitUpdater {
         } catch (RuntimeException e) {
             progress("error", 0, 0, "No se ha podido abrir el instalador");
         }
+    }
+
+    /**
+     * La app vuelve a primer plano. Si venía de la pantalla del permiso y ya está
+     * activado, se abre el instalador sin que haya que pulsar otra vez «Actualizar ahora».
+     */
+    void onResume() {
+        if (!waitingPermission) return;
+        File apk = downloaded;
+        if (apk == null || !apk.isFile()) return;
+        if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) return;
+        waitingPermission = false;
+        // Un poco de margen: algunas teles aún están cerrando la pantalla de Ajustes.
+        main.postDelayed(() -> {
+            if (activity.isFinishing()) return;
+            retries = 0;
+            openInstaller(apk);
+        }, 700);
     }
 
     private void progress(String state, long done, long total, String message) {
