@@ -2,7 +2,7 @@
 
 Lo que hay bajo «## Próxima versión
 
-## Próxima versión
+## Compilación 48
 
 - [tele] 🔄 Al actualizar por primera vez, después de dar el permiso a Zenit Play ya no hay que volver a pulsar «Actualizar ahora»: al volver atrás sigue sola.
 
