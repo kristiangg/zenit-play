@@ -1726,7 +1726,7 @@ const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${
 const TWO_APPS = "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.</blockquote>\n\n";
 const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
-const D_MAX = "\n<i>App de pago que tenemos para vosotros: va muy bien y está en casi todos los aparatos.</i>";
+const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los aparatos (teles Samsung y LG, iPhone, Mac…). Ya incluida en tu servicio: no tienes que pagar nada.</i>";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
