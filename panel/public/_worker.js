@@ -1521,16 +1521,16 @@ async function sendP2PMessages(env, chat, p) {
   ].join("\n");
   const apps = [
     "🧩 <b>Apps de P2PTV</b>",
-    "Aquí tienes todas, por si te gusta más una que otra o quieres tener alternativas. Están en orden: la primera es la que más me gusta.",
+    "Aquí tienes todas, por si te gusta más una que otra o quieres tener alternativas.",
     "",
     "📺 <b>Para ver la tele</b>",
-    app("ott", "en español y sin logo en pantalla"),
-    app("nwd"),
-    app("p2p", "sin logo en pantalla"),
+    "⭐ " + app("ott", "en español y sin logo en pantalla").slice(2) + " → <b>la principal</b>",
+    "🥈 " + app("nwd").slice(2) + " → la secundaria",
+    app("p2p", "sin logo en pantalla") + " → otra opción",
     "",
     "🎬 <b>Para películas y series</b>",
-    app("nvd"),
-    app("edt"),
+    "⭐ " + app("nvd").slice(2) + " → <b>la principal</b>",
+    "🥈 " + app("edt").slice(2) + " → la secundaria",
     "",
     "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN AL MENOS 2 DE TELE Y 2 DE PELÍCULAS</b>\nSi un día estamos actualizando una o hay algún ajuste, entras por la otra y sigues viendo sin quedarte sin servicio.</blockquote>",
     "",
@@ -2009,11 +2009,11 @@ const madridWhen = (ms) =>
 const DL_APPS = {
   zen: { name: "Zenit Play", code: "8260968", login: "zenit" },
   ibe: { name: "Ibérica", code: "8910420", login: "ibe" },
-  ott: { name: "OTT P2PTV", code: "1747992", login: "ott", p2: "live", apk: "ott-p2ptv.apk" },
-  nwd: { name: "NEWEDEN", code: "2664719", p2: "live", apk: "neweden.apk" },
-  p2p: { name: "P2P V8", code: "2523693", p2: "live", apk: "p2p-v8.apk" },
-  nvd: { name: "NEWEDEN VOD", code: "7957856", login: "nvod", p2: "vod", apk: "neweden-vod.apk" },
-  edt: { name: "EDT VOD", code: "5669508", p2: "vod", apk: "edt-vod.apk" },
+  ott: { name: "OTT P2PTV", code: "7834759", login: "ott", p2: "live", apk: "ott-p2ptv.apk" },
+  nwd: { name: "NEWEDEN", code: "4180819", p2: "live", apk: "neweden.apk" },
+  p2p: { name: "P2P V8", code: "1442612", p2: "live", apk: "p2p-v8.apk" },
+  nvd: { name: "NEWEDEN VOD", code: "9104905", login: "nvod", p2: "vod", apk: "neweden-vod.apk" },
+  edt: { name: "EDT VOD", code: "3715250", p2: "vod", apk: "edt-vod.apk" },
 };
 // Las APK de P2PTV que subas al bucket R2 con esos nombres salen como «descarga directa» para el móvil.
 async function p2Apks(env) {
@@ -2252,8 +2252,8 @@ async function screen(env, id, origin) {
         text:
           "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" +
           "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.</blockquote>\n\n" + LEGEND +
-          `📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · ${c("ott")} (en español y sin logo en pantalla)\n✅ NEWEDEN · ${c("nwd")}\n✅ P2P V8 · ${c("p2p")} (sin logo en pantalla)\n\n` +
-          `🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · ${c("nvd")}\n✅ EDT VOD · ${c("edt")}\n\n` +
+          `📺 <b>Tele en directo</b>\n⭐ <b>OTT P2PTV</b> · ${c("ott")} · <b>la principal</b> (en español y sin logo en pantalla)\n✅ NEWEDEN · ${c("nwd")} · la secundaria\n✅ P2P V8 · ${c("p2p")} · otra opción (sin logo en pantalla)\n\n` +
+          `🎬 <b>Pelis y series</b>\n⭐ <b>NEWEDEN VOD</b> · ${c("nvd")} · <b>la principal</b>\n✅ EDT VOD · ${c("edt")} · la secundaria\n\n` +
           "🔑 El <b>mismo usuario y contraseña</b> sirven para todas." +
           (apks.length
             ? "\n\n📲 <b>¿En el móvil o la tablet Android?</b> No hace falta Downloader: pulsa «📲» en la app que quieras, abre la descarga y pulsa <b>Instalar</b>. Si el móvil pide permiso, activa <b>Permitir de esta fuente</b>; si sale «App no segura», <b>Más detalles → Instalar de todas formas</b>."
