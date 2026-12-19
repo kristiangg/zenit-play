@@ -1467,7 +1467,7 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "Es nuestra forma de daros las gracias por confiar en nosotros y recomendarnos. 🙌",
   ].join("\n");
   const enlaces = [
-    "📌 <b>Guarda estos enlaces</b>",
+    "👇 <b>Entra en estos enlaces y tenlos a mano</b>",
     "",
     "1️⃣ 📣 <b>Canal de avisos (el más importante, entra sí o sí)</b>\nIncidencias, actualizaciones y novedades del servicio.",
     `👉 ${env.CANAL_URL || "(falta el secreto CANAL_URL con el enlace del canal)"}`,
