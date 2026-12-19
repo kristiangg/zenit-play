@@ -618,9 +618,11 @@ const ACTIVE = new Set(['plantowatch', 'watching', 'hold']);
  *   quitas), deja de ser favorito en Zenit.
  * - Si quitas un favorito en Zenit y en Simkl seguía en Pendientes (sin ver),
  *   se quita de Pendientes. Nunca se toca lo visto.
+ * - Lo que vuelve a Viendo / Pendientes (una serie acabada que estrena
+ *   temporada, o una que empiezas allí) se devuelve para que vuelva a favoritos.
  * La primera vez solo se apunta cómo está todo (no quita nada).
  */
-async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Promise<void> {
+async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Promise<Set<number>> {
     const prev = readJson<Record<string, string> | null>(stKey(), null);
     const now: Record<string, string> = {};
     for (const i of lib.items) now[i.s] = i.st;
@@ -642,7 +644,12 @@ async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Pro
         .map(([id, f]) => [id, { ...f, media: f.media ?? known[id] }] as const)
         .filter(([, f]) => f.media && (f.media.kind === 'movie' || f.media.kind === 'series'));
 
-    // Simkl → Zenit
+    // Simkl → Zenit: lo que vuelve (o empieza) a estar activo allí.
+    const back = new Set<number>();
+    if (prev)
+        for (const [s, st] of Object.entries(now))
+            if (ACTIVE.has(st) && !ACTIVE.has(prev[s] ?? '')) back.add(Number(s));
+    // Simkl → Zenit: lo que deja de estar activo allí.
     if (prev && removeFav) {
         const gone = new Set(
             Object.keys(prev)
@@ -682,6 +689,7 @@ async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Pro
     // Solo se guardan los que siguen siendo favoritos o se han quitado hace poco.
     for (const id of Object.keys(known)) if (!(id in (doc.favorites ?? {}))) delete known[id];
     writeJson(fmKey(), known);
+    return back;
 }
 
 /**
@@ -911,7 +919,16 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     }
 
     // 3b) Quitar en un lado quita en el otro (como Sofa Time).
-    await mirror(doc, lib, state().fav ?? {});
+    // Lo que vuelve a estar activo se intenta pasar a favoritos hasta 30 días
+    // (por si aún no está en tu lista).
+    const backKey = `zenit.simkl.back:${syncUser()}`;
+    const backMap = readJson<Record<string, number>>(backKey, {});
+    for (const s of await mirror(doc, lib, state().fav ?? {})) backMap[s] = Date.now();
+    const active = new Map(lib.items.map((i) => [i.s, i.st]));
+    for (const s of Object.keys(backMap))
+        if (Date.now() - backMap[s] > 30 * 86400e3 || !ACTIVE.has(active.get(Number(s)) ?? '')) delete backMap[s];
+    writeJson(backKey, backMap);
+    const back = new Set(Object.keys(backMap).map(Number));
 
     // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
     if (!catalog) return;
@@ -919,8 +936,7 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     const miss = readJson<Record<string, number>>(missKey(), {});
     const wanted = lib.items.filter(
         (i) =>
-            i.st === 'plantowatch' &&
-            !(String(i.s) in imp) &&
+            (back.has(i.s) || (i.st === 'plantowatch' && !(String(i.s) in imp))) &&
             Date.now() - (miss[i.s] ?? 0) > RETRY_MISSING
     );
     if (!wanted.length) return;
@@ -954,6 +970,10 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
             if (hit && (await hit.add().catch(() => false))) added.push(i.s);
             else miss[i.s] = Date.now();
         }
+    }
+    if (added.length) {
+        for (const s of added) delete backMap[s];
+        writeJson(backKey, backMap);
     }
     writeJson(missKey(), miss);
     mark('imp', added);

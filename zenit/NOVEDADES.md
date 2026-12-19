@@ -9,7 +9,7 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
-- 🔗 Simkl: favoritos como en Sofa Time. Lo que acabas de ver (o quitas de Pendientes) sale de favoritos, y si quitas un favorito aquí se quita de Pendientes.
+- 🔗 Simkl: favoritos como en Sofa Time. Lo que acabas de ver (o quitas de Pendientes) sale de favoritos, y si quitas un favorito aquí se quita de Pendientes. Si una serie que acabaste estrena temporada, vuelve a favoritos.
 - 🔔 El aviso de versión nueva sale como mucho una vez al día. Si quieres mirarlo antes, usa «Buscar actualizaciones».
 - 🔗 Simkl: lo que acabas de ver se marca al momento (también las series que en tu lista tienen el título en español), y cuenta como visto aunque te saltes los créditos. Lo que aún no está en tu lista se vuelve a buscar cada día.
 
