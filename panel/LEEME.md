@@ -133,6 +133,9 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
 
+**Mes gratis por recomendación**: al extender con un plan de 1 mes, el bot pregunta «¿Es por una recomendación?». Si
+dices que sí, pide el nombre de quien contrató, amplía y te prepara el mensaje «🎁 ¡Tienes 1 mes gratis!» con la fecha nueva.
+
 **Canales xxx**: en la ficha, «🔞 Quitar canales xxx» / «🔞 Poner canales xxx» (Ibérica, `add_special_bouquets`).
 Cambia la línea, así que vale para todas las apps. Necesita que tu grupo de revendedor tenga «Enable Adult».
 

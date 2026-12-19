@@ -1572,7 +1572,18 @@ async function onButton(env, chat, msg, data) {
       const cost = dry.cost ?? dry.data?.cost;
       if (cost !== undefined) info = `\n💳 Coste: ${Number(cost)} créditos`;
     } catch (e) { return edit(env, chat, msg, `❌ Ibérica no lo acepta: ${esc(e.message)}`, [[["📄 Ficha", `f:${b}`]]]); }
+    const pkg = (await xmPackages(env, false).catch(() => [])).find((p) => String(p.id) === String(c));
+    if (pkg && /(^|\D)1\s*(mes|month)/i.test(pkgName(pkg)))
+      return edit(env, chat, msg, `⏩ ¿Extender 1 mes?${info}\n\n🎁 <b>¿Es por una recomendación?</b>`, [
+        [["🎁 Sí, por una recomendación", `ev:${b}:${c}`]],
+        [["✅ No, ampliar normal", `eo:${b}:${c}`]],
+        [["✖️ Cancelar", `f:${b}`]],
+      ]);
     return edit(env, chat, msg, `⏩ ¿Extender?${info}`, [[["✅ Extender", `eo:${b}:${c}`], ["✖️ Cancelar", `f:${b}`]]]);
+  }
+  if (a === "ev") {
+    await botState(env, chat, { step: "vent", id: b, pkg: c });
+    return edit(env, chat, msg, "🎁 ¿Cómo se llama la persona que <b>ha contratado</b> de su parte?\n<i>(Escríbelo tal cual quieres que salga en el mensaje, p. ej. Jose Hervás)</i>", [[["✖️ Cancelar", `f:${b}`]]]);
   }
   if (a === "eo") {
     await edit(env, chat, msg, "⏳ Extendiendo…");
@@ -1637,6 +1648,32 @@ async function onText(env, chat, text) {
     if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/saldo") { const j = await xm(env, "user_info"); return say(env, chat, `💳 Saldo en Ibérica: <b>${esc(j.data?.credits ?? j.credits)}</b> créditos`); }
     return showMenu(env, chat);
+  }
+  if (st.step === "vent" && st.id) {
+    await botState(env, chat, {});
+    const who = cut(t, 60);
+    let exp;
+    try {
+      const j = await xm(env, "extend_line", { id: st.id, package: st.pkg }, true);
+      exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
+    } catch (e) { return say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`, [[["📄 Ficha", `f:${st.id}`]]]); }
+    const l = await xmLine(env, st.id).catch(() => null);
+    exp = exp || Number(l?.exp_date);
+    const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+    await say(env, chat, `✅ Extendida 1 mes${day ? ` hasta el ${day}` : ""} por la recomendación de <b>${esc(who)}</b>.`);
+    await say(env, chat, "👇 <b>Mensaje para el cliente</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».");
+    await say(env, chat, [
+      "🎁 <b>¡TIENES 1 MES GRATIS!</b> 🎁",
+      "",
+      `Como <b>${esc(who)}</b>, que vino recomendado por ti, ha contratado el servicio, te hemos ampliado <b>1 mes extra</b> como agradecimiento. ✅`,
+      "",
+      day ? `📅 Tu nueva fecha de caducidad es el <b>${day}</b>.` : "",
+      "",
+      "<blockquote>🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.</blockquote>",
+      "",
+      "¡Muchísimas gracias por confiar en nosotros y recomendarnos! 🙌",
+    ].filter((x, i, a) => x !== "" || (a[i - 1] !== "" && a[i - 1] !== undefined)).join("\n"));
+    return showLine(env, chat, null, st.id);
   }
   if (st.step === "rsp" && st.to) {
     await botState(env, chat, {});
