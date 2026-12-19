@@ -1093,7 +1093,7 @@ const menuRows = [
   [["👥 Mis clientes", "l:a:0"], ["🔎 Buscar", "q"]],
   [["⏩ Extender", "ex"], ["📊 Estado", "st"]],
   [["🔴 Caducan pronto", "l:s:0"], ["💳 Saldo", "bal"]],
-  [["📣 Avisos a clientes", "avs"]],
+  [["📣 Avisos a clientes", "avs"], ["🧩 Mensajes P2PTV", "p2"]],
 ];
 const MENU_TEXT = "👋 ¿Qué hacemos?";
 
@@ -1457,7 +1457,16 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "",
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].filter((x) => x !== null).join("\n");
-  const regalo = [
+  const regalo = clientGift(renew);
+  const enlaces = clientLinks(env);
+  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 2 : 3})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+  await say(env, chat, datos);
+  if (!renew) await say(env, chat, enlaces);
+  await say(env, chat, regalo);
+}
+
+function clientGift(renew) {
+  return [
     renew ? "🎁 <b>TE RECUERDO: ¿QUIERES MESES GRATIS?</b> 🎁" : "🎁 <b>¿QUIERES MESES GRATIS?</b> 🎁",
     "",
     "<blockquote>Por cada amigo, familiar o conocido que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 MES GRATIS</b> en tu suscripción. ✅</blockquote>",
@@ -1466,7 +1475,9 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "",
     "Es nuestra forma de daros las gracias por confiar en nosotros y recomendarnos. 🙌",
   ].join("\n");
-  const enlaces = [
+}
+function clientLinks(env) {
+  return [
     "👇 <b>Entra en estos enlaces y tenlos a mano</b>",
     "",
     "1️⃣ 📣 <b>Canal de avisos (el más importante, entra sí o sí)</b>\nIncidencias, actualizaciones y novedades del servicio.",
@@ -1480,10 +1491,56 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "",
     "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊",
   ].join("\n");
-  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 2 : 3})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+}
+
+// --- mensajes para clientes de P2PTV (esas cuentas no se crean desde aquí: tú pones los datos) ---
+// Los códigos de Downloader salen de DL_APPS (los mismos que enseña el bot de ayuda).
+const P2_PKGS = ["1 mes", "3 meses", "6 meses", "1 año"];
+function parseDay(t) {
+  const m = String(t).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${String(d).padStart(2, "0")}/${String(mo).padStart(2, "0")}/${y}`;
+}
+async function sendP2PMessages(env, chat, p) {
+  const renew = p.mode === "r";
+  const app = (k, extra) => `• <b>${DL_APPS[k].name}</b> · Downloader: <code>${DL_APPS[k].code}</code>${extra ? ` <i>(${extra})</i>` : ""}`;
+  const datos = [
+    renew ? "✅ <b>¡Renovado! Tu cuenta P2PTV sigue activa</b>" : "🧩 <b>Aquí tienes tu cuenta P2PTV</b>",
+    "",
+    `👤 Usuario: <code>${esc(p.user)}</code>`,
+    `🔑 Contraseña: <code>${esc(p.pass)}</code>`,
+    `📦 Paquete: <b>${esc(p.pkg)}</b>`,
+    `📅 Caduca el: <b>${p.exp}</b>`,
+    renew ? "\n👌 <b>Es la misma de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es la misma que te pasé para la prueba: no tienes que cambiar nada.</b>",
+    "🔑 El mismo usuario y contraseña sirven en <b>todas</b> las apps de P2PTV.",
+    "",
+    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
+  ].join("\n");
+  const apps = [
+    "🧩 <b>Apps de P2PTV</b>",
+    "Aquí tienes todas, por si te gusta más una que otra o quieres tener alternativas. Están en orden: la primera es la que más me gusta.",
+    "",
+    "📺 <b>Para ver la tele</b>",
+    app("ott", "en español y sin logo en pantalla"),
+    app("nwd"),
+    app("p2p", "sin logo en pantalla"),
+    "",
+    "🎬 <b>Para películas y series</b>",
+    app("nvd"),
+    app("edt"),
+    "",
+    "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN AL MENOS 2 DE TELE Y 2 DE PELÍCULAS</b>\nSi un día estamos actualizando una o hay algún ajuste, entras por la otra y sigues viendo sin quedarte sin servicio.</blockquote>",
+    "",
+    `👉 ¿No sabes cómo se instalan? En nuestro asistente ${CLIENT_AYUDA} te lo explicamos paso a paso y con fotos.`,
+  ].join("\n");
+  const n = renew ? 2 : 4;
+  await say(env, chat, `👇 <b>Mensajes para el cliente de P2PTV (${n})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
-  if (!renew) await say(env, chat, enlaces);
-  await say(env, chat, regalo);
+  if (!renew) { await say(env, chat, apps); await say(env, chat, clientLinks(env)); }
+  await say(env, chat, clientGift(renew), [[["🧩 Otro de P2PTV", "p2"], ["🏠 Menú", "menu"]]]);
 }
 
 // --- cambios sobre una línea ---
@@ -1654,6 +1711,26 @@ async function onButton(env, chat, msg, data) {
     await say(env, chat, `✅ <b>${esc(l.username)}</b> ya es cliente. Nota: «${esc(note || "—")}»\n${results(out)}\n\n1️⃣ Amplíale la fecha con <b>⏩ Extender</b> (las veces que haga falta).\n2️⃣ Al acabar, pulsa <b>✉️ Bienvenida</b> y te preparo sus mensajes con la fecha buena.`, [[["⏩ Extender", `e:${b}`], ["📄 Ficha", `f:${b}`]]]);
     return;
   }
+  if (a === "p2") {
+    if (!b) {
+      await botState(env, chat, {});
+      return say(env, chat, "🧩 <b>Mensajes para un cliente de P2PTV</b>\nTe pido sus datos y te preparo los mensajes para reenviárselos. ¿Qué es?", [
+        [["✉️ Bienvenida (ha contratado)", "p2:n"]],
+        [["✉️ Renovación", "p2:r"]],
+        [["🏠 Menú", "menu"]],
+      ]);
+    }
+    if (b === "n" || b === "r") {
+      await botState(env, chat, { step: "p2u", p2: { mode: b } });
+      return say(env, chat, "👤 Escribe su <b>usuario</b> de P2PTV:", [[["✖️ Cancelar", "menu"]]]);
+    }
+    if (b === "k" && st.step === "p2k" && st.p2) {
+      const pkg = P2_PKGS[Number(c)] || P2_PKGS[0];
+      await botState(env, chat, { step: "p2e", p2: { ...st.p2, pkg } });
+      return say(env, chat, `📦 ${pkg}. Ahora escribe la <b>fecha de caducidad</b> (ej. <code>15/12/2027</code>):`, [[["✖️ Cancelar", "menu"]]]);
+    }
+    return showMenu(env, chat, null);
+  }
   if (a === "wm" || a === "wr") {
     const l = await xmLine(env, b);
     return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr" ? "renew" : "new");
@@ -1767,6 +1844,20 @@ async function onText(env, chat, text) {
       "¡Muchísimas gracias por confiar en nosotros y recomendarnos! 🙌",
     ].filter((x, i, a) => x !== "" || (a[i - 1] !== "" && a[i - 1] !== undefined)).join("\n"));
     return showLine(env, chat, null, st.id);
+  }
+  if (st.step === "p2u" && st.p2) {
+    await botState(env, chat, { step: "p2p", p2: { ...st.p2, user: cut(t, 60) } });
+    return say(env, chat, "🔑 Ahora su <b>contraseña</b>:", [[["✖️ Cancelar", "menu"]]]);
+  }
+  if (st.step === "p2p" && st.p2) {
+    await botState(env, chat, { step: "p2k", p2: { ...st.p2, pass: cut(t, 60) } });
+    return say(env, chat, "📦 ¿Qué <b>paquete</b> tiene?", [P2_PKGS.slice(0, 2).map((x, i) => [x, `p2:k:${i}`]), P2_PKGS.slice(2).map((x, i) => [x, `p2:k:${i + 2}`]), [["✖️ Cancelar", "menu"]]]);
+  }
+  if (st.step === "p2e" && st.p2) {
+    const exp = parseDay(t);
+    if (!exp) return say(env, chat, "No entiendo esa fecha. Escríbela así: <code>15/12/2027</code>", [[["✖️ Cancelar", "menu"]]]);
+    await botState(env, chat, {});
+    return sendP2PMessages(env, chat, { ...st.p2, exp });
   }
   if (st.step === "rsp" && st.to) {
     await botState(env, chat, {});
@@ -1918,12 +2009,19 @@ const madridWhen = (ms) =>
 const DL_APPS = {
   zen: { name: "Zenit Play", code: "8260968", login: "zenit" },
   ibe: { name: "Ibérica", code: "8910420", login: "ibe" },
-  ott: { name: "OTT P2PTV", code: "1747992", login: "ott", p2: "live" },
-  nwd: { name: "NEWEDEN", code: "2664719", p2: "live" },
-  p2p: { name: "P2P V8", code: "2523693", p2: "live" },
-  nvd: { name: "NEWEDEN VOD", code: "7957856", login: "nvod", p2: "vod" },
-  edt: { name: "EDT VOD", code: "5669508", p2: "vod" },
+  ott: { name: "OTT P2PTV", code: "1747992", login: "ott", p2: "live", apk: "ott-p2ptv.apk" },
+  nwd: { name: "NEWEDEN", code: "2664719", p2: "live", apk: "neweden.apk" },
+  p2p: { name: "P2P V8", code: "2523693", p2: "live", apk: "p2p-v8.apk" },
+  nvd: { name: "NEWEDEN VOD", code: "7957856", login: "nvod", p2: "vod", apk: "neweden-vod.apk" },
+  edt: { name: "EDT VOD", code: "5669508", p2: "vod", apk: "edt-vod.apk" },
 };
+// Las APK de P2PTV que subas al bucket R2 con esos nombres salen como «descarga directa» para el móvil.
+async function p2Apks(env) {
+  if (!env.DESCARGAS) return [];
+  const keys = ["ott", "nwd", "p2p", "nvd", "edt"];
+  const have = await Promise.all(keys.map((k) => env.DESCARGAS.head(DL_APPS[k].apk).catch(() => null)));
+  return keys.filter((k, i) => have[i]);
+}
 const LOGIN_STEP = {
   zenit: ["zenit-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\n📖 Todo lo que puedes hacer con Zenit Play está en la guía."],
   ibe: ["iberica-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>. ¡Listo! 🎉"],
@@ -2147,20 +2245,27 @@ async function screen(env, id, origin) {
           [["⬅ Atrás", "ap:i:pc"], HOME_BTN],
         ],
       };
-    case "ap:p":
+    case "ap:p": {
+      const apks = await p2Apks(env);
+      const c = (k) => `<code>${DL_APPS[k].code}</code>`;
       return {
         text:
           "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" +
           "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.</blockquote>\n\n" + LEGEND +
-          "📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · <code>1747992</code> (en español y sin logo en pantalla)\n✅ NEWEDEN · <code>2664719</code>\n✅ P2P V8 · <code>2523693</code> (sin logo en pantalla)\n\n" +
-          "🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · <code>7957856</code>\n✅ EDT VOD · <code>5669508</code>\n\n" +
-          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.",
+          `📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · ${c("ott")} (en español y sin logo en pantalla)\n✅ NEWEDEN · ${c("nwd")}\n✅ P2P V8 · ${c("p2p")} (sin logo en pantalla)\n\n` +
+          `🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · ${c("nvd")}\n✅ EDT VOD · ${c("edt")}\n\n` +
+          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas." +
+          (apks.length
+            ? "\n\n📲 <b>¿En el móvil o la tablet Android?</b> No hace falta Downloader: pulsa «📲» en la app que quieras, abre la descarga y pulsa <b>Instalar</b>. Si el móvil pide permiso, activa <b>Permitir de esta fuente</b>; si sale «App no segura», <b>Más detalles → Instalar de todas formas</b>."
+            : ""),
         rows: [
           [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
           [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
+          ...apks.map((k) => [[`📲 ${DL_APPS[k].name} (descarga directa)`, `${origin}/descargar/${DL_APPS[k].apk}`]]),
           [["⬅ Atrás", "ap"], HOME_BTN],
         ],
       };
+    }
     case "fb":
       return {
         text:

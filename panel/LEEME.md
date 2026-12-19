@@ -183,3 +183,15 @@ te llega a @ZenitControlBot con su nombre y un botón **↩ Responder**: lo que 
 Máximo 5 mensajes por persona al día.
 
 Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
+
+### Mensajes para clientes de P2PTV
+
+Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
+
+### APK de P2PTV en el bucket (descarga directa y códigos propios)
+
+Si subes las APK al bucket R2 `zenit-descargas` con estos nombres exactos, el bot de ayuda enseña solo un botón «📲 descarga directa» para el móvil o la tablet Android en «Apps de P2PTV»:
+
+`ott-p2ptv.apk`, `neweden.apk`, `p2p-v8.apk`, `neweden-vod.apk`, `edt-vod.apk`
+
+Quedan en `https://zenit-play-app.pages.dev/descargar/<nombre>`. Con esas direcciones puedes crear códigos de Downloader propios: como el código apunta siempre al mismo nombre, para actualizar una app basta con subir la APK nueva con el mismo nombre.
