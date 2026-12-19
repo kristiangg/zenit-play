@@ -1378,6 +1378,10 @@ async function onButton(env, chat, msg, data) {
     await botState(env, chat, { step: "aviso" });
     return say(env, chat, "📣 Escribe el aviso tal cual lo verán tus clientes en el bot de ayuda.\nEj.: <i>Algunos canales de deportes se cortan. Ya lo estamos arreglando.</i>", [[["✖️ Cancelar", "avs"]]]);
   }
+  if (a === "rsp") {
+    await botState(env, chat, { step: "rsp", to: b });
+    return say(env, chat, "↩ Escribe la <b>respuesta</b>. Le llegará por el bot de ayuda:", [[["✖️ Cancelar", "menu"]]]);
+  }
   if (a === "avx") {
     await putAvisos(env, (await getAvisos(env)).filter((x) => x.id !== b));
     return showAvisosAdmin(env, chat, msg, "✅ Aviso quitado.");
@@ -1502,6 +1506,12 @@ async function onText(env, chat, text) {
     if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/saldo") { const j = await xm(env, "user_info"); return say(env, chat, `💳 Saldo en Ibérica: <b>${esc(j.data?.credits ?? j.credits)}</b> créditos`); }
     return showMenu(env, chat);
+  }
+  if (st.step === "rsp" && st.to) {
+    await botState(env, chat, {});
+    if (!env.AYUDA_TOKEN) return say(env, chat, "❌ Falta el secreto AYUDA_TOKEN.");
+    const r = await ht(env, "sendMessage", { chat_id: st.to, text: `💬 <b>Respuesta de Digital TV Premium</b>\n\n${esc(t)}`, parse_mode: "HTML", reply_markup: hkb([[["💡 Contestar", "fb:otr"]], [HOME_BTN]]) });
+    return say(env, chat, r.ok ? "✅ Respuesta enviada." : `❌ No se ha podido enviar (${esc(r.description || "error")}). Quizá ha bloqueado el bot.`, [[["🏠 Menú", "menu"]]]);
   }
   if (st.step === "aviso") {
     const list = await getAvisos(env);
@@ -1727,6 +1737,7 @@ async function screen(env, id, origin) {
           [["📱 Qué app uso en mi aparato", "ap"]],
           [["⬇ Instalar una app paso a paso", "in"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
+          [["💡 Sugerencias o fallos de las apps", "fb"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -1878,6 +1889,18 @@ async function screen(env, id, origin) {
           [["⬅ Atrás", "ap"], HOME_BTN],
         ],
       };
+    case "fb":
+      return {
+        text:
+          "💡 <b>Sugerencias o fallos de las apps</b>\n\n" +
+          "¿Se te ocurre algo para mejorar <b>Zenit Play</b>? ¿Algo no funciona bien en alguna app? Cuéntanoslo: lo leemos todo y nos ayuda mucho. 🙌\n\n" +
+          "<i>Si es algo urgente (no ves nada ahora mismo), mira antes «Tengo un problema».</i>\n\n¿Sobre qué app es?",
+        rows: [
+          [["⭐ Zenit Play", "fb:zen"], ["Ibérica", "fb:ibe"], ["MaxPlayer", "fb:max"]],
+          [["Apps de P2PTV", "fb:p2p"], ["Otra cosa", "fb:otr"]],
+          [HOME_BTN],
+        ],
+      };
     case "co":
       return {
         text:
@@ -1902,6 +1925,77 @@ async function screen(env, id, origin) {
       };
   }
   return null;
+}
+
+const FB_APPS = { zen: "Zenit Play", ibe: "Ibérica", max: "MaxPlayer", p2p: "P2PTV", otr: "Otra cosa" };
+const FB_MAX = 5; // mensajes por persona cada 24 h
+
+// Sugerencias y fallos: el cliente elige la app y escribe; te llega al bot de altas con «↩ Responder».
+async function feedbackStart(env, chat, app) {
+  await env.USERS.put(`ayuda:fb:${chat}`, app, { expirationTtl: 900 });
+  return {
+    text: `💡 <b>${esc(FB_APPS[app] || "Sugerencia")}</b>\n\n✍️ Escribe aquí abajo tu mensaje y envíalo. Cuanto más detalle, mejor (qué aparato usas, qué estabas haciendo…).\n📸 También puedes mandar una <b>captura o foto</b> con el texto.`,
+    rows: [[["✖️ Cancelar", "fbx"]]],
+  };
+}
+async function feedbackReceive(env, chat, msg) {
+  const app = await env.USERS.get(`ayuda:fb:${chat}`);
+  if (!app) return false;
+  const admins = String(env.BOT_CHAT_ID || "").split(/[\s,]+/).filter(Boolean);
+  const done = (text, ok) => ht(env, "sendMessage", { chat_id: chat, text, parse_mode: "HTML", reply_markup: hkb(ok ? [[HOME_BTN]] : [[CONTACT_BTN], [HOME_BTN]]) });
+  if (!env.BOT_TOKEN || !admins.length) {
+    await env.USERS.delete(`ayuda:fb:${chat}`);
+    await done("Ahora mismo no puedo pasar tu mensaje. Escríbenos directamente, por favor:");
+    return true;
+  }
+  const text = String(msg.text || msg.caption || "").trim();
+  const photo = msg.photo?.at(-1)?.file_id;
+  if (!text && !photo) {
+    await ht(env, "sendMessage", { chat_id: chat, text: "✍️ Escribe tu mensaje (o manda una foto) y envíalo.", reply_markup: hkb([[["✖️ Cancelar", "fbx"]]]) });
+    return true;
+  }
+  const nKey = `ayuda:fbn:${chat}`;
+  const n = Number(await env.USERS.get(nKey)) || 0;
+  if (n >= FB_MAX) {
+    await env.USERS.delete(`ayuda:fb:${chat}`);
+    await done("Ya nos has mandado varios mensajes hoy. ¡Gracias! Si es urgente, escríbenos directamente.");
+    return true;
+  }
+  const from = msg.from || {};
+  const who = [from.first_name, from.last_name].filter(Boolean).join(" ") || "Sin nombre";
+  const head =
+    `💡 <b>Sugerencia o fallo</b> · ${esc(FB_APPS[app] || app)}\n` +
+    `👤 <a href="tg://user?id=${from.id || chat}">${esc(who)}</a>${from.username ? ` (@${esc(from.username)})` : ""}\n\n`;
+  const body = esc(text).slice(0, 3000);
+  const reply = kb([[["↩ Responder", `rsp:${chat}`]]]);
+  let sent = false;
+  for (const admin of admins) {
+    let r;
+    if (photo) {
+      // La foto está en el bot de ayuda: se baja y se sube con el bot de altas.
+      const f = await ht(env, "getFile", { file_id: photo });
+      const img = f.ok ? await fetch(`https://api.telegram.org/file/bot${env.AYUDA_TOKEN}/${f.result.file_path}`) : null;
+      if (img?.ok) {
+        const form = new FormData();
+        form.set("chat_id", admin);
+        form.set("caption", (head + body).slice(0, 1024));
+        form.set("parse_mode", "HTML");
+        form.set("reply_markup", JSON.stringify(reply));
+        form.set("photo", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), "foto.jpg");
+        r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form }).then((x) => x.json()).catch(() => ({}));
+      }
+    }
+    if (!r?.ok) r = await tg(env, "sendMessage", { chat_id: admin, text: head + (body || "📸 (mandó una foto que no se ha podido pasar)"), parse_mode: "HTML", reply_markup: reply });
+    sent = sent || !!r?.ok;
+  }
+  await env.USERS.delete(`ayuda:fb:${chat}`);
+  if (!sent) {
+    await done("No he podido pasar tu mensaje. Escríbenos directamente, por favor:");
+    return true;
+  }
+  await env.USERS.put(nKey, String(n + 1), { expirationTtl: 86400 });
+  await done("✅ <b>¡Gracias!</b> Ya lo tenemos. Lo revisamos y, si hace falta, te contestamos por aquí. 🙌", true);
+  return true;
 }
 
 // Enseña una pantalla de texto o un paso de guía en el mensaje del botón pulsado (o en uno nuevo).
@@ -1937,7 +2031,12 @@ async function ayudaShow(env, chat, cur, data, origin) {
     if (fid && fid !== cached) await env.USERS.put("ayuda:fid:maxvideo", fid);
     return;
   }
-  const s = (await screen(env, data, origin)) || (await screen(env, "m", origin));
+  let s;
+  if (/^fb:\w+$/.test(data) && FB_APPS[data.slice(3)]) s = await feedbackStart(env, chat, data.slice(3));
+  else if (data === "fbx") {
+    await env.USERS.delete(`ayuda:fb:${chat}`);
+    s = await screen(env, "m", origin);
+  } else s = (await screen(env, data, origin)) || (await screen(env, "m", origin));
   const body = { chat_id: chat, text: s.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: hkb(s.rows) };
   if (cur && !cur.photo) {
     const r = await ht(env, "editMessageText", { ...body, message_id: cur.id });
@@ -1980,10 +2079,11 @@ async function handleAyuda(request, env, url, ctx) {
       } else if (u.message) {
         const cmd = String(u.message.text || "").trim().split(/[\s@]/)[0].toLowerCase();
         const target = AYUDA_CMD[cmd];
-        if (!target && cmd && !cmd.startsWith("/")) {
+        if (!target && (await feedbackReceive(env, chat, u.message))) return;
+        if (!target && (cmd || u.message.photo) && !cmd.startsWith("/")) {
           await ht(env, "sendMessage", {
             chat_id: chat, parse_mode: "HTML",
-            text: "🤖 Soy un asistente con botones y no leo mensajes. Busca tu duda en el menú y, si no está, pulsa <b>💬 Hablar con Digital TV Premium</b>.",
+            text: "🤖 Soy un asistente con botones y no leo los mensajes sueltos. Busca tu duda en el menú. Para mandarnos una idea o un fallo, pulsa <b>💡 Sugerencias o fallos</b>; para hablar con nosotros, <b>💬 Hablar con Digital TV Premium</b>.",
           });
         }
         await ayudaShow(env, chat, null, target || "m", url.origin);

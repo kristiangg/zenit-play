@@ -155,4 +155,8 @@ Ponerlo en marcha (una vez):
    BOT_SECRET del bot de altas). Debe decir «activado».
 4. Fija el enlace del bot (`https://t.me/<usuario del bot>`) en tu canal y mándalo cuando alguien pregunte.
 
+**Sugerencias o fallos**: botón del menú del bot de ayuda. El cliente elige la app y escribe (o manda una captura);
+te llega a @ZenitControlBot con su nombre y un botón **↩ Responder**: lo que escribas le llega por el bot de ayuda.
+Máximo 5 mensajes por persona al día.
+
 Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
