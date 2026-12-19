@@ -1699,7 +1699,8 @@ const GUIDES = {
   },
   vlc: {
     steps: [
-      ["vlc-logo", "🎬 <b>Una película o serie no se ve en Ibérica</b>\nSe arregla haciendo que la abra VLC. Solo hay que hacerlo una vez.\n\n<b>1.</b> Ve a la tienda de apps y baja <b>VLC</b> (el cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play."],
+      ["iberica-error", "🎬 <b>Una película o serie no se ve en Ibérica</b>\n\n¿Te sale esta pantalla de <b>«No se pudieron obtener los datos»</b>? Casi siempre es porque tu tele o aparato no puede con el formato de ese vídeo (por ejemplo, HEVC de 10 bits).\n\n✅ Se arregla haciendo que esas películas y series las abra <b>VLC</b>. Solo hay que hacerlo una vez: sigue los pasos con <b>Siguiente ▶</b>."],
+      ["vlc-logo", "<b>1.</b> Ve a la tienda de apps y baja <b>VLC</b> (el cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play."],
       ["iberica-ajustes", "<b>2.</b> Abre Ibérica, entra en <b>Ajustes</b> y pulsa <b>Reproductores externos</b>."],
       ["iberica-anadir", "<b>3.</b> Pulsa <b>Añadir reproductor</b>."],
       ["iberica-vlc", "<b>4.</b> Selecciona <b>VLC</b>."],
@@ -1778,7 +1779,7 @@ async function screen(env, id, origin) {
     case "pr:p":
       return {
         text: "🎬 <b>¿En qué app no se ve la película o serie?</b>",
-        rows: [[["Ibérica", "g:vlc:0"], ["Zenit Play", "g:zvlc:0"]], [["Otra app", "pr:o"]], [["⬅ Atrás", "pr"], HOME_BTN]],
+        rows: [[["Ibérica", "g:vlc:0"], ["⭐ Zenit Play", "g:zvlc:0"]], [["Otra app", "pr:o"]], [["⬅ Atrás", "pr"], HOME_BTN]],
       };
     case "pr:o":
       return {
