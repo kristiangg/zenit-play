@@ -1,17 +1,20 @@
 # Novedades de Zenit Play
 
-Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar de cada app y, una vez, al abrirla
-ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compilación.
+Lo que hay bajo «## Próxima versión
 
-- Cada línea que empieza por «- » es una novedad, en español sencillo y corta (para la gente, no técnica).
-- «- [tele] …» sale solo en Android TV / Fire TV; «- [ordenador] …» solo en Mac y Windows.
-- Después de compilar, la sección se renombra a «## Compilación N» y se empieza otra «## Próxima versión».
+## Compilación 47
 
-## Próxima versión
+- 🔗 Simkl: las series y pelis que estás viendo en Simkl también pasan a favoritos (como en Sofa Time), también las que esperan temporada nueva.
 
-- 🔗 Simkl: favoritos como en Sofa Time. Lo que acabas de ver (o quitas de Pendientes) sale de favoritos, y si quitas un favorito aquí se quita de Pendientes. Si una serie que acabaste estrena temporada, vuelve a favoritos. Las series que estás viendo en Simkl también pasan a favoritos.
+## Compilación 46
+
+- 🔗 Simkl: favoritos como en Sofa Time. Lo que acabas de ver (o quitas de Pendientes) sale de favoritos, y si quitas un favorito aquí se quita de Pendientes. Si una serie que acabaste estrena temporada, vuelve a favoritos.
+- 🔗 Simkl: ahora también se marcan como vistas las series y pelis que en tu lista tienen el título en español.
 - 🔔 El aviso de versión nueva sale como mucho una vez al día. Si quieres mirarlo antes, usa «Buscar actualizaciones».
-- 🔗 Simkl: lo que acabas de ver se marca al momento (también las series que en tu lista tienen el título en español), y cuenta como visto aunque te saltes los créditos. Lo que aún no está en tu lista se vuelve a buscar cada día.
+
+## Compilación 45
+
+- 🔗 Simkl: lo que acabas de ver se marca al momento, y cuenta como visto aunque te saltes los créditos. Lo que aún no está en tu lista se vuelve a buscar cada día.
 
 ## Compilación 44
 
