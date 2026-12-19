@@ -1217,8 +1217,94 @@ async function planName(env, l, pkgs) {
   return p ? pkgName(p) : `Plan ${l.package_id}`;
 }
 
+// --- conexión del cliente (ficha) ---
+// get_line no trae si está viendo: se pide su fila de get_lines (active_connections, canal, last_active),
+// sus conexiones en directo (qué ve y desde cuándo) y, si no está, su última sesión (activity_logs).
+// Si Ibérica no deja ver los registros (permiso «Client Connection Logs»), se enseña lo que haya.
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function toSec(v) {
+  if (v === null || v === undefined || v === "" || v === "0" || v === 0) return 0;
+  if (/^\d+$/.test(String(v))) { const n = Number(v); return n > 1e12 ? Math.floor(n / 1000) : n; }
+  const t = Date.parse(String(v).includes("T") ? String(v) : String(v).replace(" ", "T") + "Z");
+  return Number.isFinite(t) ? Math.floor(t / 1000) : 0;
+}
+function agoText(sec) {
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - sec);
+  if (s < 90) return "hace un momento";
+  if (s < 3600) return `hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "ayer" : `hace ${d} días`;
+}
+function whenText(sec) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+    .formatToParts(new Date(sec * 1000)).map((x) => [x.type, x.value]));
+  const year = Number(p.year) !== new Date().getFullYear() ? ` ${p.year}` : "";
+  return `${agoText(sec)} (${p.day} ${MESES[Number(p.month) - 1]}${year}, ${p.hour}:${p.minute})`;
+}
+function durText(s) {
+  s = Math.max(0, Math.floor(Number(s) || 0));
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+const streamName = (r) => r?.stream_display_name || r?.stream_name || r?.title || r?.channel || (r?.stream_id ? `canal ${r.stream_id}` : "");
+function deviceText(ua) {
+  const u = String(ua || "");
+  if (!u) return "";
+  const known = [[/zenit/i, "Zenit Play"], [/maxplayer/i, "MaxPlayer"], [/ibo|iboplayer/i, "IBO Player"], [/smarters/i, "Smarters"], [/tivimate/i, "TiviMate"],
+    [/vlc/i, "VLC"], [/ott ?navigator/i, "OTT Navigator"], [/kodi/i, "Kodi"], [/aftm|aftt|afts|aftk|fire ?tv/i, "Fire TV"], [/android/i, "Android"],
+    [/iphone|ipad|ios/i, "iPhone/iPad"], [/mac os|macintosh/i, "Mac"], [/windows/i, "Windows"], [/tizen|samsung/i, "Samsung"], [/webos|lg/i, "LG"]];
+  const hit = known.find(([re]) => re.test(u));
+  return hit ? hit[1] : cut(u.split(/[ /(]/)[0], 20);
+}
+const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows" };
+async function lineActivity(env, l) {
+  const id = l.id;
+  const [row, live, logs, zen] = await Promise.all([
+    xmFindByName(env, l.username).catch(() => null),
+    xm(env, "live_connections", { line: id, limit: 10 }).then(xmRows).catch(() => null),
+    xm(env, "activity_logs", { line: id, limit: 1, order_by: "date_end", order_dir: "desc" }).then(xmRows).catch(() => null),
+    zId(env, l.username).then((zid) => Promise.all([getSeen(env, zid).catch(() => null), getUser(env, zid).catch(() => null)])).catch(() => [null, null]),
+  ]);
+  // live_connections y activity_logs deberían venir ya filtrados por la línea; por si acaso se filtra aquí.
+  const mine = (r) => !r.user_id && !r.line_id && !r.username ? true : String(r.user_id ?? r.line_id ?? "") === String(id) || String(r.username || "").toLowerCase() === String(l.username).toLowerCase();
+  const conns = (live || []).filter(mine);
+  const n = conns.length || Number(row?.active_connections) || 0;
+  l.active_connections = n;
+  const out = [];
+  if (n > 0) {
+    out.push(`🟢 <b>Conectado ahora</b>${n > 1 ? ` · ${n} aparatos` : ""}`);
+    if (conns.length)
+      for (const c of conns.slice(0, 3)) {
+        const since = Number(c.active_time) || (toSec(c.date_start) ? Math.floor(Date.now() / 1000) - toSec(c.date_start) : 0);
+        const extra = [deviceText(c.user_agent), c.geoip_country_code, since ? `desde hace ${durText(since)}` : ""].filter(Boolean).join(" · ");
+        out.push(`📺 Viendo: <b>${esc(streamName(c) || "—")}</b>${extra ? `\n      ${esc(extra)}` : ""}`);
+      }
+    else if (streamName(row)) out.push(`📺 Viendo: <b>${esc(streamName(row))}</b>`);
+  } else {
+    const lastLog = (logs || []).filter(mine)[0];
+    const last = Math.max(toSec(row?.last_active), toSec(lastLog?.date_end), toSec(lastLog?.date_start));
+    out.push(last ? `⚪ No conectado · última conexión ${whenText(last)}` : row || logs ? "⚪ No conectado · <i>no consta que haya entrado nunca</i>" : "⚪ No conectado");
+    if (lastLog && streamName(lastLog)) {
+      const dur = toSec(lastLog.date_end) && toSec(lastLog.date_start) ? toSec(lastLog.date_end) - toSec(lastLog.date_start) : 0;
+      out.push(`🕘 Lo último que vio: ${esc(streamName(lastLog))}${dur > 0 ? ` (${durText(dur)})` : ""}${deviceText(lastLog.user_agent) ? ` · ${esc(deviceText(lastLog.user_agent))}` : ""}`);
+    }
+  }
+  const [seen, zu] = zen || [];
+  const zLast = Date.parse(seen?.lastSeen || zu?.lastSeen || zu?.lastLogin || "") || 0;
+  if (zLast) {
+    const apps = { ...(zu?.apps || {}), ...(seen?.apps || {}) };
+    const app = Object.entries(apps).sort((a, b) => (Date.parse(b[1]?.at || 0) || 0) - (Date.parse(a[1]?.at || 0) || 0))[0];
+    out.push(`📱 Zenit Play: abierta ${whenText(Math.floor(zLast / 1000))}${app ? ` · ${ZAPPS[app[0]] || app[0]}` : ""}`);
+  }
+  return out.join("\n");
+}
+
 async function showLine(env, chat, msg, id) {
   const l = await xmLine(env, id);
+  l.id = l.id || id;
+  const activity = await lineActivity(env, l).catch(() => "");
   const disabled = String(l.enabled) === "0" || String(l.admin_enabled) === "0";
   const exp = Number(l.exp_date);
   const text = [
@@ -1227,10 +1313,10 @@ async function showLine(env, chat, msg, id) {
     `🔑 Contraseña: <code>${esc(l.password)}</code>`,
     `📦 Plan: ${esc(await planName(env, l))} · ${esc(l.max_connections || 1)} conexión(es)${String(l.is_trial) === "1" ? " · demo" : ""}`,
     `📅 Caduca: ${exp ? `${fmtDate(exp)} (${leftText(l)})` : "sin caducidad"}`,
-    l.active_connections !== undefined ? `📺 Viendo ahora: ${esc(l.active_connections)}` : "",
     `📝 Nota: ${esc(l.reseller_notes || "—")}`,
     l.is_adult !== undefined ? `🔞 Canales xxx: ${String(l.is_adult) === "1" ? "sí" : "no"}` : "",
     disabled ? "⛔ Desactivada" : "",
+    activity ? `\n${activity}` : "",
   ].filter(Boolean).join("\n");
   const rows = [
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],

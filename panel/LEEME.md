@@ -141,6 +141,9 @@ Cambia la línea, así que vale para todas las apps. Necesita que tu grupo de re
 
 Comandos: /crear, /demo, /clientes, /caducan, /extender, /estado, /buscar, /saldo, /menu. La lista sale ordenada por lo
 que le queda a cada línea (primero las caducadas) y dice cuántos están viendo ahora.
+En la ficha de cada cliente sale si está conectado y qué canal ve (y con qué app), o si no, cuándo fue su
+última conexión y qué vio, más la última vez que abrió Zenit Play. Lo que ve y su última sesión salen de los
+registros de conexiones de Ibérica: si tu cuenta no tiene ese permiso, solo sale «conectado» o la última conexión.
 
 ## Bot de ayuda para clientes
 
