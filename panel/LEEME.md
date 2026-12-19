@@ -90,7 +90,7 @@ las apps de la compilación 45 en adelante.
 - **Buscar usuarios**: encima de la lista de usuarios. Busca al escribir en todo lo que se ve de cada fila
   (usuario, nota, proveedor y usuario de la línea, servidor, caducidad, aparatos, compilación), sin importar
   acentos ni mayúsculas; varias palabras deben estar todas. El desplegable filtra por activos, bloqueados,
-  caducan en 7 días, nunca han entrado o con versión antigua. «Seleccionar todos» marca solo los que se ven.
+  caducan en 7 días, nunca han entrado o con versión antigua. El tercer desplegable deja ver solo los de un proveedor (o los de URL propia). «Seleccionar todos» marca solo los que se ven.
 - **Importar muchos usuarios**: tarjeta encima de la lista de usuarios. Sube el archivo exportado de otro panel
   («Backup Users»: CSV, TXT o JSON; el Excel solo si en realidad es una tabla HTML, si no, cópialo y pégalo) o pega
   la lista (`usuario;contraseña` por línea, o copiada de Excel). Elige qué columna es el usuario, la contraseña y la

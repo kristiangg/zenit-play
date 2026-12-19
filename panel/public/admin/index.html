@@ -252,6 +252,7 @@
         <option value="never">Nunca han entrado</option>
         <option value="old">Con versión antigua</option>
       </select>
+      <select id="userProvFilter"><option value="">Todos los proveedores</option></select>
       <span class="small-text" id="userCount"></span>
     </div>
     <div class="bulk" id="bulk">
@@ -641,6 +642,7 @@ function renderProviders() {
   if (!providers.length) $("#provAdd").open = true;
   $("#bulkProv").innerHTML = `<option value="">Proveedor: no cambiar</option>` + providers.map((p) => `<option value="${esc(p.id)}">→ ${esc(p.name)}</option>`).join("");
   newSrc = sourceBlock($("#newSource"), null);
+  fillProvFilter();
 }
 /* Caducidad de la línea (la app la lee del proveedor y la manda cifrada). */
 function expiryLine(u) {
@@ -683,16 +685,33 @@ function userMatchesFilter(u, f) {
   if (f === "old") return Object.entries(u.apps || {}).some(([k, a]) => { const n = latestVersions[PANEL_KEY[k]]?.build; return n && a.build && a.build < n; });
   return true;
 }
+/* Filtro por proveedor (se rellena con los proveedores y cuántos usuarios tiene cada uno). */
+function fillProvFilter() {
+  const sel = $("#userProvFilter"), cur = sel.value, count = (fn) => users.filter(fn).length;
+  const own = count((u) => u.mode !== "provider");
+  const gone = count((u) => u.mode === "provider" && !providers.some((p) => p.id === u.providerId));
+  sel.innerHTML = `<option value="">Todos los proveedores</option>` +
+    providers.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${count((u) => u.mode === "provider" && u.providerId === p.id)})</option>`).join("") +
+    (own ? `<option value="__own">URL propia (${own})</option>` : "") +
+    (gone ? `<option value="__gone">Proveedor borrado (${gone})</option>` : "");
+  sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
+}
+function userMatchesProv(u, pv) {
+  if (!pv) return true;
+  if (pv === "__own") return u.mode !== "provider";
+  if (pv === "__gone") return u.mode === "provider" && !providers.some((p) => p.id === u.providerId);
+  return u.mode === "provider" && u.providerId === pv;
+}
 function filterUsers() {
-  const words = norm($("#userSearch").value).split(/\s+/).filter(Boolean), f = $("#userFilter").value;
+  const words = norm($("#userSearch").value).split(/\s+/).filter(Boolean), f = $("#userFilter").value, pv = $("#userProvFilter").value;
   let shown = 0;
   for (const tr of $("#list").querySelectorAll("tr[data-u]")) {
     const u = users.find((x) => x.id === tr.dataset.u);
     const text = norm([...tr.cells].slice(1, -1).map((c) => c.textContent).join(" ") + " " + (u?.enabled ? "activo" : "bloqueado"));
-    const ok = !!u && userMatchesFilter(u, f) && words.every((w) => text.includes(w));
+    const ok = !!u && userMatchesFilter(u, f) && userMatchesProv(u, pv) && words.every((w) => text.includes(w));
     tr.hidden = !ok; if (ok) shown++;
   }
-  const filtering = words.length || f;
+  const filtering = words.length || f || pv;
   let none = $("#listNone");
   if (filtering && users.length && !shown) {
     if (!none) { none = document.createElement("tr"); none.id = "listNone"; none.innerHTML = `<td colspan="7" class="empty">Ningún usuario coincide con la búsqueda.</td>`; $("#list").appendChild(none); }
@@ -713,6 +732,7 @@ function renderUsers() {
       <td class="muted">${esc(u.note)}</td>
       <td class="actions"><button class="small ghost" data-act="edit">Editar</button><button class="small ghost" data-act="toggle">${u.enabled ? "Bloquear" : "Activar"}</button><button class="small danger" data-act="del">Borrar</button></td>
     </tr>`).join("") : `<tr><td colspan="7" class="empty">Todavía no hay usuarios.</td></tr>`;
+  fillProvFilter();
   filterUsers();
 }
 function updateBulk() {
@@ -793,6 +813,7 @@ $("#list").addEventListener("change", (e) => {
 $("#selAll").addEventListener("change", (e) => { selected.clear(); if (e.target.checked) visibleUsers().forEach((u) => selected.add(u.id)); renderUsers(); });
 $("#userSearch").addEventListener("input", filterUsers);
 $("#userFilter").addEventListener("change", filterUsers);
+$("#userProvFilter").addEventListener("change", filterUsers);
 $("#bulkClear").addEventListener("click", () => { selected.clear(); renderUsers(); });
 $("#bulkProv").addEventListener("change", updateBulk);
 async function bulk(body) {
