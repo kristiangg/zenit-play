@@ -1510,7 +1510,7 @@ async function onText(env, chat, text) {
   if (st.step === "rsp" && st.to) {
     await botState(env, chat, {});
     if (!env.AYUDA_TOKEN) return say(env, chat, "❌ Falta el secreto AYUDA_TOKEN.");
-    const r = await ht(env, "sendMessage", { chat_id: st.to, text: `💬 <b>Respuesta de Digital TV Premium</b>\n\n${esc(t)}`, parse_mode: "HTML", reply_markup: hkb([[["💡 Contestar", "fb:otr"]], [HOME_BTN]]) });
+    const r = await ht(env, "sendMessage", { chat_id: st.to, text: `💬 <b>Respuesta de Digital TV Premium</b>\n\n${esc(t)}`, parse_mode: "HTML", reply_markup: hkb([[["✍️ Contestar", "fb:otr"]], [HOME_BTN]]) });
     return say(env, chat, r.ok ? "✅ Respuesta enviada." : `❌ No se ha podido enviar (${esc(r.description || "error")}). Quizá ha bloqueado el bot.`, [[["🏠 Menú", "menu"]]]);
   }
   if (st.step === "aviso") {
@@ -1722,6 +1722,9 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
 const TWO_APPS = "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.</blockquote>\n\n";
+const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
+const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
+const D_MAX = "\n<i>App de pago que tenemos para vosotros: va muy bien y está en casi todos los aparatos.</i>";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
@@ -1737,7 +1740,7 @@ async function screen(env, id, origin) {
           [["📱 Qué app uso en mi aparato", "ap"]],
           [["⬇ Instalar una app paso a paso", "in"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
-          [["💡 Sugerencias o fallos de las apps", "fb"]],
+          [["💡 Ideas para Zenit Play", "fb:zen"], ["🐞 Algo falla", "fb"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -1821,15 +1824,15 @@ async function screen(env, id, origin) {
       return {
         text:
           "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" + TWO_APPS + LEGEND +
-          "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\nLa que te recomiendo: tiene muchas funciones (perfiles, deportes de hoy, recordatorios…).\n\n" +
-          "✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n\n" +
-          "✅ <b>MaxPlayer</b> · en la tienda de apps\n\n" + SPACE,
+          "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
+          "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
+          "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" + SPACE,
         rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "ap:i:sl":
       return {
         text:
-          "📺 <b>Tele Samsung o LG</b>\n\n✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele.\n\n" +
+          "📺 <b>Tele Samsung o LG</b>\n\n✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele." + D_MAX + "\n\n" +
           "💡 Para tener <b>Zenit Play</b>, <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
         rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
@@ -1837,7 +1840,7 @@ async function screen(env, id, origin) {
       return {
         text:
           "📱 <b>Móvil o tablet Android</b>\n\n" + TWO_APPS + LEGEND +
-          "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)\n✅ <b>MaxPlayer</b> · en Google Play\n\n" +
+          "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)" + D_ZEN + "\n\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)" + D_IBE + "\n\n✅ <b>MaxPlayer</b> · en Google Play" + D_MAX + "\n\n" +
           "📲 <b>Cómo instalar Zenit Play o Ibérica en el móvil</b>\n" +
           "1. Pulsa su botón de abajo: se descarga el archivo.\n" +
           "2. Abre la descarga y pulsa <b>Instalar</b>.\n" +
@@ -1853,13 +1856,13 @@ async function screen(env, id, origin) {
       };
     case "ap:i:ap":
       return {
-        text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n✅ <b>MaxPlayer</b> · en el App Store.",
+        text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n✅ <b>MaxPlayer</b> · en el App Store." + D_MAX,
         rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "ap:i:pc":
       return {
         text:
-          "💻 <b>Mac o Windows</b>\n\n" + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows",
+          "💻 <b>Mac o Windows</b>\n\n" + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)" + D_ZEN + "\n\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows" + D_MAX,
         rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "zpc":
@@ -1892,13 +1895,12 @@ async function screen(env, id, origin) {
     case "fb":
       return {
         text:
-          "💡 <b>Sugerencias o fallos de las apps</b>\n\n" +
-          "¿Se te ocurre algo para mejorar <b>Zenit Play</b>? ¿Algo no funciona bien en alguna app? Cuéntanoslo: lo leemos todo y nos ayuda mucho. 🙌\n\n" +
-          "<i>Si es algo urgente (no ves nada ahora mismo), mira antes «Tengo un problema».</i>\n\n¿Sobre qué app es?",
+          "🐞 <b>Algo falla en una app</b>\n\n" +
+          "Cuéntanos qué te pasa y lo revisamos. 🙌\n<i>Si ahora mismo no ves nada, mira antes «Tengo un problema»: suele arreglarse en un momento.</i>\n\n¿En qué app?",
         rows: [
-          [["⭐ Zenit Play", "fb:zen"], ["Ibérica", "fb:ibe"], ["MaxPlayer", "fb:max"]],
+          [["⭐ Zenit Play", "fb:zfa"], ["Ibérica", "fb:ibe"], ["MaxPlayer", "fb:max"]],
           [["Apps de P2PTV", "fb:p2p"], ["Otra cosa", "fb:otr"]],
-          [HOME_BTN],
+          [["🛠 Tengo un problema", "pr"], HOME_BTN],
         ],
       };
     case "co":
@@ -1927,14 +1929,16 @@ async function screen(env, id, origin) {
   return null;
 }
 
-const FB_APPS = { zen: "Zenit Play", ibe: "Ibérica", max: "MaxPlayer", p2p: "P2PTV", otr: "Otra cosa" };
+const FB_APPS = { zen: "💡 Idea para Zenit Play", zfa: "🐞 Fallo en Zenit Play", ibe: "🐞 Fallo en Ibérica", max: "🐞 Fallo en MaxPlayer", p2p: "🐞 Fallo en P2PTV", otr: "💬 Otra cosa" };
 const FB_MAX = 5; // mensajes por persona cada 24 h
 
 // Sugerencias y fallos: el cliente elige la app y escribe; te llega al bot de altas con «↩ Responder».
 async function feedbackStart(env, chat, app) {
   await env.USERS.put(`ayuda:fb:${chat}`, app, { expirationTtl: 900 });
   return {
-    text: `💡 <b>${esc(FB_APPS[app] || "Sugerencia")}</b>\n\n✍️ Escribe aquí abajo tu mensaje y envíalo. Cuanto más detalle, mejor (qué aparato usas, qué estabas haciendo…).\n📸 También puedes mandar una <b>captura o foto</b> con el texto.`,
+    text: app === "zen"
+      ? "💡 <b>Ideas para Zenit Play</b>\n\nZenit Play la hacemos con lo que nos vais pidiendo y la mejoramos constantemente. ¿Qué te gustaría que tuviera o que funcionara de otra forma?\n\n✍️ Escríbelo aquí abajo y envíalo. Lo leemos todo. 🙌"
+      : `<b>${esc(FB_APPS[app] || "Mensaje")}</b>\n\n✍️ Escribe aquí abajo qué te pasa y envíalo. Cuanto más detalle, mejor: qué aparato usas, qué estabas viendo y qué hace.\n📸 También puedes mandar una <b>captura o foto</b> de la pantalla con el texto.`,
     rows: [[["✖️ Cancelar", "fbx"]]],
   };
 }
@@ -1964,7 +1968,7 @@ async function feedbackReceive(env, chat, msg) {
   const from = msg.from || {};
   const who = [from.first_name, from.last_name].filter(Boolean).join(" ") || "Sin nombre";
   const head =
-    `💡 <b>Sugerencia o fallo</b> · ${esc(FB_APPS[app] || app)}\n` +
+    `<b>${esc(FB_APPS[app] || app)}</b>\n` +
     `👤 <a href="tg://user?id=${from.id || chat}">${esc(who)}</a>${from.username ? ` (@${esc(from.username)})` : ""}\n\n`;
   const body = esc(text).slice(0, 3000);
   const reply = kb([[["↩ Responder", `rsp:${chat}`]]]);
