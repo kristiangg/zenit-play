@@ -1742,7 +1742,7 @@ async function screen(env, id, origin) {
           [["📱 Qué app uso en mi aparato", "ap"]],
           [["⬇ Instalar una app paso a paso", "in"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
-          [["💡 Ideas para Zenit Play", "fb:zen"], ["🐞 Algo falla", "fb"]],
+          [["💡 Ideas para mejorar Zenit Play", "fb:zen"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -1762,6 +1762,7 @@ async function screen(env, id, origin) {
           [["📺 Se corta, va a saltos o no se ve nada", "pr:c"]],
           [["🎬 Una película o serie no se ve", "pr:p"]],
           [["🔑 No me deja entrar", "pr:e"]],
+          [["🐞 Es otra cosa: cuéntanoslo", "fb"]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
         ],
       };
@@ -1897,12 +1898,12 @@ async function screen(env, id, origin) {
     case "fb":
       return {
         text:
-          "🐞 <b>Algo falla en una app</b>\n\n" +
-          "Cuéntanos qué te pasa y lo revisamos. 🙌\n<i>Si ahora mismo no ves nada, mira antes «Tengo un problema»: suele arreglarse en un momento.</i>\n\n¿En qué app?",
+          "🐞 <b>Cuéntanos qué falla</b>\n\n" +
+          "Si no es ninguno de los problemas de antes, cuéntanos qué te pasa y lo revisamos. 🙌\n\n¿En qué app?",
         rows: [
           [["⭐ Zenit Play", "fb:zfa"], ["Ibérica", "fb:ibe"], ["MaxPlayer", "fb:max"]],
           [["Apps de P2PTV", "fb:p2p"], ["Otra cosa", "fb:otr"]],
-          [["🛠 Tengo un problema", "pr"], HOME_BTN],
+          [["⬅ Atrás", "pr"], HOME_BTN],
         ],
       };
     case "co":
