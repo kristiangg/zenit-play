@@ -1712,7 +1712,8 @@ const GUIDES = {
   },
   zvlc: {
     steps: [
-      ["vlc-logo", "🎬 <b>Una película o serie no se ve o no se oye en Zenit Play</b>\n\n<b>1.</b> Actualiza Zenit Play cuando la tele te lo avise (o en <b>Descargas → Mi cuenta → Buscar actualizaciones</b>). Solo con esto, casi todo lo que no se oía ya se oye.\n\n<b>2.</b> Instala <b>VLC</b> (gratis, es este cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play.\n\n<b>3.</b> Ya está. No hace falta abrir VLC: cuando Zenit Play no pueda con una película o serie, la abrirá sola en VLC por donde ibas. Al terminar, pulsa Atrás para volver."],
+      ["zenit-error", "🎬 <b>Una película o serie no se ve o no se oye en Zenit Play</b>\n\n¿Te sale abajo el aviso rosa de <b>«No se ha podido reproducir aquí…»</b>? Es que tu tele o aparato no puede con el formato de ese vídeo. Zenit Play intenta abrirlo con otro reproductor, y el que mejor va es <b>VLC</b>.\n\nSigue los pasos con <b>Siguiente ▶</b>."],
+      ["vlc-logo", "<b>1.</b> Actualiza Zenit Play cuando la tele te lo avise (o en <b>Descargas → Mi cuenta → Buscar actualizaciones</b>). Solo con esto, casi todo lo que no se oía ya se oye.\n\n<b>2.</b> Instala <b>VLC</b> (gratis, es este cono naranja):\n• <b>Fire TV</b>: lupa 🔍 → VLC → «VLC for Fire» → Descargar.\n• <b>Android TV o Google TV</b>: en Google Play.\n\n<b>3.</b> Ya está. No hace falta abrir VLC: cuando Zenit Play no pueda con una película o serie, la abrirá sola en VLC por donde ibas. Al terminar, pulsa Atrás para volver."],
     ],
     extra: [[["😕 Sigue sin verse", "pr:o"]]],
     back: "pr:p",
