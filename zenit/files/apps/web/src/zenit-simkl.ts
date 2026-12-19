@@ -23,7 +23,8 @@ const CLIENT_ID = 'eefe5ee5a16265fe3b762605df4518bc049ac2d2a1e832da34f3cacebaeb7
 const API = 'https://api.simkl.com';
 const QUERY = `client_id=${CLIENT_ID}&app-name=zenit-play&app-version=1.0`;
 const EVERY = 15 * 60 * 1000;
-const RETRY_MISSING = 7 * 86400e3;
+// Lo que no está en tu lista se vuelve a buscar una vez al día (por si lo han subido).
+const RETRY_MISSING = 86400e3;
 const MAP_MAX = 3000;
 
 // ---------------------------------------------------------------- formato (igual en todas las apps)
@@ -553,10 +554,18 @@ export function setSimklCatalog(fn: SimklCatalog): void {
     catalog = fn;
 }
 
-const finished = (p: SimklProgress) =>
-    !p.reset &&
-    (p.item.kind === 'movie' || p.item.kind === 'episode') &&
-    (p.watched === true || (p.duration > 60 && p.seconds / p.duration >= 0.9));
+/**
+ * Visto: marcado a mano, el 90 %, o desde el 70 % si solo quedan los créditos
+ * (15 min en películas, 5 min en capítulos), que mucha gente no ve.
+ */
+const finished = (p: SimklProgress) => {
+    if (p.reset || (p.item.kind !== 'movie' && p.item.kind !== 'episode')) return false;
+    if (p.watched === true) return true;
+    if (!(p.duration > 60)) return false;
+    const ratio = p.seconds / p.duration;
+    const left = p.duration - p.seconds;
+    return ratio >= 0.9 || (ratio >= 0.7 && left <= (p.item.kind === 'movie' ? 15 * 60 : 5 * 60));
+};
 
 function pendingWatched(doc: SimklDoc, sent: Record<string, number>): SimklProgress[] {
     const byId = new Map<string, SimklProgress>();
@@ -583,6 +592,24 @@ export function simklAfterSync(doc: SimklDoc): void {
 }
 
 /** Habla con Simkl ya (botón «Sincronizar ahora»). */
+/**
+ * Lo visto en este aparato, sin esperar a la sincronización con el panel: si
+ * acabas algo, va a Simkl enseguida. Mirarlo es solo recorrer la lista local;
+ * solo se habla con Simkl si hay algo nuevo acabado.
+ */
+export function simklCheckWatched(local: Pick<SimklDoc, 'positions' | 'history'>): void {
+    const s = readState();
+    if (!s?.tok || !lastDoc || kidsNow()) return;
+    const doc: SimklDoc = {
+        ...lastDoc,
+        positions: { ...(lastDoc.positions ?? {}), ...(local.positions ?? {}) },
+        history: local.history ?? lastDoc.history,
+    };
+    if (!pendingWatched(doc, s.sent ?? {}).length) return;
+    lastDoc = doc;
+    void simklRun();
+}
+
 export function simklNow(): Promise<void> {
     return simklRun({ force: true });
 }

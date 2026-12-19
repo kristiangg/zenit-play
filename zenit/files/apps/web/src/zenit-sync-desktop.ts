@@ -42,7 +42,9 @@ import {
     syncUser,
     type Profiles,
 } from './zenit-profiles';
-import { setSimklCatalog, simklAfterSync, type SimklDoc } from './zenit-simkl';
+import { setSimklCatalog, simklAfterSync, simklStatus, type SimklDoc } from './zenit-simkl';
+
+const simklLinked = () => simklStatus().linked;
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -666,6 +668,19 @@ export function installDesktopSync(): void {
             orgTimer = setTimeout(() => void syncDesktop(), 20_000);
         });
     setInterval(() => void syncDesktop(), SYNC_EVERY);
+    // Simkl: al parar o acabar un vídeo, sincroniza al poco para que lo visto
+    // llegue enseguida (no cada 15 min).
+    let watchTimer: ReturnType<typeof setTimeout> | undefined;
+    for (const name of ['ended', 'pause', 'emptied'])
+        document.addEventListener(
+            name,
+            (e) => {
+                if (!(e.target instanceof HTMLMediaElement) || !simklLinked()) return;
+                clearTimeout(watchTimer);
+                watchTimer = setTimeout(() => void syncDesktop(), 30_000);
+            },
+            true
+        );
     // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.
     setSimklCatalog(async (kind) => {
         const api = db() as (DesktopDb & {

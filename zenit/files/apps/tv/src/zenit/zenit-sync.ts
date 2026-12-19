@@ -48,6 +48,7 @@ import {
     setSimklCatalog,
     simklAfterSync,
     simklCancelLink,
+    simklCheckWatched,
     simklLink,
     simklNow,
     simklStatus,
@@ -168,11 +169,27 @@ function trackFavorites(data: UserData, initial = false): void {
     if (changed) writeMeta(meta);
 }
 
+let simklTimer: number | undefined;
+let simklData: UserData | null = null;
+
 function onLocalChange(data: UserData): void {
     if (applying) return;
     trackFavorites(data);
     dirty = true;
     schedulePush();
+    // Simkl: lo que acabas de ver va enseguida (como mucho cada 20 s, sin
+    // esperar a la sincronización con el panel, que va cada 15 min).
+    simklData = data;
+    simklTimer ??= window.setTimeout(() => {
+        simklTimer = undefined;
+        const d = simklData;
+        simklData = null;
+        if (d)
+            simklCheckWatched({
+                positions: d.positions as unknown as SimklDoc['positions'],
+                history: d.history as unknown as SimklDoc['history'],
+            });
+    }, 20_000);
 }
 
 function schedulePush(): void {
