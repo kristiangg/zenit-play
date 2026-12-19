@@ -39,7 +39,7 @@ export interface SimklMedia {
     seriesYear?: string;
     season?: number;
     episode?: number;
-    parentSeries?: { title?: string; year?: string };
+    parentSeries?: { title?: string; year?: string; raw?: Record<string, unknown> };
     raw?: Record<string, unknown>;
 }
 export interface SimklProgress {
@@ -62,8 +62,10 @@ export interface SimklShared {
     at: number;
     tok?: { a: string; r: string; e: number } | null;
     name?: string;
-    /** Vistos ya enviados (id → hora). */
+    /** Vistos enviados por la primera versión (ya no se usa: ver `done`). */
     sent?: Record<string, number>;
+    /** Vistos ya enviados a Simkl (id → hora). Solo los que Simkl reconoció. */
+    done?: Record<string, number>;
     /** Favoritos ya tratados (id → hora). */
     fav?: Record<string, number>;
     /** Pendientes de Simkl ya pasados a favoritos (id de Simkl → hora). */
@@ -87,7 +89,10 @@ const key = () => `zenit.simkl:${syncUser()}`;
 // no encontrado casi todo; con claves nuevas se vuelve a mirar todo.
 const libKey = () => `zenit.simkl.lib2:${syncUser()}`;
 const missKey = () => `zenit.simkl.miss2:${syncUser()}`;
-const ID_CACHE = 'zenit.simkl.ids';
+// «2»: la primera versión no probaba con TMDB y apuntaba como «no está» títulos en español.
+const OLD_ID_CACHE = 'zenit.simkl.ids';
+const ID_CACHE = 'zenit.simkl.ids2';
+const wmissKey = () => `zenit.simkl.wmiss:${syncUser()}`;
 
 function readJson<T>(k: string, fallback: T): T {
     try {
@@ -176,6 +181,8 @@ export function mergeSimkl(a?: SimklShared, b?: SimklShared): SimklShared | unde
     const sent = unite(a.sent, b.sent);
     const fav = unite(a.fav, b.fav);
     const imp = unite(a.imp, b.imp);
+    const done = unite(a.done, b.done);
+    if (done) out.done = done;
     if (sent) out.sent = sent;
     if (fav) out.fav = fav;
     if (imp) out.imp = imp;
@@ -194,7 +201,7 @@ export function simklPrint(s?: SimklShared): string {
         const v = Object.values(m ?? {});
         return `${v.length}.${v.reduce((x, y) => Math.max(x, y), 0)}`;
     };
-    return `${s.at}:${s.tok?.e ?? 0}:${n(s.sent)}:${n(s.fav)}:${n(s.imp)}`;
+    return `${s.at}:${s.tok?.e ?? 0}:${n(s.sent)}:${n(s.done)}:${n(s.fav)}:${n(s.imp)}`;
 }
 
 // ---------------------------------------------------------------- estado para las pantallas
@@ -359,6 +366,30 @@ interface SearchHit {
 }
 
 /** Id de Simkl de una peli o serie (o 0 si Simkl no la reconoce). Se recuerda. */
+/** Busca en TMDB (en español) un título de tu lista: su número de TMDB, o 0. */
+async function tmdbSearch(type: 'movie' | 'tv', title: string, year?: string): Promise<number> {
+    if (!ZENIT_TMDB) return 0;
+    const bearer = ZENIT_TMDB.startsWith('eyJ');
+    const url =
+        `https://api.themoviedb.org/3/search/${type}?language=es-ES&query=${encodeURIComponent(title)}` +
+        (year ? `&${type === 'movie' ? 'year' : 'first_air_date_year'}=${year}` : '') +
+        (bearer ? '' : `&api_key=${encodeURIComponent(ZENIT_TMDB)}`);
+    try {
+        const r = await fetch(url, bearer ? { headers: { Authorization: `Bearer ${ZENIT_TMDB}` } } : {});
+        if (!r.ok) return 0;
+        const j = (await r.json()) as { results?: Record<string, unknown>[] };
+        const q = plainTitle(title);
+        const hit = (j.results ?? []).find((x) =>
+            [x.title, x.name, x.original_title, x.original_name].some(
+                (t) => typeof t === 'string' && plainTitle(t) === q
+            )
+        );
+        return Number(hit?.id) || 0;
+    } catch {
+        return 0;
+    }
+}
+
 async function resolve(type: 'movie' | 'tv', raw: string, rawYear?: string, tmdb?: number): Promise<number> {
     const { title, year } = cleanTitle(raw, rawYear);
     const q = plainTitle(title);
@@ -390,6 +421,19 @@ async function resolve(type: 'movie' | 'tv', raw: string, rawYear?: string, tmdb
             const best = same.find((h) => !year || String(h.year) === year) ?? same[0];
             id = best?.ids?.simkl ?? best?.ids?.simkl_id ?? 0;
             if (id) break;
+        }
+    }
+    // Con el título de tu lista (a menudo en español): TMDB lo encuentra y Simkl
+    // lo reconoce por el número de TMDB.
+    if (!id && q) {
+        const found = await tmdbSearch(type, title, year);
+        if (found && found !== tmdb) {
+            const hits = await api<SearchHit[] | SearchHit | null>(
+                'GET',
+                `/search/id?tmdb=${found}&type=${type === 'tv' ? 'show' : 'movie'}`
+            ).catch(() => null);
+            const list = Array.isArray(hits) ? hits : hits ? [hits] : [];
+            id = list.map((h) => h.ids?.simkl ?? h.ids?.simkl_id ?? 0).find(Boolean) ?? 0;
         }
     }
     cache[cacheKey] = id;
@@ -567,6 +611,45 @@ const finished = (p: SimklProgress) => {
     return ratio >= 0.9 || (ratio >= 0.7 && left <= (p.item.kind === 'movie' ? 15 * 60 : 5 * 60));
 };
 
+/** Lo ya enviado, más lo que Simkl no reconoció hace menos de un día. */
+function sentNow(): Record<string, number> {
+    const s = readState();
+    const out: Record<string, number> = { ...(s?.done ?? s?.sent ?? {}) };
+    const wm = readJson<Record<string, number>>(wmissKey(), {});
+    for (const [id, at] of Object.entries(wm)) if (Date.now() - at < RETRY_MISSING) out[id] = at;
+    return out;
+}
+
+/**
+ * Una vez: de lo que envió la primera versión, se queda como enviado solo lo
+ * que Simkl reconoció; lo demás (series con el título en español…) se reintenta.
+ */
+function migrateSent(
+    doc: SimklDoc,
+    state: () => SimklShared,
+    write: (s: SimklShared) => void
+): void {
+    const s = state();
+    const old = readJson<Record<string, number>>(OLD_ID_CACHE, {});
+    const failed = (type: string, raw: string, rawYear?: string, tmdb?: number) => {
+        const { title, year } = cleanTitle(raw, rawYear);
+        return old[`${type}|${plainTitle(title)}|${year ?? ''}|${tmdb ?? ''}`] === 0;
+    };
+    const items = new Map<string, SimklMedia>();
+    for (const p of [...Object.values(doc.positions ?? {}), ...(doc.history ?? [])]) items.set(p.item.id, p.item);
+    const done: Record<string, number> = {};
+    for (const [id, at] of Object.entries(s.sent ?? {})) {
+        const m = items.get(id);
+        if (m?.kind === 'movie' && failed('movie', m.title, m.year, tmdbOf(m))) continue;
+        if (m?.kind === 'episode') {
+            const series = m.seriesTitle || m.parentSeries?.title || '';
+            if (!series || failed('tv', series, m.seriesYear || m.parentSeries?.year)) continue;
+        }
+        done[id] = at;
+    }
+    write({ ...s, done: { ...done, ...(s.done ?? {}) } });
+}
+
 function pendingWatched(doc: SimklDoc, sent: Record<string, number>): SimklProgress[] {
     const byId = new Map<string, SimklProgress>();
     for (const p of [...Object.values(doc.positions ?? {}), ...(doc.history ?? [])])
@@ -577,7 +660,7 @@ function pendingWatched(doc: SimklDoc, sent: Record<string, number>): SimklProgr
     return [...byId.values()].sort((a, b) => a.updated - b.updated);
 }
 
-const tmdbOf = (m: SimklMedia): number | undefined => {
+const tmdbOf = (m: { raw?: Record<string, unknown> }): number | undefined => {
     const v = Number((m.raw ?? {}).tmdb_id ?? (m.raw ?? {}).tmdb);
     return Number.isFinite(v) && v > 0 ? v : undefined;
 };
@@ -605,7 +688,7 @@ export function simklCheckWatched(local: Pick<SimklDoc, 'positions' | 'history'>
         positions: { ...(lastDoc.positions ?? {}), ...(local.positions ?? {}) },
         history: local.history ?? lastDoc.history,
     };
-    if (!pendingWatched(doc, s.sent ?? {}).length) return;
+    if (!pendingWatched(doc, sentNow()).length) return;
     lastDoc = doc;
     void simklRun();
 }
@@ -617,7 +700,7 @@ export function simklNow(): Promise<void> {
 function simklRun(opts: { force?: boolean } = {}): Promise<void> {
     const s = readState();
     if (!s?.tok || kidsNow() || !lastDoc) return Promise.resolve();
-    const fresh = pendingWatched(lastDoc, s.sent ?? {}).length > 0;
+    const fresh = pendingWatched(lastDoc, sentNow()).length > 0;
     if (!opts.force && !fresh && Date.now() - lastRun < EVERY) return Promise.resolve();
     running ??= (async () => {
         ui.busy = true;
@@ -640,7 +723,7 @@ function simklRun(opts: { force?: boolean } = {}): Promise<void> {
 
 async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     const state = () => readState() ?? { at: 0 };
-    const mark = (field: 'sent' | 'fav' | 'imp', ids: (string | number)[]) => {
+    const mark = (field: 'done' | 'fav' | 'imp', ids: (string | number)[]) => {
         if (!ids.length) return;
         const s = state();
         const map = { ...(s[field] ?? {}) };
@@ -651,20 +734,27 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     };
 
     // 1) Lo visto en Zenit → visto en Simkl.
-    const todo = pendingWatched(doc, state().sent ?? {}).slice(0, 150);
+    if (!state().done) migrateSent(doc, state, writeState);
+    const todo = pendingWatched(doc, sentNow()).slice(0, 150);
     if (todo.length) {
         const movies: { ids: { simkl: number }; watched_at: string }[] = [];
         const shows = new Map<number, Map<number, { number: number; watched_at: string }[]>>();
         const done: string[] = [];
+        // Lo que Simkl no reconoce se vuelve a probar al día siguiente.
+        const missed: string[] = [];
         for (const p of todo) {
             const m = p.item;
             const at = new Date(p.updated).toISOString();
             if (m.kind === 'movie') {
                 const id = await resolve('movie', m.title, m.year, tmdbOf(m));
                 if (id) movies.push({ ids: { simkl: id }, watched_at: at });
+                (id ? done : missed).push(m.id);
             } else if (m.episode) {
                 const series = m.seriesTitle || m.parentSeries?.title || '';
-                const id = series ? await resolve('tv', series, m.seriesYear || m.parentSeries?.year) : 0;
+                const id = series
+                    ? await resolve('tv', series, m.seriesYear || m.parentSeries?.year, tmdbOf({ raw: m.parentSeries?.raw }))
+                    : 0;
+                (id ? done : missed).push(m.id);
                 if (id) {
                     const seasons = shows.get(id) ?? new Map();
                     const season = m.season || 1;
@@ -674,8 +764,7 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
                     shows.set(id, seasons);
                 }
             }
-            // Lo que Simkl no reconoce tampoco se reintenta (no cambiaría nada).
-            done.push(m.id);
+            else done.push(m.id);
         }
         if (movies.length || shows.size)
             await api('POST', '/sync/history', {
@@ -689,7 +778,12 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
                       }
                     : {}),
             });
-        mark('sent', done);
+        mark('done', done);
+        if (missed.length) {
+            const wm = readJson<Record<string, number>>(wmissKey(), {});
+            for (const id of missed) wm[id] = Date.now();
+            writeJson(wmissKey(), wm);
+        }
     }
 
     // 2) Lo que hay en Simkl (solo se baja entero si ha cambiado algo allí).
