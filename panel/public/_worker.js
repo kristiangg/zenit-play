@@ -1227,6 +1227,7 @@ async function showLine(env, chat, msg, id) {
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
     [["✏️🔑 Cambiar usuario y contraseña", `cb:${id}`]],
+    [["✉️ Mensajes de bienvenida", `wm:${id}`], ["✉️ De renovación", `wr:${id}`]],
     [[disabled ? "✅ Activar" : "⛔ Desactivar", `${disabled ? "en" : "di"}:${id}`], ["🗑 Borrar", `rm:${id}`]],
     [["🔄 Actualizar", `f:${id}`], ["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]],
   ];
@@ -1290,6 +1291,50 @@ async function doCreate(env, chat, st) {
   await say(env, chat,
     `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
     [[["📄 Ficha", `f:${line.id}`], ["🏠 Menú", "menu"]]]);
+  await sendClientMessages(env, chat, user, pass, exp, false);
+}
+
+// --- mensajes para mandar al cliente (los reenvías con «Ocultar remitente») ---
+// El enlace de invitación del canal es privado: va en el secreto CANAL_URL (el repositorio es público).
+const CLIENT_AGENDA = "https://t.me/AgendaDeportivaES";
+const CLIENT_AYUDA = "@DigitalTVAyudaBot";
+const CLIENT_PIN = "0000";
+async function sendClientMessages(env, chat, user, pass, exp, renew) {
+  const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+  const until = day ? ` hasta el <b>${day}</b>` : "";
+  const datos = [
+    renew ? `✅ <b>¡Renovado! Tu lista IPTV sigue activa</b>${until}` : `📺 <b>Aquí tienes tu lista IPTV</b>, válida${until}`,
+    "",
+    `👤 Usuario: <code>${esc(user)}</code>`,
+    `🔑 Contraseña: <code>${esc(pass)}</code>`,
+    "<i>(respeta mayúsculas y minúsculas)</i>",
+    renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : null,
+    `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
+    "",
+    `📱 <b>¿Qué app uso y cómo la instalo?</b> En el asistente lo tienes todo, paso a paso y con fotos, para tele, TV Box, Fire TV, móvil, iPhone, Mac y Windows:\n👉 ${CLIENT_AYUDA}`,
+    "",
+    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
+  ].filter((x) => x !== null).join("\n");
+  const enlaces = [
+    "📌 <b>Guarda estos enlaces</b>",
+    "",
+    "1️⃣ 📣 <b>Canal de avisos (el más importante, entra sí o sí)</b>\nIncidencias, actualizaciones y novedades del servicio.",
+    `👉 ${env.CANAL_URL || "(falta el secreto CANAL_URL con el enlace del canal)"}`,
+    "",
+    "2️⃣ 🤖 <b>Asistente de ayuda</b>\nQué app usar, cómo instalarla y qué hacer si algo falla, a cualquier hora.",
+    `👉 ${CLIENT_AYUDA}`,
+    "",
+    "3️⃣ ⚽ <b>Agenda deportiva diaria</b> (si te gusta el deporte)",
+    `👉 ${CLIENT_AGENDA}`,
+    "",
+    "🎁 <b>Ventaja por recomendarnos</b>",
+    "Si alguien viene <b>de tu parte</b> y contrata <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes extra GRATIS</b>. Solo tiene que decirme que viene recomendado por ti y yo te amplío la fecha. 🙌",
+    "",
+    "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊",
+  ].join("\n");
+  await say(env, chat, "👇 <b>Mensajes para el cliente</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).");
+  await say(env, chat, datos);
+  if (!renew) await say(env, chat, enlaces);
 }
 
 // --- cambios sobre una línea ---
@@ -1435,6 +1480,10 @@ async function onButton(env, chat, msg, data) {
 
   // Ficha de un cliente
   if (a === "e") return showExtend(env, chat, msg, b);
+  if (a === "wm" || a === "wr") {
+    const l = await xmLine(env, b);
+    return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr");
+  }
   if (a === "ep") {
     let info = "";
     try {
@@ -1450,6 +1499,8 @@ async function onButton(env, chat, msg, data) {
       const j = await xm(env, "extend_line", { id: b, package: c }, true);
       const exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
       await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.`);
+      const l = await xmLine(env, b).catch(() => null);
+      if (l) await sendClientMessages(env, chat, l.username, l.password, exp || Number(l.exp_date), true);
     } catch (e) { await say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`); }
     return showLine(env, chat, null, b);
   }

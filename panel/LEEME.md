@@ -124,6 +124,12 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
    `npx wrangler pages secret put BOT_CHAT_ID --project-name zenit-play-app` (varios, separados por comas) y
    vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
 
+**Mensajes para el cliente**: al crear un cliente el bot te deja dos mensajes listos (datos + enlaces: canal, asistente
+@DigitalTVAyudaBot, agenda y ventaja por recomendación); al extender, el de renovación. También desde la ficha
+(«✉️ Mensajes de bienvenida» / «✉️ De renovación»). Reenvíalos con «Ocultar remitente». El enlace de invitación del
+canal va en un secreto (no en el código, que es público):
+`npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
+
 Comandos: /crear, /demo, /clientes, /caducan, /extender, /estado, /buscar, /saldo, /menu. La lista sale ordenada por lo
 que le queda a cada línea (primero las caducadas) y dice cuántos están viendo ahora.
 
