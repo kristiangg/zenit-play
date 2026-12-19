@@ -9,6 +9,10 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- 🔗 Simkl: ahora sí pasan a favoritos tus «Pendientes» de Simkl que estén en tu lista (antes casi no encontraba ninguno).
+
+## Compilación 43
+
 - [tele] 👤 Nuevo «Mi cuenta» en el menú: perfiles, Simkl, tus datos y Buscar actualizaciones. «Descargas» queda solo para descargas y grabaciones.
 
 ## Compilación 42

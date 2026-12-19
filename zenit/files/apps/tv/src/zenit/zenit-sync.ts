@@ -541,11 +541,13 @@ export function installSync(): void {
         ).__zenitTv;
         const items = (await tv?.allTitles?.(kind)) ?? [];
         return items.map((m) => {
-            const tmdb = Number((m.raw as Record<string, unknown>)?.tmdb_id);
+            // Las listas Xtream lo traen como tmdb_id o tmdb (en series, el id de TMDB de la serie).
+            const raw = (m.raw ?? {}) as Record<string, unknown>;
+            const tmdb = Number(raw.tmdb_id ?? raw.tmdb);
             return {
                 title: m.title,
                 year: m.year,
-                ...(kind === 'movie' && tmdb > 0 ? { tmdb } : {}),
+                ...(tmdb > 0 ? { tmdb } : {}),
                 add: async () => {
                     const now = (window as unknown as { __zenitTv?: typeof tv }).__zenitTv;
                     if (!now?.favorite || !now.isFavorite) return false;

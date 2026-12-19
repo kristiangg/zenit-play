@@ -81,8 +81,10 @@ export type SimklCatalog = (kind: 'movie' | 'series') => Promise<SimklCandidate[
 // ---------------------------------------------------------------- guardado local
 
 const key = () => `zenit.simkl:${syncUser()}`;
-const libKey = () => `zenit.simkl.lib:${syncUser()}`;
-const missKey = () => `zenit.simkl.miss:${syncUser()}`;
+// «2»: la primera versión bajaba la biblioteca sin títulos (ids_only) y daba por
+// no encontrado casi todo; con claves nuevas se vuelve a mirar todo.
+const libKey = () => `zenit.simkl.lib2:${syncUser()}`;
+const missKey = () => `zenit.simkl.miss2:${syncUser()}`;
 const ID_CACHE = 'zenit.simkl.ids';
 
 function readJson<T>(k: string, fallback: T): T {
@@ -392,7 +394,7 @@ async function library(force: boolean): Promise<Lib> {
     const act = await api<{ all?: string } | null>('GET', '/sync/activities').catch(() => null);
     const stamp = act?.all ?? '';
     if (saved && !force && stamp && saved.act === stamp) return saved;
-    const all = (await api<AllItems | null>('GET', '/sync/all-items/?extended=ids_only')) ?? {};
+    const all = (await api<AllItems | null>('GET', '/sync/all-items/')) ?? {};
     const items: LibItem[] = [];
     const push = (k: 'movie' | 'show', status: string | undefined, e?: SimklEntity) => {
         if (!e?.ids?.simkl) return;
