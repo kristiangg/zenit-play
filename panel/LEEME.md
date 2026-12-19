@@ -126,3 +126,33 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
 
 Comandos: /crear, /demo, /clientes, /caducan, /extender, /estado, /buscar, /saldo, /menu. La lista sale ordenada por lo
 que le queda a cada línea (primero las caducadas) y dice cuántos están viendo ahora.
+
+## Bot de ayuda para clientes
+
+Bot de Telegram **público** (aparte del de altas) para que tus clientes resuelvan solos las dudas de siempre, con
+botones: 🚨 avisos de incidencias, 🛠 «Tengo un problema» (cortes, una peli que no se ve en Ibérica o Zenit, no
+me deja entrar), 📱 qué app usar según el servicio (IPTV o P2PTV) y el aparato, ⬇ cómo instalar cada app paso a
+paso con fotos (Downloader, MaxPlayer con su vídeo, VLC en Ibérica), la guía de Zenit Play y 💬 hablar con
+Digital TV Premium (@digitaltvpremiumtv). No guarda nada de quien lo usa y no habla con ningún proveedor.
+
+Las fotos y el vídeo están en `public/ayuda/` (Telegram los coge de la web del panel). Los textos, códigos de
+Downloader y enlaces están en `_worker.js`, sección «bot de ayuda para clientes».
+
+**Avisos**: en el bot de altas, botón **📣 Avisos a clientes** (o `/avisos`) → «➕ Nuevo aviso» y escribes el texto.
+En el bot de ayuda el botón pasa a «🚨 Avisos ahora (1)». Cuando se arregle, pulsa «✅ Resuelto» y vuelve a
+«✅ Avisos: todo funciona».
+
+Ponerlo en marcha (una vez):
+
+1. En Telegram, **@BotFather** → `/newbot` → nombre (p. ej. «Ayuda Digital TV Premium») y usuario (acabado en
+   `bot`) → copia el token. Ahí mismo puedes ponerle foto con `/setuserpic`.
+2. En Terminal, dentro de la carpeta del panel:
+   ```
+   npx wrangler pages secret put AYUDA_TOKEN --project-name zenit-play-app    # el token del bot de ayuda
+   npx wrangler pages deploy --branch main
+   ```
+3. Abre en el navegador `https://zenit-play-app.pages.dev/api/ayuda/setup?secret=<tu BOT_SECRET>` (el mismo
+   BOT_SECRET del bot de altas). Debe decir «activado».
+4. Fija el enlace del bot (`https://t.me/<usuario del bot>`) en tu canal y mándalo cuando alguien pregunte.
+
+Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.

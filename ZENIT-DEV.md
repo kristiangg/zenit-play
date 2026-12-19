@@ -22,6 +22,10 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
   eligió el 18-12-2026 frente a montarlo en su Mac o en un servidor): el bot de Telegram de altas del panel
   (`handleBot` en `_worker.js`), que con sus secretos habla con Ibérica (API Xtream-Masters) y MaxPlayer y crea
   usuarios en Zenit con `ZENIT_KEY`. Cómo se activa: `panel/LEEME.md`.
+- Bot de ayuda para clientes (`handleAyuda` en `_worker.js`, ruta /api/ayuda, secreto `AYUDA_TOKEN`, fotos en
+  `panel/public/ayuda/`): público, solo menús y avisos (KV `ayuda:avisos`, se ponen desde el bot de altas «📣 Avisos a
+  clientes»). No habla con proveedores ni guarda nada de quien lo usa. Si cambian apps o códigos de Downloader, cambiarlos
+  ahí (`DL_APPS` y pantallas `ap:*`).
 - No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
 - No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, R2/Dropbox,
   contraseña del panel). Nunca pedirlos por chat.
