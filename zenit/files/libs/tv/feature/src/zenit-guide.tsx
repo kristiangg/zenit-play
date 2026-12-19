@@ -22,6 +22,7 @@ const TIPS: [string, string][] = [
     ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
     ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y elige las categorías de peques y su tiempo al día (el modo peques es un perfil de peques).'],
     ['🗑', 'En Historial puedes borrar una cosa, varias o todo.'],
+    ['🔗', 'Si usas Simkl o Sofa Time: en Descargas → Mi cuenta, «Vincular con Simkl». Lo que veas se marca allí y favoritos y pendientes se comparten.'],
 ];
 
 export function ZenitGuide() {

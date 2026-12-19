@@ -1077,3 +1077,12 @@ html.zenit-video-fs #zenit-net-toast {
 .zenit-update-news li {
     margin: 4px 0;
 }
+
+/* Simkl: el código para simkl.com/pin, grande para leerlo desde el sofá. */
+.zenit-simkl-code {
+    font-size: 2.6em;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: #f5c451;
+    margin: 8px 0;
+}

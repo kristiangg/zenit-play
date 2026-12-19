@@ -44,6 +44,16 @@ import {
     syncUser,
     type Profiles,
 } from '../../../web/src/zenit-profiles';
+import {
+    setSimklCatalog,
+    simklAfterSync,
+    simklCancelLink,
+    simklLink,
+    simklNow,
+    simklStatus,
+    simklUnlink,
+    type SimklDoc,
+} from '../../../web/src/zenit-simkl';
 
 interface Repo {
     data: UserData;
@@ -384,6 +394,8 @@ async function syncProfile(repo: Repo): Promise<void> {
         if (main) applyRemoteProfiles(merged.profiles);
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
+        // Simkl (si este perfil lo ha vinculado), en segundo plano.
+        simklAfterSync(merged as unknown as SimklDoc);
         if (replace || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
@@ -500,6 +512,49 @@ export function installSync(): void {
             dirty = true;
             schedulePush();
         });
+    // Simkl: lo usa Descargas → Mi cuenta (zenit-account.tsx).
+    (window as unknown as { __zenitSimkl?: unknown }).__zenitSimkl = {
+        status: simklStatus,
+        link: simklLink,
+        cancel: simklCancelLink,
+        unlink: () => {
+            simklUnlink();
+            dirty = true;
+            schedulePush();
+        },
+        // Primero sube y baja lo de los demás aparatos, luego habla con Simkl.
+        now: async () => {
+            await sync();
+            await simklNow();
+        },
+    };
+    // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.
+    setSimklCatalog(async (kind) => {
+        const tv = (
+            window as unknown as {
+                __zenitTv?: {
+                    allTitles?: (kind: 'movie' | 'series') => Promise<Media[]>;
+                    favorite?: (item: Media) => Promise<void> | void;
+                    isFavorite?: (item: Media) => boolean;
+                };
+            }
+        ).__zenitTv;
+        const items = (await tv?.allTitles?.(kind)) ?? [];
+        return items.map((m) => {
+            const tmdb = Number((m.raw as Record<string, unknown>)?.tmdb_id);
+            return {
+                title: m.title,
+                year: m.year,
+                ...(kind === 'movie' && tmdb > 0 ? { tmdb } : {}),
+                add: async () => {
+                    const now = (window as unknown as { __zenitTv?: typeof tv }).__zenitTv;
+                    if (!now?.favorite || !now.isFavorite) return false;
+                    if (!now.isFavorite(m)) await now.favorite(m);
+                    return true;
+                },
+            };
+        });
+    });
     w.__zenitSync = {
         get last() {
             return status.last;

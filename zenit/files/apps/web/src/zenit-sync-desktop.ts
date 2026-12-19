@@ -42,6 +42,7 @@ import {
     syncUser,
     type Profiles,
 } from './zenit-profiles';
+import { setSimklCatalog, simklAfterSync, type SimklDoc } from './zenit-simkl';
 
 // ---------------------------------------------------------------- formato común (igual que la tele)
 
@@ -575,6 +576,8 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
         if (main) applyRemoteProfiles(merged.profiles);
         applyRemoteChoices(merged.sports);
         applyRemoteExtras(merged);
+        // Simkl (si este perfil lo ha vinculado), en segundo plano.
+        simklAfterSync(merged as unknown as SimklDoc);
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', syncUser());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
@@ -663,6 +666,34 @@ export function installDesktopSync(): void {
             orgTimer = setTimeout(() => void syncDesktop(), 20_000);
         });
     setInterval(() => void syncDesktop(), SYNC_EVERY);
+    // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.
+    setSimklCatalog(async (kind) => {
+        const api = db() as (DesktopDb & {
+            dbGetContent?(id: string, type: string): Promise<(ContentRow & { xtream_id?: number })[]>;
+        }) | undefined;
+        const pid = playlistId();
+        if (!api?.dbGetContent || !pid) return [];
+        const rows = (await api.dbGetContent(pid, kind).catch(() => [])) ?? [];
+        let favs: Set<number> | null = null;
+        return rows
+            .filter((r) => r && r.id && r.title)
+            .map((r) => ({
+                title: r.title!,
+                add: async () => {
+                    favs ??= new Set(
+                        ((await api.dbGetFavorites(pid).catch(() => [])) ?? []).map((f) => f.xtream_id)
+                    );
+                    if (r.xtream_id != null && favs.has(r.xtream_id)) return true;
+                    return api
+                        .dbAddFavorite(r.id, pid)
+                        .then(() => {
+                            if (r.xtream_id != null) favs!.add(r.xtream_id);
+                            return true;
+                        })
+                        .catch(() => false);
+                },
+            }));
+    });
     let lastFocus = 0;
     window.addEventListener('focus', () => {
         if (Date.now() - lastFocus < 10 * 60_000) return;

@@ -1486,7 +1486,7 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..1684271 100644
+index b75e1bd..00248a6 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
 @@ -29,6 +29,10 @@ import { slimXtreamRows } from './xtream-rows';
@@ -1574,7 +1574,32 @@ index b75e1bd..1684271 100644
          const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
          return {
              items: sorted
-@@ -267,14 +311,32 @@ export class XtreamProvider implements ProviderClient {
+@@ -182,6 +226,24 @@ export class XtreamProvider implements ProviderClient {
+             categories,
+         };
+     }
++    /** Zenit Play: todas las pelis o series (sin lo oculto), para pasar a favoritos los pendientes de Simkl. */
++    async zenitAll(kind: 'movie' | 'series', signal: AbortSignal): Promise<Media[]> {
++        const type = kind === 'movie' ? 'vod' : kind;
++        const data = await this.lists.get(type, false, signal);
++        let rows = this.order.rows(
++            type,
++            data,
++            { kind, category: '', query: '', sort: 'recent' },
++            () => !signal.aborted
++        ) as Row[];
++        const org = (
++            globalThis as unknown as {
++                __zenitOrg?: { items(kind: string, category: string, rows: Row[], all: () => Row[]): Row[] };
++            }
++        ).__zenitOrg;
++        if (org) rows = org.items(kind, '', rows, () => rows);
++        return rows.map((raw) => this.media(raw, kind));
++    }
+     async details(item: Media, signal: AbortSignal): Promise<Media> {
+         if (item.kind === 'episode') return item;
+         const result = (await this.client.request(
+@@ -267,14 +329,32 @@ export class XtreamProvider implements ProviderClient {
                          : this.client.formats[0]
                  ),
              };
@@ -1682,7 +1707,7 @@ index eae893f..11ef978 100644
              </section>
          </section>
 diff --git a/libs/tv/feature/src/app.tsx b/libs/tv/feature/src/app.tsx
-index efdee1c..7a19e85 100644
+index efdee1c..e0b9736 100644
 --- a/libs/tv/feature/src/app.tsx
 +++ b/libs/tv/feature/src/app.tsx
 @@ -13,13 +13,16 @@ import { usePlayerControls } from './player-controls';
@@ -1711,7 +1736,7 @@ index efdee1c..7a19e85 100644
          controls: {},
          scroll: {},
      });
-@@ -94,6 +97,73 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -94,6 +97,80 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
              document.removeEventListener('scroll', position, true);
          };
      });
@@ -1758,6 +1783,13 @@ index efdee1c..7a19e85 100644
 +            }
 +            return out;
 +        },
++        // Simkl (zenit-simkl.ts): todas las pelis o series de la lista.
++        allTitles: async (kind: 'movie' | 'series') => {
++            const client = tv.guideClient as
++                | { zenitAll?: (kind: 'movie' | 'series', signal: AbortSignal) => Promise<Media[]> }
++                | undefined;
++            return (await client?.zenitAll?.(kind, new AbortController().signal)) ?? [];
++        },
 +        // Para "mantener OK = favorito" en carátulas y canales.
 +        favorite: (item: Media) => tv.favorite(item),
 +        isFavorite: (item: Media) => tv.isFavorite(item),
@@ -1785,7 +1817,7 @@ index efdee1c..7a19e85 100644
      const r = tv.route;
      const vod = useVodSequence(tv);
      const feature = useHomeFeature(
-@@ -245,7 +315,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -245,7 +322,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          detailsBusy={seriesDetails.busy || homeActions.pending}
                      />
                  ) : r.view === 'sources' ? (
@@ -1795,7 +1827,7 @@ index efdee1c..7a19e85 100644
                  ) : r.view === 'settings' ? (
                      <Settings
                          tv={tv}
-@@ -261,6 +332,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
+@@ -261,6 +339,8 @@ export function TvApp({ buildInfo }: { buildInfo: TvBuildInfo }) {
                          openGuide={overlay.openGuide}
                          openGrid={overlay.openGrid}
                      />

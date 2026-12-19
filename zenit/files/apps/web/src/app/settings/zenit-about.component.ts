@@ -7,6 +7,14 @@ import { familyApi } from '../../family-config';
 import { expiryText } from '../../zenit-expiry';
 import { ZENIT_ARCH, ZENIT_BUILD } from '../../zenit-build';
 import { activeProfile, autoProfile, profiles } from '../../zenit-profiles';
+import {
+    simklCancelLink,
+    simklLink,
+    simklNow,
+    simklStatus,
+    simklUnlink,
+    type SimklStatus,
+} from '../../zenit-simkl';
 
 @Component({
     selector: 'app-zenit-about',
@@ -36,6 +44,47 @@ import { activeProfile, autoProfile, profiles } from '../../zenit-profiles';
                             <button type="button" class="ghost" (click)="chooseAuto()">Al abrir la app…</button>
                         }
                     </div>
+                </div>
+            }
+            @if (desktop && !profile().kids) {
+                <div class="settings-card zabout__profiles">
+                    <h4>Simkl (Sofa Time y otras apps)</h4>
+                    @if (simkl().code; as code) {
+                        <p class="zabout__hint zabout__hint--top">
+                            Entra en <strong>{{ code.url }}</strong> con tu cuenta de Simkl y escribe este código:
+                        </p>
+                        <p class="zabout__code">{{ code.user }}</p>
+                        <div class="zabout__row">
+                            <button type="button" (click)="openPin(code.url)">Abrir {{ code.url }}</button>
+                            <button type="button" class="ghost" (click)="cancelSimkl()">Cancelar</button>
+                        </div>
+                    } @else if (simkl().linked) {
+                        <p class="zabout__hint zabout__hint--top">
+                            Vinculado{{ simkl().name ? ' con ' + simkl().name : '' }} en este perfil. Lo que acabes
+                            de ver se marca como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que
+                            pongas en «Pendientes» (si está en tu lista) aparece en favoritos. Nunca se borra nada.
+                            {{ simkl().busy ? ' · Sincronizando…' : simklWhen() }}
+                        </p>
+                        @if (simkl().error) {
+                            <p class="zabout__hint zabout__hint--top">⚠️ {{ simkl().error }}</p>
+                        }
+                        <div class="zabout__row">
+                            <button type="button" [disabled]="simkl().busy" (click)="syncSimkl()">Sincronizar ahora</button>
+                            <button type="button" class="ghost" (click)="unlinkSimkl()">Desvincular</button>
+                        </div>
+                    } @else {
+                        <p class="zabout__hint zabout__hint--top">
+                            Si usas Simkl, o Sofa Time conectado a Simkl, puedes enlazar este perfil: lo que veas
+                            aquí se marca como visto allí y los favoritos y pendientes se comparten. Es opcional y
+                            no afecta a la reproducción.
+                        </p>
+                        @if (simkl().error) {
+                            <p class="zabout__hint zabout__hint--top">⚠️ {{ simkl().error }}</p>
+                        }
+                        <div class="zabout__row">
+                            <button type="button" (click)="linkSimkl()">Vincular con Simkl</button>
+                        </div>
+                    }
                 </div>
             }
             <div class="settings-card">
@@ -75,6 +124,7 @@ import { activeProfile, autoProfile, profiles } from '../../zenit-profiles';
         .zabout__profiles { margin-bottom: 14px; }
         .zabout__profiles h4 { margin: 0 0 6px; }
         .zabout__hint--top { margin: 0 0 12px; }
+        .zabout__code { font-size: 2em; font-weight: 800; letter-spacing: 0.12em; color: #f5c451; margin: 4px 0 14px; }
     `,
 })
 export class ZenitAboutComponent implements OnDestroy {
@@ -94,13 +144,50 @@ export class ZenitAboutComponent implements OnDestroy {
         );
     };
 
+    readonly simkl = signal<SimklStatus>(simklStatus());
+    private readonly refreshSimkl = () => this.simkl.set(simklStatus());
+
     constructor() {
         this.refresh();
         window.addEventListener('zenit-profiles-changed', this.refresh);
+        window.addEventListener('zenit-profiles-changed', this.refreshSimkl);
+        window.addEventListener('zenit-simkl-state', this.refreshSimkl);
     }
 
     ngOnDestroy(): void {
         window.removeEventListener('zenit-profiles-changed', this.refresh);
+        window.removeEventListener('zenit-profiles-changed', this.refreshSimkl);
+        window.removeEventListener('zenit-simkl-state', this.refreshSimkl);
+    }
+
+    simklWhen(): string {
+        const last = this.simkl().last;
+        return last
+            ? ` · Última vez: ${new Date(last).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
+            : '';
+    }
+
+    linkSimkl(): void {
+        void simklLink();
+    }
+
+    cancelSimkl(): void {
+        simklCancelLink();
+    }
+
+    openPin(url: string): void {
+        window.open(`https://${url}`, '_blank', 'noopener');
+    }
+
+    async syncSimkl(): Promise<void> {
+        // Primero lo de los demás aparatos, luego Simkl.
+        await (await import('../../zenit-sync-desktop')).syncDesktop();
+        await simklNow();
+    }
+
+    unlinkSimkl(): void {
+        if (!confirm('¿Desvincular Simkl en este perfil? No se borra nada ni aquí ni en Simkl.')) return;
+        simklUnlink();
     }
 
     async changeProfile(): Promise<void> {

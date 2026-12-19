@@ -4,6 +4,7 @@
  * servidor, usuario o contraseña del proveedor.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { restoreFocus } from '@iptvnator/tv/ui';
 import type { TvModel } from './use-tv';
 import { DownloadsList } from './zenit-downloads-view';
 import { RecordingsList } from './zenit-recordings-view';
@@ -83,6 +84,136 @@ function ProfilesBlock() {
     );
 }
 
+interface ZenitSimklApi {
+    status(): {
+        linked: boolean;
+        name: string;
+        busy: boolean;
+        error: string;
+        last: number;
+        code?: { user: string; url: string };
+    };
+    link(): Promise<boolean>;
+    cancel(): void;
+    unlink(): void;
+    now(): Promise<void>;
+}
+
+/** Simkl (y con él Sofa Time…): apps/web/src/zenit-simkl.ts. */
+function SimklBlock() {
+    const [, setRev] = useState(0);
+    const [confirming, setConfirming] = useState(false);
+    // Si el botón con el foco desaparece (sale el código, se vincula…), el
+    // foco pasa al botón principal del bloque para no dejar el mando perdido.
+    const keepFocus = () => {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active !== document.body && active.isConnected) return;
+        const api = (window as unknown as { __zenitSimkl?: ZenitSimklApi }).__zenitSimkl;
+        const st = api?.status();
+        restoreFocus(st?.code ? 'zenit:simkl-cancel' : st?.linked ? 'zenit:simkl-now' : 'zenit:simkl-link');
+    };
+    useEffect(() => {
+        const bump = () => {
+            setRev((n) => n + 1);
+            setTimeout(keepFocus, 50);
+        };
+        window.addEventListener('zenit-simkl-state', bump);
+        window.addEventListener('zenit-profiles-changed', bump);
+        return () => {
+            window.removeEventListener('zenit-simkl-state', bump);
+            window.removeEventListener('zenit-profiles-changed', bump);
+        };
+    }, []);
+    const api = (window as unknown as { __zenitSimkl?: ZenitSimklApi }).__zenitSimkl;
+    if (!api) return null;
+    const st = api.status();
+    const when = st.last
+        ? new Date(st.last).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+        : '';
+    return (
+        <>
+            <h2>Simkl (Sofa Time y otras apps)</h2>
+            {st.code ? (
+                <>
+                    <p class="muted">
+                        En el móvil o el ordenador entra en <strong>{st.code.url}</strong> con tu cuenta de
+                        Simkl y escribe este código:
+                    </p>
+                    <p class="zenit-simkl-code">{st.code.user}</p>
+                    <p class="muted">Esperando a que des permiso…</p>
+                    <div class="zenit-account-actions">
+                        <button data-focus="zenit:simkl-cancel" onClick={() => api.cancel()}>
+                            Cancelar
+                        </button>
+                    </div>
+                </>
+            ) : st.linked ? (
+                <>
+                    <p class="muted">
+                        Vinculado{st.name ? ` con ${st.name}` : ''} en este perfil. Lo que acabes de ver se marca
+                        como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que pongas en
+                        «Pendientes» (si está en tu lista) aparece en favoritos. Nunca se borra nada.
+                        {st.busy ? ' · Sincronizando…' : when ? ` · Última vez: ${when}` : ''}
+                    </p>
+                    {st.error ? <p class="muted">⚠️ {st.error}</p> : null}
+                    <div class="zenit-account-actions">
+                        <button data-focus="zenit:simkl-now" onClick={() => void api.now()}>
+                            Sincronizar ahora
+                        </button>
+                        {confirming ? (
+                            <>
+                                <button
+                                    data-focus="zenit:simkl-unlink-yes"
+                                    onClick={() => {
+                                        api.unlink();
+                                        setConfirming(false);
+                                        setTimeout(keepFocus, 50);
+                                    }}
+                                >
+                                    Sí, desvincular
+                                </button>
+                                <button
+                                    data-focus="zenit:simkl-unlink-no"
+                                    onClick={() => {
+                                        setConfirming(false);
+                                        restoreFocus('zenit:simkl-unlink');
+                                    }}
+                                >
+                                    Cancelar
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                data-focus="zenit:simkl-unlink"
+                                onClick={() => {
+                                    setConfirming(true);
+                                    restoreFocus('zenit:simkl-unlink-no');
+                                }}
+                            >
+                                Desvincular
+                            </button>
+                        )}
+                    </div>
+                </>
+            ) : (
+                <>
+                    <p class="muted">
+                        Si usas Simkl, o Sofa Time conectado a Simkl, puedes enlazar este perfil: lo que veas aquí
+                        se marca como visto allí y los favoritos y pendientes se comparten. Es opcional y no
+                        afecta a la reproducción.
+                    </p>
+                    {st.error ? <p class="muted">⚠️ {st.error}</p> : null}
+                    <div class="zenit-account-actions">
+                        <button data-focus="zenit:simkl-link" onClick={() => void api.link()}>
+                            Vincular con Simkl
+                        </button>
+                    </div>
+                </>
+            )}
+        </>
+    );
+}
+
 export function ZenitAccount({ tv }: { tv: TvModel }) {
     const [confirming, setConfirming] = useState(false);
     const [, setProfileRev] = useState(0);
@@ -140,6 +271,7 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
             <DownloadsList tv={tv} />
             <RecordingsList />
             <ProfilesBlock />
+            <SimklBlock />
             <h2>Mi cuenta</h2>
             <p class="muted">
                 Tu lista la gestiona Zenit Play: no hace falta configurar nada.

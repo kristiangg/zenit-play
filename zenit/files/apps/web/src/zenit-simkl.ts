@@ -1,0 +1,708 @@
+/**
+ * Zenit Play: enlace con Simkl (y, a través de Simkl, con Sofa Time y otras
+ * apps de seguimiento). Común a la tele, Mac y Windows.
+ *
+ * - Cada perfil vincula SU cuenta de Simkl con un código (simkl.com/pin).
+ * - Lo que se acaba de ver en Zenit se marca como visto en Simkl.
+ * - Los favoritos de pelis y series pasan a «Pendientes» (Plan to Watch) de
+ *   Simkl si allí no están ya en ninguna lista.
+ * - Lo que hay en «Pendientes» de Simkl y está en tu lista pasa a favoritos.
+ * - Nunca se borra nada en ningún lado: quitar algo aquí no lo quita en Simkl
+ *   ni al revés.
+ *
+ * El vínculo (el permiso que da Simkl) va dentro del documento sincronizado y
+ * cifrado del perfil, así basta con vincular en un aparato. Todo va directo
+ * del aparato a Simkl: el panel no ve nada. Se habla con Simkl después de cada
+ * sincronización y como mucho cada 15 min (sus normas), salvo cuando hay algo
+ * recién visto o se pide a mano.
+ */
+import { activeProfile, syncUser } from './zenit-profiles';
+
+const CLIENT_ID = 'eefe5ee5a16265fe3b762605df4518bc049ac2d2a1e832da34f3cacebaeb7cd2';
+const API = 'https://api.simkl.com';
+const QUERY = `client_id=${CLIENT_ID}&app-name=zenit-play&app-version=1.0`;
+const EVERY = 15 * 60 * 1000;
+const RETRY_MISSING = 7 * 86400e3;
+const MAP_MAX = 3000;
+
+// ---------------------------------------------------------------- formato (igual en todas las apps)
+
+/** Lo mínimo que hace falta de un elemento del documento sincronizado. */
+export interface SimklMedia {
+    id: string;
+    kind: string;
+    title: string;
+    year?: string;
+    seriesTitle?: string;
+    seriesYear?: string;
+    season?: number;
+    episode?: number;
+    parentSeries?: { title?: string; year?: string };
+    raw?: Record<string, unknown>;
+}
+export interface SimklProgress {
+    item: SimklMedia;
+    seconds: number;
+    duration: number;
+    updated: number;
+    watched?: boolean;
+    reset?: boolean;
+}
+export interface SimklDoc {
+    favorites: Record<string, { on: boolean; at: number; media?: SimklMedia }>;
+    positions: Record<string, SimklProgress>;
+    history: SimklProgress[];
+}
+
+/** Lo que va en el documento sincronizado del perfil. */
+export interface SimklShared {
+    /** Hora del último vincular / desvincular (gana la más reciente). */
+    at: number;
+    tok?: { a: string; r: string; e: number } | null;
+    name?: string;
+    /** Vistos ya enviados (id → hora). */
+    sent?: Record<string, number>;
+    /** Favoritos ya tratados (id → hora). */
+    fav?: Record<string, number>;
+    /** Pendientes de Simkl ya pasados a favoritos (id de Simkl → hora). */
+    imp?: Record<string, number>;
+}
+
+/** Un título del catálogo de este aparato, para pasar pendientes a favoritos. */
+export interface SimklCandidate {
+    title: string;
+    year?: string | number;
+    tmdb?: number;
+    /** Lo pone en favoritos (false si no se ha podido). */
+    add(): Promise<boolean>;
+}
+export type SimklCatalog = (kind: 'movie' | 'series') => Promise<SimklCandidate[]>;
+
+// ---------------------------------------------------------------- guardado local
+
+const key = () => `zenit.simkl:${syncUser()}`;
+const libKey = () => `zenit.simkl.lib:${syncUser()}`;
+const missKey = () => `zenit.simkl.miss:${syncUser()}`;
+const ID_CACHE = 'zenit.simkl.ids';
+
+function readJson<T>(k: string, fallback: T): T {
+    try {
+        return (JSON.parse(localStorage.getItem(k) || 'null') as T) ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+function writeJson(k: string, value: unknown): void {
+    try {
+        if (value === undefined) localStorage.removeItem(k);
+        else localStorage.setItem(k, JSON.stringify(value));
+    } catch {
+        /* sin espacio */
+    }
+}
+
+const readState = (): SimklShared | undefined => readJson<SimklShared | undefined>(key(), undefined);
+function writeState(s: SimklShared, local = true): void {
+    writeJson(key(), s);
+    window.dispatchEvent(new Event('zenit-simkl-state'));
+    // Cambio de aquí: que se suba con la sincronización.
+    if (local) window.dispatchEvent(new Event('zenit-simkl-changed'));
+}
+
+function capped(map: Record<string, number>): Record<string, number> {
+    const entries = Object.entries(map);
+    if (entries.length <= MAP_MAX) return map;
+    entries.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    const out: Record<string, number> = {};
+    for (const [k, v] of entries.slice(0, MAP_MAX)) out[k] = v;
+    return out;
+}
+function unite(a?: Record<string, number>, b?: Record<string, number>) {
+    if (!a && !b) return undefined;
+    const out: Record<string, number> = { ...(a ?? {}) };
+    for (const [k, v] of Object.entries(b ?? {})) if (!(k in out) || v > out[k]) out[k] = v;
+    return capped(out);
+}
+
+export function localSimkl(): SimklShared | undefined {
+    return readState();
+}
+
+export function mergeSimkl(a?: SimklShared, b?: SimklShared): SimklShared | undefined {
+    if (!a) return b;
+    if (!b) return a;
+    const link = (b.at ?? 0) > (a.at ?? 0) ? b : a;
+    const out: SimklShared = { at: link.at, tok: link.tok ?? null, name: link.name ?? '' };
+    // Mismo vínculo en los dos con distinto permiso: el que caduque más tarde.
+    if (a.at === b.at && a.tok && b.tok) out.tok = a.tok.e >= b.tok.e ? a.tok : b.tok;
+    const sent = unite(a.sent, b.sent);
+    const fav = unite(a.fav, b.fav);
+    const imp = unite(a.imp, b.imp);
+    if (sent) out.sent = sent;
+    if (fav) out.fav = fav;
+    if (imp) out.imp = imp;
+    return out;
+}
+
+export function applyRemoteSimkl(remote?: SimklShared): void {
+    if (!remote) return;
+    const merged = mergeSimkl(readState(), remote)!;
+    if (simklPrint(merged) !== simklPrint(readState())) writeState(merged, false);
+}
+
+export function simklPrint(s?: SimklShared): string {
+    if (!s) return '';
+    const n = (m?: Record<string, number>) => {
+        const v = Object.values(m ?? {});
+        return `${v.length}.${v.reduce((x, y) => Math.max(x, y), 0)}`;
+    };
+    return `${s.at}:${s.tok?.e ?? 0}:${n(s.sent)}:${n(s.fav)}:${n(s.imp)}`;
+}
+
+// ---------------------------------------------------------------- estado para las pantallas
+
+export interface SimklStatus {
+    linked: boolean;
+    name: string;
+    busy: boolean;
+    error: string;
+    last: number;
+    /** Mientras se vincula: el código y dónde meterlo. */
+    code?: { user: string; url: string };
+}
+const ui = { busy: false, error: '', last: 0, code: undefined as SimklStatus['code'] };
+const kidsNow = () => !!activeProfile()?.kids;
+
+export function simklStatus(): SimklStatus {
+    const s = readState();
+    return {
+        linked: !!s?.tok,
+        name: s?.name ?? '',
+        busy: ui.busy,
+        error: ui.error,
+        last: ui.last,
+        code: ui.code,
+    };
+}
+const changed = () => window.dispatchEvent(new Event('zenit-simkl-state'));
+
+// ---------------------------------------------------------------- Simkl
+
+class SimklError extends Error {
+    constructor(
+        message: string,
+        readonly status = 0
+    ) {
+        super(message);
+    }
+}
+
+async function form(path: string, data: Record<string, string>) {
+    const res = await fetch(`${API}${path}?${QUERY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: Object.entries(data)
+            .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+            .join('&'),
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { status: res.status, body };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let tokenPromise: Promise<string> | null = null;
+/** El permiso vigente (lo renueva si va a caducar). */
+function token(): Promise<string> {
+    tokenPromise ??= (async () => {
+        const s = readState();
+        if (!s?.tok) throw new SimklError('Sin vincular');
+        if (s.tok.e - Date.now() > 86400e3) return s.tok.a;
+        const { status, body } = await form('/oauth2/token', {
+            grant_type: 'refresh_token',
+            client_id: CLIENT_ID,
+            refresh_token: s.tok.r,
+        });
+        const a = typeof body.access_token === 'string' ? body.access_token : '';
+        if (!a) {
+            // Aún vale un rato: se usa y se reintenta renovar la próxima vez.
+            if (s.tok.e > Date.now() && status !== 400 && status !== 401) return s.tok.a;
+            throw new SimklError('Simkl ha cerrado el vínculo: vuelve a vincular.', 401);
+        }
+        const now = readState() ?? s;
+        now.tok = {
+            a,
+            r: typeof body.refresh_token === 'string' ? body.refresh_token : s.tok.r,
+            e: Date.now() + (Number(body.expires_in) || 7 * 86400) * 1000,
+        };
+        writeState(now);
+        return a;
+    })().finally(() => {
+        tokenPromise = null;
+    });
+    return tokenPromise;
+}
+
+async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await fetch(`${API}${path}${path.includes('?') ? '&' : '?'}${QUERY}`, {
+            method,
+            headers: {
+                Authorization: `Bearer ${await token()}`,
+                ...(body ? { 'Content-Type': 'application/json' } : {}),
+            },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        const text = await res.text();
+        if (res.ok) {
+            try {
+                return (text ? JSON.parse(text) : null) as T;
+            } catch {
+                return null as T;
+            }
+        }
+        if (res.status === 429 || text.includes('rate_limit')) {
+            await sleep(5000 * (attempt + 1));
+            continue;
+        }
+        if (res.status === 401) throw new SimklError('Simkl ha cerrado el vínculo: vuelve a vincular.', 401);
+        throw new SimklError(`Simkl no responde (${res.status})`, res.status);
+    }
+    throw new SimklError('Simkl va saturado, se reintentará');
+}
+
+// ---------------------------------------------------------------- títulos
+
+const TAGS =
+    /\b(4k|uhd|fhd|hd|sd|hevc|h26[45]|x26[45]|multi|dual|vose|vos|vo|lat|latino|cast|castellano|esp|spa|sub|subs|subtitulad[ao]|3d|hdr|imax|extended|remastered)\b/gi;
+const PREFIX =
+    /^\s*(?:(?:\[[^\]]{1,12}\]|\((?:es|en|lat|vose?|4k)\)|(?:es|esp|spa|en|eng|lat|latam|cast|vo|vose|mx|ar|co|cl|us|uk|fr|it|de|pt|br|4k|uhd|fhd|nf|netflix|amz|hbo|max|dsnp|d\+|apple|movistar|m\+)\s*(?:[-|:•]\s*)+))+/i;
+
+/** «ES - Dune: Parte Dos (2024) [4K]» → { title: «Dune: Parte Dos», year: «2024» }. */
+export function cleanTitle(raw: string, knownYear?: string | number): { title: string; year?: string } {
+    let t = String(raw || '').replace(PREFIX, '');
+    let year = String(knownYear ?? '').match(/(19|20)\d\d/)?.[0];
+    const bracketYear = t.match(/[([]\s*((?:19|20)\d\d)\s*[)\]]/);
+    const dashYear = t.match(/\s[-|]\s*((?:19|20)\d\d)\s*$/);
+    year ??= bracketYear?.[1] ?? dashYear?.[1];
+    t = t
+        .replace(/[([][^)\]]*[)\]]/g, ' ')
+        .replace(/\s[-|]\s*(?:19|20)\d\d\s*$/, ' ')
+        .replace(TAGS, ' ')
+        .replace(/\s+[-|:]\s*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    return { title: t || String(raw || '').trim(), ...(year ? { year } : {}) };
+}
+
+/** Para comparar títulos: sin tildes, mayúsculas, signos ni «the/el/la» delante. */
+export function plainTitle(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/&/g, ' and ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .replace(/^(the|el|la|los|las) /, '');
+}
+
+const yearOk = (a?: string | number, b?: string | number) => {
+    const x = Number(String(a ?? '').slice(0, 4));
+    const y = Number(String(b ?? '').slice(0, 4));
+    return !x || !y || Math.abs(x - y) <= 1;
+};
+
+interface SearchHit {
+    title?: string;
+    title_en?: string;
+    year?: number;
+    ids?: { simkl?: number; simkl_id?: number };
+}
+
+/** Id de Simkl de una peli o serie (o 0 si Simkl no la reconoce). Se recuerda. */
+async function resolve(type: 'movie' | 'tv', raw: string, rawYear?: string, tmdb?: number): Promise<number> {
+    const { title, year } = cleanTitle(raw, rawYear);
+    const q = plainTitle(title);
+    if (!q && !tmdb) return 0;
+    const cacheKey = `${type}|${q}|${year ?? ''}|${tmdb ?? ''}`;
+    const cache = readJson<Record<string, number>>(ID_CACHE, {});
+    if (cacheKey in cache) return cache[cacheKey];
+    let id = 0;
+    if (tmdb) {
+        const hits = await api<SearchHit[] | SearchHit | null>(
+            'GET',
+            `/search/id?tmdb=${tmdb}&type=${type === 'tv' ? 'show' : 'movie'}`
+        ).catch(() => null);
+        const list = Array.isArray(hits) ? hits : hits ? [hits] : [];
+        id = list.map((h) => h.ids?.simkl ?? h.ids?.simkl_id ?? 0).find(Boolean) ?? 0;
+    }
+    if (!id && q) {
+        for (const kind of type === 'tv' ? ['tv', 'anime'] : ['movie']) {
+            const hits =
+                (await api<SearchHit[] | null>(
+                    'GET',
+                    `/search/${kind}?q=${encodeURIComponent(title)}&limit=10`
+                ).catch(() => null)) ?? [];
+            const same = hits.filter(
+                (h) =>
+                    (plainTitle(h.title ?? '') === q || plainTitle(h.title_en ?? '') === q) &&
+                    yearOk(year, h.year)
+            );
+            const best = same.find((h) => !year || String(h.year) === year) ?? same[0];
+            id = best?.ids?.simkl ?? best?.ids?.simkl_id ?? 0;
+            if (id) break;
+        }
+    }
+    cache[cacheKey] = id;
+    const keys = Object.keys(cache);
+    if (keys.length > 4000) for (const k of keys.slice(0, keys.length - 4000)) delete cache[k];
+    writeJson(ID_CACHE, cache);
+    return id;
+}
+
+// ---------------------------------------------------------------- biblioteca de Simkl
+
+interface LibItem {
+    s: number;
+    k: 'movie' | 'show';
+    st: string;
+    t: string;
+    y?: number;
+    tmdb?: number;
+}
+interface Lib {
+    act: string;
+    at: number;
+    items: LibItem[];
+}
+interface AllItems {
+    movies?: { status?: string; movie?: SimklEntity }[];
+    shows?: { status?: string; show?: SimklEntity }[];
+    anime?: { status?: string; show?: SimklEntity }[];
+}
+interface SimklEntity {
+    title?: string;
+    year?: number;
+    ids?: { simkl?: number; tmdb?: number | string };
+}
+
+async function library(force: boolean): Promise<Lib> {
+    const saved = readJson<Lib | null>(libKey(), null);
+    const act = await api<{ all?: string } | null>('GET', '/sync/activities').catch(() => null);
+    const stamp = act?.all ?? '';
+    if (saved && !force && stamp && saved.act === stamp) return saved;
+    const all = (await api<AllItems | null>('GET', '/sync/all-items/?extended=ids_only')) ?? {};
+    const items: LibItem[] = [];
+    const push = (k: 'movie' | 'show', status: string | undefined, e?: SimklEntity) => {
+        if (!e?.ids?.simkl) return;
+        items.push({
+            s: e.ids.simkl,
+            k,
+            st: status ?? '',
+            t: e.title ?? '',
+            ...(e.year ? { y: e.year } : {}),
+            ...(Number(e.ids.tmdb) ? { tmdb: Number(e.ids.tmdb) } : {}),
+        });
+    };
+    for (const m of all.movies ?? []) push('movie', m.status, m.movie);
+    for (const s of all.shows ?? []) push('show', s.status, s.show);
+    for (const s of all.anime ?? []) push('show', s.status, s.show);
+    const lib = { act: stamp, at: Date.now(), items };
+    writeJson(libKey(), lib);
+    return lib;
+}
+
+// ---------------------------------------------------------------- vincular
+
+let linking: AbortController | null = null;
+
+/** Pide un código a Simkl y espera a que lo aprueben en simkl.com/pin. */
+export async function simklLink(): Promise<boolean> {
+    if (kidsNow()) return false;
+    linking?.abort();
+    const stop = new AbortController();
+    linking = stop;
+    ui.error = '';
+    try {
+        const dev = await form('/oauth2/device', {
+            client_id: CLIENT_ID,
+            scope: 'media:read media:write',
+        });
+        const code = typeof dev.body.user_code === 'string' ? dev.body.user_code : '';
+        const device = typeof dev.body.device_code === 'string' ? dev.body.device_code : '';
+        if (!code || !device) throw new SimklError('Simkl no ha dado código, prueba otra vez.');
+        ui.code = {
+            user: code,
+            url: String(dev.body.verification_uri || 'https://simkl.com/pin').replace(/^https?:\/\//, ''),
+        };
+        changed();
+        let wait = (Number(dev.body.interval) || 5) * 1000;
+        const until = Date.now() + (Number(dev.body.expires_in) || 900) * 1000;
+        while (Date.now() < until && !stop.signal.aborted) {
+            await sleep(wait);
+            if (stop.signal.aborted) break;
+            const t = await form('/oauth2/token', {
+                grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+                client_id: CLIENT_ID,
+                device_code: device,
+            }).catch(() => ({ status: 0, body: { error: 'authorization_pending' } as Record<string, unknown> }));
+            const a = typeof t.body.access_token === 'string' ? t.body.access_token : '';
+            if (a) {
+                const s: SimklShared = {
+                    ...(readState() ?? {}),
+                    at: Date.now(),
+                    tok: {
+                        a,
+                        r: typeof t.body.refresh_token === 'string' ? t.body.refresh_token : '',
+                        e: Date.now() + (Number(t.body.expires_in) || 7 * 86400) * 1000,
+                    },
+                    name: '',
+                };
+                writeState(s);
+                ui.code = undefined;
+                const me = await api<{ user?: { name?: string } } | null>('POST', '/users/settings').catch(() => null);
+                const named = readState();
+                if (named && me?.user?.name) {
+                    named.name = me.user.name;
+                    writeState(named);
+                }
+                changed();
+                void simklRun({ force: true });
+                return true;
+            }
+            const err = String(t.body.error ?? '');
+            if (err === 'slow_down') wait += 5000;
+            else if (err && err !== 'authorization_pending')
+                throw new SimklError(err === 'access_denied' ? 'No has dado permiso en Simkl.' : 'El código ha caducado, prueba otra vez.');
+        }
+        if (!stop.signal.aborted) throw new SimklError('El código ha caducado, prueba otra vez.');
+        return false;
+    } catch (e) {
+        ui.error = e instanceof Error ? e.message : String(e);
+        return false;
+    } finally {
+        if (linking === stop) linking = null;
+        ui.code = undefined;
+        changed();
+    }
+}
+
+export function simklCancelLink(): void {
+    linking?.abort();
+}
+
+/** Quita el vínculo en todos los aparatos del perfil (no borra nada en Simkl). */
+export function simklUnlink(): void {
+    const s = readState() ?? { at: 0 };
+    s.at = Date.now();
+    s.tok = null;
+    s.name = '';
+    writeState(s);
+    writeJson(libKey(), undefined);
+    ui.error = '';
+    changed();
+}
+
+// ---------------------------------------------------------------- sincronizar
+
+let lastDoc: SimklDoc | null = null;
+let catalog: SimklCatalog | null = null;
+let running: Promise<void> | null = null;
+let lastRun = 0;
+
+/** Cada app dice cómo buscar en su catálogo (para pasar pendientes a favoritos). */
+export function setSimklCatalog(fn: SimklCatalog): void {
+    catalog = fn;
+}
+
+const finished = (p: SimklProgress) =>
+    !p.reset &&
+    (p.item.kind === 'movie' || p.item.kind === 'episode') &&
+    (p.watched === true || (p.duration > 60 && p.seconds / p.duration >= 0.9));
+
+function pendingWatched(doc: SimklDoc, sent: Record<string, number>): SimklProgress[] {
+    const byId = new Map<string, SimklProgress>();
+    for (const p of [...Object.values(doc.positions ?? {}), ...(doc.history ?? [])])
+        if (finished(p) && !(p.item.id in sent)) {
+            const seen = byId.get(p.item.id);
+            if (!seen || p.updated > seen.updated) byId.set(p.item.id, p);
+        }
+    return [...byId.values()].sort((a, b) => a.updated - b.updated);
+}
+
+const tmdbOf = (m: SimklMedia): number | undefined => {
+    const v = Number((m.raw ?? {}).tmdb_id ?? (m.raw ?? {}).tmdb);
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+};
+
+/**
+ * Llamada tras cada sincronización con el documento ya juntado. Trabaja en
+ * segundo plano y no espera a nadie.
+ */
+export function simklAfterSync(doc: SimklDoc): void {
+    lastDoc = doc;
+    void simklRun();
+}
+
+/** Habla con Simkl ya (botón «Sincronizar ahora»). */
+export function simklNow(): Promise<void> {
+    return simklRun({ force: true });
+}
+
+function simklRun(opts: { force?: boolean } = {}): Promise<void> {
+    const s = readState();
+    if (!s?.tok || kidsNow() || !lastDoc) return Promise.resolve();
+    const fresh = pendingWatched(lastDoc, s.sent ?? {}).length > 0;
+    if (!opts.force && !fresh && Date.now() - lastRun < EVERY) return Promise.resolve();
+    running ??= (async () => {
+        ui.busy = true;
+        changed();
+        try {
+            await runOnce(lastDoc!, !!opts.force);
+            ui.error = '';
+            ui.last = Date.now();
+        } catch (e) {
+            ui.error = e instanceof Error ? e.message : String(e);
+        } finally {
+            lastRun = Date.now();
+            ui.busy = false;
+            running = null;
+            changed();
+        }
+    })();
+    return running;
+}
+
+async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
+    const state = () => readState() ?? { at: 0 };
+    const mark = (field: 'sent' | 'fav' | 'imp', ids: (string | number)[]) => {
+        if (!ids.length) return;
+        const s = state();
+        const map = { ...(s[field] ?? {}) };
+        const now = Date.now();
+        for (const id of ids) map[String(id)] = now;
+        s[field] = capped(map);
+        writeState(s);
+    };
+
+    // 1) Lo visto en Zenit → visto en Simkl.
+    const todo = pendingWatched(doc, state().sent ?? {}).slice(0, 150);
+    if (todo.length) {
+        const movies: { ids: { simkl: number }; watched_at: string }[] = [];
+        const shows = new Map<number, Map<number, { number: number; watched_at: string }[]>>();
+        const done: string[] = [];
+        for (const p of todo) {
+            const m = p.item;
+            const at = new Date(p.updated).toISOString();
+            if (m.kind === 'movie') {
+                const id = await resolve('movie', m.title, m.year, tmdbOf(m));
+                if (id) movies.push({ ids: { simkl: id }, watched_at: at });
+            } else if (m.episode) {
+                const series = m.seriesTitle || m.parentSeries?.title || '';
+                const id = series ? await resolve('tv', series, m.seriesYear || m.parentSeries?.year) : 0;
+                if (id) {
+                    const seasons = shows.get(id) ?? new Map();
+                    const season = m.season || 1;
+                    const list = seasons.get(season) ?? [];
+                    list.push({ number: m.episode, watched_at: at });
+                    seasons.set(season, list);
+                    shows.set(id, seasons);
+                }
+            }
+            // Lo que Simkl no reconoce tampoco se reintenta (no cambiaría nada).
+            done.push(m.id);
+        }
+        if (movies.length || shows.size)
+            await api('POST', '/sync/history', {
+                ...(movies.length ? { movies } : {}),
+                ...(shows.size
+                    ? {
+                          shows: [...shows].map(([id, seasons]) => ({
+                              ids: { simkl: id },
+                              seasons: [...seasons].map(([number, episodes]) => ({ number, episodes })),
+                          })),
+                      }
+                    : {}),
+            });
+        mark('sent', done);
+    }
+
+    // 2) Lo que hay en Simkl (solo se baja entero si ha cambiado algo allí).
+    const favs = Object.entries(doc.favorites ?? {}).filter(
+        ([id, f]) =>
+            f.on &&
+            f.media &&
+            (f.media.kind === 'movie' || f.media.kind === 'series') &&
+            !(id in (state().fav ?? {}))
+    );
+    const importing = !!catalog;
+    if (!favs.length && !importing && !force) return;
+    const lib = await library(force);
+    const inSimkl = new Set(lib.items.map((i) => i.s));
+
+    // 3) Favoritos de Zenit → «Pendientes» de Simkl (si allí no están ya).
+    if (favs.length) {
+        const movies: { to: string; ids: { simkl: number } }[] = [];
+        const shows: { to: string; ids: { simkl: number } }[] = [];
+        const done: string[] = [];
+        for (const [id, f] of favs.slice(0, 100)) {
+            const m = f.media!;
+            const sid = await resolve(m.kind === 'movie' ? 'movie' : 'tv', m.title, m.year, m.kind === 'movie' ? tmdbOf(m) : undefined);
+            if (sid && !inSimkl.has(sid)) {
+                (m.kind === 'movie' ? movies : shows).push({ to: 'plantowatch', ids: { simkl: sid } });
+                inSimkl.add(sid);
+            }
+            done.push(id);
+        }
+        if (movies.length || shows.length) {
+            await api('POST', '/sync/add-to-list', {
+                ...(movies.length ? { movies } : {}),
+                ...(shows.length ? { shows } : {}),
+            });
+            writeJson(libKey(), { ...lib, act: '' });
+        }
+        mark('fav', done);
+    }
+
+    // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
+    if (!catalog) return;
+    const imp = state().imp ?? {};
+    const miss = readJson<Record<string, number>>(missKey(), {});
+    const wanted = lib.items.filter(
+        (i) =>
+            i.st === 'plantowatch' &&
+            !(String(i.s) in imp) &&
+            Date.now() - (miss[i.s] ?? 0) > RETRY_MISSING
+    );
+    if (!wanted.length) return;
+    const added: number[] = [];
+    for (const kind of ['movie', 'series'] as const) {
+        const want = wanted.filter((i) => (i.k === 'movie') === (kind === 'movie'));
+        if (!want.length) continue;
+        const list = await catalog(kind).catch(() => [] as SimklCandidate[]);
+        if (!list.length) continue;
+        const byTmdb = new Map<number, SimklCandidate>();
+        const byTitle = new Map<string, { c: SimklCandidate; year?: string }[]>();
+        for (const c of list) {
+            if (c.tmdb && !byTmdb.has(c.tmdb)) byTmdb.set(c.tmdb, c);
+            const { title, year } = cleanTitle(c.title, c.year);
+            const k = plainTitle(title);
+            if (!k) continue;
+            const arr = byTitle.get(k) ?? [];
+            arr.push({ c, year });
+            byTitle.set(k, arr);
+        }
+        for (const i of want.slice(0, 60)) {
+            let hit = i.tmdb ? byTmdb.get(i.tmdb) : undefined;
+            if (!hit) {
+                const same = (byTitle.get(plainTitle(i.t)) ?? []).filter((x) => yearOk(x.year, i.y));
+                hit = (same.find((x) => i.y && x.year === String(i.y)) ?? same[0])?.c;
+            }
+            if (hit && (await hit.add().catch(() => false))) added.push(i.s);
+            else miss[i.s] = Date.now();
+        }
+    }
+    writeJson(missKey(), miss);
+    mark('imp', added);
+}
