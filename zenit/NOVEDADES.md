@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- [tele] 👤 Nuevo «Mi cuenta» en el menú: perfiles, Simkl, tus datos y Buscar actualizaciones. «Descargas» queda solo para descargas y grabaciones.
+
 ## Compilación 42
 
 - [tele] 📱 En el móvil o tablet Android, si sales de la app viendo algo, el vídeo sigue en una ventana flotante.

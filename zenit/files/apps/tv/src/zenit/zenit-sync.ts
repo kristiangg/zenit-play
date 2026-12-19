@@ -512,7 +512,7 @@ export function installSync(): void {
             dirty = true;
             schedulePush();
         });
-    // Simkl: lo usa Descargas → Mi cuenta (zenit-account.tsx).
+    // Simkl: lo usa Mi cuenta (zenit-account.tsx).
     (window as unknown as { __zenitSimkl?: unknown }).__zenitSimkl = {
         status: simklStatus,
         link: simklLink,

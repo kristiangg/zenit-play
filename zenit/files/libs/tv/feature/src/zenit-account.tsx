@@ -151,8 +151,8 @@ function SimklBlock() {
                 <>
                     <p class="muted">
                         Vinculado{st.name ? ` con ${st.name}` : ''} en este perfil. Lo que acabes de ver se marca
-                        como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que pongas en
-                        «Pendientes» (si está en tu lista) aparece en favoritos. Nunca se borra nada.
+                        como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que añadas a
+                        «Pendientes» desde ahora (si está en tu lista) aparece en favoritos. Nunca se borra nada.
                         {st.busy ? ' · Sincronizando…' : when ? ` · Última vez: ${when}` : ''}
                     </p>
                     {st.error ? <p class="muted">⚠️ {st.error}</p> : null}
@@ -214,7 +214,17 @@ function SimklBlock() {
     );
 }
 
-export function ZenitAccount({ tv }: { tv: TvModel }) {
+/**
+ * Zenit Play: «Descargas» (descargas y grabaciones) y «Mi cuenta» (perfil,
+ * Simkl, datos de la cuenta y actualizar), dos opciones del menú.
+ */
+export function ZenitAccount({
+    tv,
+    part,
+}: {
+    tv: TvModel;
+    part: 'downloads' | 'account';
+}) {
     const [confirming, setConfirming] = useState(false);
     const [, setProfileRev] = useState(0);
     useEffect(() => {
@@ -259,6 +269,21 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
     const kidsProfile = (
         window as unknown as { __zenitProfiles?: ZenitProfilesApi }
     ).__zenitProfiles?.state().active.kids;
+    if (part === 'downloads')
+        return (
+            <div class="zenit-account">
+                {kidsProfile ? (
+                    <p class="muted">
+                        Las descargas y grabaciones no están en el perfil de peques.
+                    </p>
+                ) : (
+                    <>
+                        <DownloadsList tv={tv} />
+                        <RecordingsList />
+                    </>
+                )}
+            </div>
+        );
     // En el perfil de peques solo se puede cambiar de perfil (con el PIN).
     if (kidsProfile)
         return (
@@ -268,8 +293,6 @@ export function ZenitAccount({ tv }: { tv: TvModel }) {
         );
     return (
         <div class="zenit-account">
-            <DownloadsList tv={tv} />
-            <RecordingsList />
             <ProfilesBlock />
             <SimklBlock />
             <h2>Mi cuenta</h2>

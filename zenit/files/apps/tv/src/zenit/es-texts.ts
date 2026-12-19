@@ -14,6 +14,7 @@ export const EXACT: Record<string, string> = {
     History: 'Historial',
     Search: 'Buscar',
     Sources: 'Descargas',
+    'My account': 'Mi cuenta',
     Settings: 'Ajustes',
     'Main navigation': 'Navegación principal',
     'Find your next story.': 'Busca qué ver',

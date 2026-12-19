@@ -213,7 +213,7 @@ async function offerProfiles(): Promise<void> {
     const i = await choose(
         INTRO_TITLE,
         ['Crear perfiles', 'Ahora no'],
-        `${INTRO_TEXT} Si ahora no, puedes hacerlo cuando quieras en Descargas → Perfil.`
+        `${INTRO_TEXT} Si ahora no, puedes hacerlo cuando quieras en Mi cuenta → Perfil.`
     );
     if (i === 0) await manageProfiles();
 }
