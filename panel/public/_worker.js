@@ -1664,7 +1664,7 @@ function dlGuide(key) {
   if (!app) return null;
   const login = LOGIN_STEP[app.login || "other"];
   const steps = [
-    ["downloader-logo", `⬇ <b>Instalar ${app.name}</b>\n\n<b>1.</b> Ve a la tienda de apps de tu aparato y baja <b>Downloader</b> (tiene este logo):\n• <b>Fire TV</b>: en el inicio, la lupa 🔍 → escribe Downloader.\n• <b>Android TV o Google TV</b>: en Google Play.\nInstálala y ábrela.`],
+    ["downloader-logo", `⬇ <b>Instalar ${app.name}</b>\n\n<b>1.</b> Ve a la tienda de apps de tu aparato (tele, TV Box, Fire TV Stick, móvil…) y baja <b>Downloader</b> (tiene este logo):\n• <b>Fire TV</b>: en el inicio, la lupa 🔍 → escribe Downloader.\n• <b>Android TV o Google TV</b>: en Google Play.\nInstálala y ábrela.`],
     ["downloader-codigo", `<b>2.</b> En la caja de arriba escribe el código <b>${app.code}</b> y pulsa <b>Go</b>.\n\n(Según la versión de Downloader se ve como la foto de la izquierda o como la de la derecha.)`],
     ["downloader-ajustes", `<b>3.</b> Si te sale este aviso, pulsa <b>Ajustes</b>, activa <b>Downloader</b> y vuelve atrás con el mando. Después pulsa <b>Instalar</b>.`],
     ["app-no-segura", `<b>4.</b> Si sale «Aplicación no segura» es solo porque la app se hizo para una versión de Android anterior a la tuya. Pulsa <b>Más detalles</b> → <b>Instalar de todas formas</b>. Cuando acabe, pulsa <b>Abrir</b>.`],
@@ -1679,12 +1679,12 @@ function dlGuide(key) {
 const GUIDES = {
   max: {
     steps: [
-      ["maxplayer-logo", "⬇ <b>Instalar MaxPlayer</b>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu aparato (Samsung, LG, Google Play, Amazon…) e instálala.\n🍎 En iPhone, iPad, Mac o Apple TV está en el <b>App Store</b> (botón de abajo)."],
+      ["maxplayer-logo", [[["🍎 App Store", AYUDA_APPLE_MAX]]], "⬇ <b>Instalar MaxPlayer</b>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu tele, TV Box, Fire TV Stick o móvil (Samsung, LG, Google Play, Amazon…) e instálala.\n🍎 En iPhone, iPad, Mac o Apple TV está en el <b>App Store</b>: pulsa el botón <b>«🍎 App Store»</b> que tienes justo debajo de este mensaje."],
       ["maxplayer-login", "<b>2.</b> Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>."],
       ["maxplayer-mas", "<b>3.</b> Te sale esta pantalla: pulsa en el <b>+</b>."],
-      ["maxplayer-nombre", "<b>4.</b> Escribe el nombre que quieras y pulsa <b>Guardar</b>. Luego pulsa en tu nombre y ya estás dentro. 🎉\n\n🎬 Abajo tienes un vídeo de cómo funciona."],
+      ["maxplayer-nombre", "<b>4.</b> Escribe el nombre que quieras y pulsa <b>Guardar</b>. Luego pulsa en tu nombre y ya estás dentro. 🎉\n\n🎬 Para ver cómo funciona, pulsa el botón <b>«🎬 Vídeo: cómo funciona MaxPlayer»</b> justo debajo de este mensaje."],
     ],
-    extra: [[["🍎 App Store", AYUDA_APPLE_MAX]], [["🎬 Vídeo: cómo funciona MaxPlayer", "vid"]]],
+    extra: [[["🎬 Vídeo: cómo funciona MaxPlayer", "vid"]]],
     back: "in",
   },
   vlc: {
@@ -1712,7 +1712,7 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
 const TWO_APPS = "💡 Ten al menos <b>dos apps instaladas</b>: si una falla o la estamos mejorando, entras por la otra y sigues viendo.";
-const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato: las apps van más fluidas.";
+const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
 async function screen(env, id, origin) {
   switch (id) {
@@ -1723,7 +1723,9 @@ async function screen(env, id, origin) {
         rows: [
           [[n ? `🚨 Avisos ahora (${n})` : "✅ Avisos: todo funciona", "av"]],
           [["🛠 Tengo un problema", "pr"]],
-          [["📱 Qué app uso", "ap"], ["⬇ Cómo instalarla", "in"]],
+          [["📱 Qué app uso en mi aparato", "ap"]],
+          [["⬇ Instalar una app paso a paso", "in"]],
+          [["🛒 ¿Qué aparato me compro?", "co"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -1732,9 +1734,9 @@ async function screen(env, id, origin) {
     case "av": {
       const list = await getAvisos(env);
       const text = list.length
-        ? `🚨 <b>Avisos ahora mismo</b>\n\n${list.map((a) => `• ${esc(a.text)}\n   <i>(desde el ${madridWhen(a.at)})</i>`).join("\n\n")}\n\nYa lo sabemos y lo estamos arreglando: no hace falta que nos escribas. 🙏`
+        ? `🚨 <b>Avisos ahora mismo</b>\n\n${list.map((a) => `• ${esc(a.text)}\n   <i>(desde el ${madridWhen(a.at)})</i>`).join("\n\n")}\n\nYa estamos al tanto y trabajando para solucionarlo lo antes posible. Gracias por la paciencia. 🙏\n\nSi necesitas cualquier otra cosa, escríbenos sin problema.`
         : "✅ <b>Ahora mismo no hay ninguna incidencia</b>: todo funciona con normalidad.\n\nSi a ti no te va, mira «Tengo un problema».";
-      return { text, rows: [[["🛠 Tengo un problema", "pr"]], [["🔄 Actualizar", "av"], HOME_BTN]] };
+      return { text, rows: [[["🛠 Tengo un problema", "pr"]], ...(list.length ? [[CONTACT_BTN]] : []), [["🔄 Actualizar", "av"], HOME_BTN]] };
     }
     case "pr":
       return {
@@ -1751,8 +1753,8 @@ async function screen(env, id, origin) {
         text:
           "📺 <b>Se corta, va a saltos o no se ve nada</b>\n\n" +
           "Casi siempre es porque la tele, el aparato o el router llevan mucho tiempo encendidos y se quedan «atascados». Haz esto:\n\n" +
-          "💾 <b>1. Deja espacio libre</b>\nTen al menos <b>1 GB libre</b> en la tele o el aparato (borra apps que no uses).\n\n" +
-          "🔌 <b>2. Reinicia desde el enchufe</b>\n• Desenchufa la tele o el aparato <b>y también el router</b>.\n• Espera <b>2 minutos</b> con los dos desenchufados.\n• Vuelve a enchufarlos y espera a que vuelva Internet.\n\n" +
+          "💾 <b>1. Deja espacio libre</b>\nTen al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…) (borra apps que no uses).\n\n" +
+          "🔌 <b>2. Reinicia desde el enchufe</b>\n• Desenchufa la tele o el aparato (TV Box, Fire TV Stick…) <b>y también el router</b>.\n• Espera <b>2 minutos</b> con los dos desenchufados.\n• Vuelve a enchufarlos y espera a que vuelva Internet.\n\n" +
           "⚠️ Apagar con el mando <b>no vale</b>: hay que quitarlos de la corriente.\n\n" +
           "📲 <b>3. Prueba otra app</b>\nSi tienes otra de nuestras apps, entra por ella.\n\n" +
           "✅ Con esto se arregla el 90-95 % de estos problemas.\n\n¿Sigue igual? Mira si hay un aviso y, si no, escríbenos y lo revisamos juntos.",
@@ -1768,7 +1770,7 @@ async function screen(env, id, origin) {
         text:
           "🎬 <b>Sigue sin verse</b>\n\n" +
           "1. Prueba la misma película o serie en <b>otra de nuestras apps</b> (Zenit Play o Ibérica con VLC abren casi todo).\n" +
-          "2. Reinicia la tele o el aparato <b>desde el enchufe</b> (2 minutos desenchufado).\n\n" +
+          "2. Reinicia la tele o el aparato (TV Box, Fire TV Stick…) <b>desde el enchufe</b> (2 minutos desenchufado).\n\n" +
           "Si aun así no va, escríbenos y dinos <b>qué película o serie</b> es y en qué app: puede que esté mal subida y la cambiamos.",
         rows: [[CONTACT_BTN], [["⬅ Atrás", "pr:p"], HOME_BTN]],
       };
@@ -1778,7 +1780,7 @@ async function screen(env, id, origin) {
           "🔑 <b>No me deja entrar</b>\n\n" +
           "1. Escribe el usuario y la contraseña <b>exactamente</b> como te los dimos: las mayúsculas y minúsculas cuentan, y sin espacios al final.\n" +
           "2. Mira que tu app sigue valiendo: la <b>antigua Ibérica Support (la del logo negro) ya no funciona</b>. Mira «Qué app uso».\n" +
-          "3. Reinicia el aparato desde el enchufe y prueba otra vez.\n\n" +
+          "3. Reinicia la tele o el aparato (TV Box, Fire TV Stick…) desde el enchufe y prueba otra vez.\n\n" +
           "Si sigue sin dejarte, escríbenos (puede que tu suscripción haya caducado).",
         rows: [[["📱 Qué app uso", "ap"]], [CONTACT_BTN], [["⬅ Atrás", "pr"], HOME_BTN]],
       };
@@ -1810,14 +1812,14 @@ async function screen(env, id, origin) {
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>\nLa que te recomiendo: tiene muchas funciones (perfiles, deportes de hoy, recordatorios…).\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps\n\n" + TWO_APPS + "\n\n" + SPACE,
-        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "ap:i:sl":
       return {
         text:
           "📺 <b>Tele Samsung o LG</b>\n\n✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele.\n\n" +
-          "💡 Si quieres <b>Zenit Play</b> o <b>Ibérica</b>, conecta a la tele un <b>Fire TV Stick</b> o un <b>TV Box</b>.\n\n" + SPACE,
-        rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+          "💡 Para tener <b>Zenit Play</b>, <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
+        rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
       };
     case "ap:i:an":
       return {
@@ -1865,6 +1867,18 @@ async function screen(env, id, origin) {
           [["⬅ Atrás", "ap"], HOME_BTN],
         ],
       };
+    case "co":
+      return {
+        text:
+          "🛒 <b>¿Qué aparato me compro?</b>\n\n" +
+          "Si tu tele es <b>Samsung, LG</b> o cualquier otra <b>sin Android TV / Google TV</b>, te recomendamos un <b>TV Box</b>:\n" +
+          "• Funcionan <b>todas nuestras apps</b>, de IPTV y de P2PTV.\n• Va más fluido que las apps de la tele.\n• Es más fácil instalar y actualizar las apps.\n\n" +
+          "🏆 <b>El que recomendamos: Xiaomi TV Box S (3.ª generación)</b>\nLo hemos probado con nuestros servicios y va muy bien. Lo tienes en MediaMarkt, FNAC, otras tiendas de electrónica y en AliExpress (suele tener buenas ofertas).\n\n" +
+          "⚠️ <b>Ojo con los Fire TV Stick nuevos de Amazon</b>\nNo compres el <b>Fire TV Stick 4K Select</b> ni el <b>Fire TV Stick HD (modelo 2026)</b>: llevan un sistema nuevo (Vega OS) que <b>no deja instalar</b> apps con Downloader ni APK, así que muchas de nuestras apps no funcionan ahí.\n" +
+          "Si ya tienes un Fire TV Stick antiguo y te va bien, no hace falta cambiarlo.\n\n" +
+          "☑ <b>No es obligatorio</b> comprar nada: si te funciona bien en la tele, sigue así. Si tienes dudas antes de comprarlo o para configurarlo, escríbenos.",
+        rows: [[CONTACT_BTN], [["📱 Qué app uso en mi aparato", "ap"]], [HOME_BTN]],
+      };
     case "in":
       return {
         text: "⬇ <b>¿Qué app quieres instalar?</b>\n\n📡 <b>IPTV</b>: Zenit Play, Ibérica, MaxPlayer\n🧩 <b>P2PTV</b>: OTT P2PTV, NEWEDEN, P2P V8, NEWEDEN VOD, EDT VOD",
@@ -1887,12 +1901,13 @@ async function ayudaShow(env, chat, cur, data, origin) {
     const guide = guideFor(g[1]);
     if (!guide) return ayudaShow(env, chat, cur, "m", origin);
     const i = Math.min(Number(g[2]), guide.steps.length - 1);
-    const [img, caption] = guide.steps[i];
+    const st = guide.steps[i];
+    const [img, own, caption] = st.length === 3 ? st : [st[0], [], st[1]];
     const last = i === guide.steps.length - 1;
     const nav = [];
     if (i > 0) nav.push(["◀ Anterior", `g:${g[1]}:${i - 1}`]);
     if (!last) nav.push([`Siguiente ▶  (${i + 1}/${guide.steps.length})`, `g:${g[1]}:${i + 1}`]);
-    const rows = [nav, ...(last ? guide.extra : []), [["⬅ Volver", guide.back], HOME_BTN]];
+    const rows = [...own, nav, ...(last ? guide.extra : []), [["⬅ Volver", guide.back], HOME_BTN]];
     const photo = `${origin}/ayuda/${img}.jpg`;
     if (cur?.photo) {
       const r = await ht(env, "editMessageMedia", {
