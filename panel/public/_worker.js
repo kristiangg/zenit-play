@@ -1876,6 +1876,7 @@ async function handleBot(request, env, url, ctx) {
 const AYUDA_CONTACTO = "https://t.me/digitaltvpremiumtv?text=" + encodeURIComponent("¡Hola! Vengo del asistente de ayuda 👋");
 const AYUDA_GUIA = "https://zenit-play-app.pages.dev/guia";
 const AYUDA_APPLE_MAX = "https://apps.apple.com/es/app/max-player/id1660982028";
+const AYUDA_PLAY_MAX = "https://play.google.com/store/apps/details?id=tv.maxplayer.android";
 const CONTACT_BTN = ["💬 Hablar con Digital TV Premium", AYUDA_CONTACTO];
 const HOME_BTN = ["🏠 Menú", "m"];
 
@@ -1945,7 +1946,7 @@ function dlGuide(key) {
 const GUIDES = {
   max: {
     steps: [
-      ["maxplayer-logo", [[["🍎 App Store", AYUDA_APPLE_MAX]]], "⬇ <b>Instalar MaxPlayer</b>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu tele, TV Box, Fire TV Stick o móvil (Samsung, LG, Google Play, Amazon…) e instálala.\n🍎 En iPhone, iPad, Mac o Apple TV está en el <b>App Store</b>: pulsa el botón <b>«🍎 App Store»</b> que tienes justo debajo de este mensaje."],
+      ["maxplayer-logo", [[["🤖 Google Play", AYUDA_PLAY_MAX], ["🍎 App Store", AYUDA_APPLE_MAX]]], "⬇ <b>Instalar MaxPlayer</b>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu tele, TV Box, Fire TV Stick o móvil (Samsung, LG, Google Play, Amazon…) e instálala.\n📲 Si estás leyendo esto en el móvil, pulsa el botón de tu tienda aquí debajo: <b>«🤖 Google Play»</b> en Android o <b>«🍎 App Store»</b> en iPhone, iPad o Mac."],
       ["maxplayer-login", "<b>2.</b> Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>."],
       ["maxplayer-mas", "<b>3.</b> Te sale esta pantalla: pulsa en el <b>+</b>."],
       ["maxplayer-nombre", "<b>4.</b> Escribe el nombre que quieras y pulsa <b>Guardar</b>. Luego pulsa en tu nombre y ya estás dentro. 🎉\n\n🎬 Para ver cómo funciona, pulsa el botón <b>«🎬 Vídeo: cómo funciona MaxPlayer»</b> justo debajo de este mensaje."],
@@ -2110,6 +2111,7 @@ async function screen(env, id, origin) {
         rows: [
           [["📲 Descargar Zenit Play", `${origin}/tv`]],
           [["📲 Descargar Ibérica", "https://aftv.news/8910420"]],
+          [["🤖 MaxPlayer en Google Play", AYUDA_PLAY_MAX]],
           [["⬇ Cómo instalar MaxPlayer", "g:max:0"]],
           [["⬅ Atrás", "ap:i"], HOME_BTN],
         ],
