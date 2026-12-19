@@ -1711,7 +1711,7 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
-const TWO_APPS = "💡 Ten al menos <b>dos apps instaladas</b>: si una falla o la estamos mejorando, entras por la otra y sigues viendo.";
+const TWO_APPS = "💡 Usa la que <b>más te guste</b> y con la que estés más cómodo. Eso sí, ten siempre <b>al menos dos instaladas</b>: si una falla o la estamos mejorando, entras por la otra y sigues viendo.";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
@@ -1861,7 +1861,7 @@ async function screen(env, id, origin) {
           "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + LEGEND +
           "📺 <b>Tele en directo</b>\n⭐ OTT P2PTV · <code>1747992</code> (en español y sin logo en pantalla)\n✅ NEWEDEN · <code>2664719</code>\n✅ P2P V8 · <code>2523693</code> (sin logo en pantalla)\n\n" +
           "🎬 <b>Pelis y series</b>\n⭐ NEWEDEN VOD · <code>7957856</code>\n✅ EDT VOD · <code>5669508</code>\n\n" +
-          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.\n💡 Ten al menos <b>dos de tele y dos de pelis</b>: si estamos actualizando una, usas la otra.",
+          "🔑 El <b>mismo usuario y contraseña</b> sirven para todas.\n💡 Usa las que <b>más te gusten</b>. Eso sí, ten siempre <b>al menos dos de tele y dos de pelis</b>: si estamos actualizando una, usas la otra.",
         rows: [
           [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
           [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
