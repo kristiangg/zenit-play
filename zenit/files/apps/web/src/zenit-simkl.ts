@@ -598,6 +598,92 @@ export function setSimklCatalog(fn: SimklCatalog): void {
     catalog = fn;
 }
 
+/** Quita un favorito de la app (id del documento sincronizado). */
+export type SimklFavRemover = (id: string, media: SimklMedia) => Promise<boolean>;
+let removeFav: SimklFavRemover | null = null;
+export function setSimklFavRemover(fn: SimklFavRemover): void {
+    removeFav = fn;
+}
+/** Estado de cada título en Simkl la última vez (para ver qué ha cambiado allí). */
+const stKey = () => `zenit.simkl.st:${syncUser()}`;
+/** Favoritos quitados en Zenit ya tratados (id → hora). */
+const unfKey = () => `zenit.simkl.unf:${syncUser()}`;
+/** Título de cada favorito (al quitarlo, el documento ya no lo trae). */
+const fmKey = () => `zenit.simkl.fm:${syncUser()}`;
+const ACTIVE = new Set(['plantowatch', 'watching', 'hold']);
+
+/**
+ * Lo que hace Sofa Time lo hace Zenit:
+ * - Si en Simkl algo sale de Pendientes / Viendo (lo acabas, lo abandonas o lo
+ *   quitas), deja de ser favorito en Zenit.
+ * - Si quitas un favorito en Zenit y en Simkl seguía en Pendientes (sin ver),
+ *   se quita de Pendientes. Nunca se toca lo visto.
+ * La primera vez solo se apunta cómo está todo (no quita nada).
+ */
+async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Promise<void> {
+    const prev = readJson<Record<string, string> | null>(stKey(), null);
+    const now: Record<string, string> = {};
+    for (const i of lib.items) now[i.s] = i.st;
+    const sidOf = (m: SimklMedia) =>
+        resolve(m.kind === 'movie' ? 'movie' : 'tv', m.title, m.year, tmdbOf(m));
+    const known = readJson<Record<string, SimklMedia>>(fmKey(), {});
+    for (const [id, f] of Object.entries(doc.favorites ?? {}))
+        if (f.on && f.media && (f.media.kind === 'movie' || f.media.kind === 'series')) {
+            const t = tmdbOf(f.media);
+            known[id] = {
+                id,
+                kind: f.media.kind,
+                title: f.media.title,
+                ...(f.media.year ? { year: f.media.year } : {}),
+                ...(t ? { raw: { tmdb: t } } : {}),
+            };
+        }
+    const entries = Object.entries(doc.favorites ?? {})
+        .map(([id, f]) => [id, { ...f, media: f.media ?? known[id] }] as const)
+        .filter(([, f]) => f.media && (f.media.kind === 'movie' || f.media.kind === 'series'));
+
+    // Simkl → Zenit
+    if (prev && removeFav) {
+        const gone = new Set(
+            Object.keys(prev)
+                .filter((s) => ACTIVE.has(prev[s]) && !ACTIVE.has(now[s] ?? ''))
+                .map(Number)
+        );
+        if (gone.size)
+            for (const [id, f] of entries) {
+                if (!f.on) continue;
+                const sid = await sidOf(f.media!);
+                if (sid && gone.has(sid)) await removeFav(id, f.media!).catch(() => false);
+            }
+    }
+
+    // Zenit → Simkl
+    const unf = readJson<Record<string, number>>(unfKey(), {});
+    const movies: { ids: { simkl: number } }[] = [];
+    const shows: { ids: { simkl: number } }[] = [];
+    for (const [id, f] of entries) {
+        if (f.on || !(id in fav) || f.at <= fav[id] || (unf[id] ?? 0) >= f.at) continue;
+        unf[id] = f.at;
+        const sid = await sidOf(f.media!);
+        if (sid && now[sid] === 'plantowatch') {
+            (f.media!.kind === 'movie' ? movies : shows).push({ ids: { simkl: sid } });
+            delete now[sid];
+        }
+    }
+    if (movies.length || shows.length) {
+        await api('POST', '/sync/history/remove', {
+            ...(movies.length ? { movies } : {}),
+            ...(shows.length ? { shows } : {}),
+        });
+        writeJson(libKey(), { ...lib, act: '' });
+    }
+    writeJson(unfKey(), unf);
+    writeJson(stKey(), now);
+    // Solo se guardan los que siguen siendo favoritos o se han quitado hace poco.
+    for (const id of Object.keys(known)) if (!(id in (doc.favorites ?? {}))) delete known[id];
+    writeJson(fmKey(), known);
+}
+
 /**
  * Visto: marcado a mano, el 90 %, o desde el 70 % si solo quedan los créditos
  * (15 min en películas, 5 min en capítulos), que mucha gente no ve.
@@ -792,7 +878,8 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
             f.on &&
             f.media &&
             (f.media.kind === 'movie' || f.media.kind === 'series') &&
-            !(id in (state().fav ?? {}))
+            // Nuevo, o vuelto a marcar después de quitarlo.
+            !((state().fav ?? {})[id] >= f.at)
     );
     const importing = !!catalog;
     if (!favs.length && !importing && !force) return;
@@ -806,7 +893,7 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
         const done: string[] = [];
         for (const [id, f] of favs.slice(0, 100)) {
             const m = f.media!;
-            const sid = await resolve(m.kind === 'movie' ? 'movie' : 'tv', m.title, m.year, m.kind === 'movie' ? tmdbOf(m) : undefined);
+            const sid = await resolve(m.kind === 'movie' ? 'movie' : 'tv', m.title, m.year, tmdbOf(m));
             if (sid && !inSimkl.has(sid)) {
                 (m.kind === 'movie' ? movies : shows).push({ to: 'plantowatch', ids: { simkl: sid } });
                 inSimkl.add(sid);
@@ -822,6 +909,9 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
         }
         mark('fav', done);
     }
+
+    // 3b) Quitar en un lado quita en el otro (como Sofa Time).
+    await mirror(doc, lib, state().fav ?? {});
 
     // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
     if (!catalog) return;

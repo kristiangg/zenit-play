@@ -42,7 +42,7 @@ import {
     syncUser,
     type Profiles,
 } from './zenit-profiles';
-import { setSimklCatalog, simklAfterSync, simklStatus, type SimklDoc } from './zenit-simkl';
+import { setSimklCatalog, setSimklFavRemover, simklAfterSync, simklStatus, type SimklDoc } from './zenit-simkl';
 
 const simklLinked = () => simklStatus().linked;
 
@@ -681,6 +681,19 @@ export function installDesktopSync(): void {
             },
             true
         );
+    // Simkl: lo que sale de Pendientes allí deja de ser favorito aquí.
+    setSimklFavRemover(async (id) => {
+        const api = db();
+        const pid = playlistId();
+        if (!api?.dbGetFavorites || !pid) return false;
+        const [, , kind, raw] = JSON.parse(id) as string[];
+        const row = ((await api.dbGetFavorites(pid).catch(() => [])) ?? []).find(
+            (f) => f.type === kind && String(f.xtream_id) === String(raw)
+        );
+        if (!row) return false;
+        await api.dbRemoveFavorite({ favoriteId: row.favorite_id }, pid);
+        return true;
+    });
     // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.
     setSimklCatalog(async (kind) => {
         const api = db() as (DesktopDb & {

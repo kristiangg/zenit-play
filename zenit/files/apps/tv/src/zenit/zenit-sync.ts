@@ -49,6 +49,7 @@ import {
     simklAfterSync,
     simklCancelLink,
     simklCheckWatched,
+    setSimklFavRemover,
     simklLink,
     simklNow,
     simklStatus,
@@ -545,6 +546,21 @@ export function installSync(): void {
             await simklNow();
         },
     };
+    // Simkl: lo que sale de Pendientes allí deja de ser favorito aquí.
+    setSimklFavRemover(async (id) => {
+        const tv = (
+            window as unknown as {
+                __zenitTv?: {
+                    favorite?: (item: Media) => Promise<void> | void;
+                    isFavorite?: (item: Media) => boolean;
+                };
+            }
+        ).__zenitTv;
+        const item = w.__zenitRepo?.data.favorites.find((m) => m.id === id);
+        if (!item || !tv?.favorite || !tv.isFavorite) return false;
+        if (tv.isFavorite(item)) await tv.favorite(item); // está marcado: al pulsar se quita
+        return true;
+    });
     // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.
     setSimklCatalog(async (kind) => {
         const tv = (
