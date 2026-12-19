@@ -2266,7 +2266,12 @@ async function handleAyuda(request, env, url, ctx) {
         const target = AYUDA_CMD[cmd];
         if (!target && (await feedbackReceive(env, chat, u.message))) return;
         if (target === "m") await clearChat((m, b) => ht(env, m, b), chat, u.message.message_id);
-        if (!target && (cmd || u.message.photo) && !cmd.startsWith("/")) {
+        if (!target && (u.message.voice || u.message.audio || u.message.video_note)) {
+          await ht(env, "sendMessage", {
+            chat_id: chat, parse_mode: "HTML",
+            text: "🎙 No puedo escuchar audios: soy un asistente con botones. Busca tu duda en el menú y, si no está, pulsa <b>💬 Hablar con Digital TV Premium</b> y mándanos el audio allí.",
+          });
+        } else if (!target && (cmd || u.message.photo) && !cmd.startsWith("/")) {
           await ht(env, "sendMessage", {
             chat_id: chat, parse_mode: "HTML",
             text: "🤖 Soy un asistente con botones y no leo los mensajes sueltos. Busca tu duda en el menú. Para mandarnos una idea o un fallo, pulsa <b>💡 Sugerencias o fallos</b>; para hablar con nosotros, <b>💬 Hablar con Digital TV Premium</b>.",
