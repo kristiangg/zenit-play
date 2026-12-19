@@ -622,6 +622,15 @@ const ACTIVE = new Set(['plantowatch', 'watching', 'hold']);
  *   temporada, o una que empiezas allí) se devuelve para que vuelva a favoritos.
  * La primera vez solo se apunta cómo está todo (no quita nada).
  */
+/** ¿Hay un vídeo sonando (tele, película o serie)? */
+function videoPlaying(): boolean {
+    try {
+        return Array.from(document.querySelectorAll('video')).some((v) => !v.paused && !v.ended);
+    } catch {
+        return false;
+    }
+}
+
 async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Promise<Set<number>> {
     const prev = readJson<Record<string, string> | null>(stKey(), null);
     const now: Record<string, string> = {};
@@ -931,7 +940,8 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     const back = new Set(Object.keys(backMap).map(Number));
 
     // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
-    if (!catalog) return;
+    // Recorrer tu lista entera es lo único que pesa: mientras se ve algo, espera.
+    if (!catalog || videoPlaying()) return;
     const imp = state().imp ?? {};
     const miss = readJson<Record<string, number>>(missKey(), {});
     const wanted = lib.items.filter(
