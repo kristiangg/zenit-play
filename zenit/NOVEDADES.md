@@ -9,6 +9,8 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 
 ## Próxima versión
 
+- ⭐ Mis equipos: con «Real Madrid» (o cualquier equipo) ya no avisa de los partidos de su cantera, filial o femenino (Academy, Castilla, Sub-19…). Si también los quieres, añádelos con su nombre completo.
+
 ## Compilación 39
 
 - [tele] 👶 Ya se pueden crear perfiles de peques y pasar un perfil a peques sin que la app se quede pillada (si faltan las categorías de peques, ahora te lo dice).

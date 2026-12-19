@@ -584,6 +584,56 @@ export function saveTeams(teams: string[]): void {
     window.dispatchEvent(new Event('zenit-sports-changed'));
 }
 
+/**
+ * Palabras que, justo detrás del equipo, indican cantera, filial o sección
+ * femenina («Real Madrid Academy», «Real Madrid Castilla», «Sevilla Atlético»,
+ * «Barcelona Sub-19»…). Con «Real Madrid» en Mis equipos solo cuenta el primer
+ * equipo; quien quiera también esos puede añadirlos con su nombre completo.
+ */
+const NOT_FIRST_TEAM = new Set([
+    'academy',
+    'academia',
+    'youth',
+    'juvenil',
+    'juveniles',
+    'cadete',
+    'infantil',
+    'alevin',
+    'castilla',
+    'promesas',
+    'atletic',
+    'atletico',
+    'athletic',
+    'mestalla',
+    'b',
+    'c',
+    'ii',
+    'sub',
+    'u17',
+    'u18',
+    'u19',
+    'u20',
+    'u21',
+    'u23',
+    'reserves',
+    'reservas',
+    'filial',
+    'femenino',
+    'fem',
+    'women',
+    'w',
+    'next',
+    'futures',
+]);
+
+/** ¿«nombre» es el equipo «fav» (y no su cantera o filial)? Ambos ya en `plain`. */
+function sameTeam(name: string, fav: string): boolean {
+    if (name === fav) return true;
+    if (!name.startsWith(`${fav} `)) return false;
+    const next = name.slice(fav.length + 1).split(' ')[0];
+    return !NOT_FIRST_TEAM.has(next) && !/^(sub|u)\d+$/.test(next);
+}
+
 /** El equipo de «Mis equipos» que juega este evento (o undefined). */
 export function favoriteOf(
     e: SportsEvent,
@@ -591,13 +641,17 @@ export function favoriteOf(
 ): string | undefined {
     if (!teams.length) return undefined;
     const names = eventTeams(e).map(plain);
-    const title = ` ${plain(e.titulo)} `;
+    const title = plain(e.titulo);
     return teams.find((fav) => {
         const f = plain(fav);
         if (!f) return false;
-        return names.length
-            ? names.some((t) => t === f || t.startsWith(`${f} `))
-            : title.includes(` ${f} `);
+        if (names.length) return names.some((t) => sameTeam(t, f));
+        // Sin «A - B»: buscar el nombre dentro del título.
+        const words = title.split(' ');
+        const fw = f.split(' ').length;
+        for (let i = 0; i + fw <= words.length; i++)
+            if (sameTeam(words.slice(i).join(' '), f)) return true;
+        return false;
     });
 }
 
@@ -716,7 +770,15 @@ export function setFavoriteAlerts(on: boolean): void {
 export function installFavoriteReminders(): void {
     // Con los avisos quitados, los de «Mis equipos» se quedan callados (los
     // puestos a mano desde la guía siguen avisando).
-    setReminderSkip((r) => !!r.team && !favoriteAlerts());
+    // Los puestos antes por error (p. ej. «Real Madrid Academy» con «Real
+    // Madrid» elegido) tampoco avisan.
+    setReminderSkip(
+        (r) =>
+            !!r.team &&
+            (!favoriteAlerts() ||
+                (!!r.event &&
+                    !favoriteOf(r.event as SportsEvent, [r.team])))
+    );
     const run = () => {
         if (!readTeams().length) return;
         void loadAgenda()
