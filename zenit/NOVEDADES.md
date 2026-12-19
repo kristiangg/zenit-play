@@ -12,6 +12,9 @@ ya actualizada. Lo pone `zenit/publish.mjs` en el panel al publicar cada compila
 - 🔗 Simkl: favoritos como en Sofa Time. Lo que acabas de ver (o quitas de Pendientes) sale de favoritos, y si quitas un favorito aquí se quita de Pendientes.
 - 🔔 El aviso de versión nueva sale como mucho una vez al día. Si quieres mirarlo antes, usa «Buscar actualizaciones».
 - 🔗 Simkl: lo que acabas de ver se marca al momento (también las series que en tu lista tienen el título en español), y cuenta como visto aunque te saltes los créditos. Lo que aún no está en tu lista se vuelve a buscar cada día.
+
+## Compilación 44
+
 - 🔗 Simkl: ahora sí pasan a favoritos tus «Pendientes» de Simkl que estén en tu lista (antes casi no encontraba ninguno), también los que en tu lista tienen el título en español.
 
 ## Compilación 43
