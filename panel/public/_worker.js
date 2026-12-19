@@ -880,6 +880,14 @@ async function tg(env, method, body) {
   if (!j.ok && !/message is not modified/.test(j.description || "")) console.warn("telegram", method, j.description);
   return j;
 }
+// Al volver al menú se borra lo anterior del chat: los ids de un chat privado son seguidos, así que se borran
+// los 100 anteriores al mensaje pulsado (Telegram salta los que no existen o tienen más de 48 h).
+async function clearChat(send, chat, upto) {
+  if (!upto) return;
+  const ids = [];
+  for (let i = upto; i > Math.max(0, upto - 100); i--) ids.push(i);
+  await send("deleteMessages", { chat_id: chat, message_ids: ids });
+}
 const kb = (rows) => ({ inline_keyboard: rows.filter((r) => r && r.length).map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });
 const say = (env, chat, text, rows) =>
   tg(env, "sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...(rows ? { reply_markup: kb(rows) } : {}) });
@@ -1465,7 +1473,10 @@ async function showAvisosAdmin(env, chat, msg, note) {
 async function onButton(env, chat, msg, data) {
   const st = await botState(env, chat);
   const [a, b, c] = data.split(":");
-  if (a === "menu") return showMenu(env, chat, msg);
+  if (a === "menu") {
+    await clearChat((m, b2) => tg(env, m, b2), chat, msg);
+    return showMenu(env, chat, null);
+  }
   if (a === "avs") return showAvisosAdmin(env, chat, msg);
   if (a === "avn") {
     await botState(env, chat, { step: "aviso" });
@@ -1719,6 +1730,7 @@ async function handleBot(request, env, url, ctx) {
         await tg(env, "answerCallbackQuery", { callback_query_id: u.callback_query.id });
         await onButton(env, from, u.callback_query.message.message_id, String(u.callback_query.data || ""));
       } else if (typeof u.message?.text === "string") {
+        if (/^\/(menu|start)\b/i.test(u.message.text.trim())) await clearChat((m, b2) => tg(env, m, b2), from, u.message.message_id);
         await onText(env, from, u.message.text);
       }
     } catch (e) {
@@ -2130,6 +2142,7 @@ async function feedbackReceive(env, chat, msg) {
 // Enseña una pantalla de texto o un paso de guía en el mensaje del botón pulsado (o en uno nuevo).
 // Un mensaje de texto no puede pasar a foto (ni al revés): en ese caso se borra y se manda otro.
 async function ayudaShow(env, chat, cur, data, origin) {
+  // (cur y data pueden cambiar abajo al volver al menú)
   const g = /^g:([\w-]+):(\d+)$/.exec(data);
   if (g) {
     const guide = guideFor(g[1]);
@@ -2159,6 +2172,12 @@ async function ayudaShow(env, chat, cur, data, origin) {
     const fid = r.result?.video?.file_id;
     if (fid && fid !== cached) await env.USERS.put("ayuda:fid:maxvideo", fid);
     return;
+  }
+  if ((data === "m" || data === "fbx") && cur) {
+    if (data === "fbx") await env.USERS.delete(`ayuda:fb:${chat}`);
+    await clearChat((m, b) => ht(env, m, b), chat, cur.id);
+    cur = null;
+    data = "m";
   }
   let s;
   if (/^fb:\w+$/.test(data) && FB_APPS[data.slice(3)]) s = await feedbackStart(env, chat, data.slice(3));
@@ -2209,6 +2228,7 @@ async function handleAyuda(request, env, url, ctx) {
         const cmd = String(u.message.text || "").trim().split(/[\s@]/)[0].toLowerCase();
         const target = AYUDA_CMD[cmd];
         if (!target && (await feedbackReceive(env, chat, u.message))) return;
+        if (target === "m") await clearChat((m, b) => ht(env, m, b), chat, u.message.message_id);
         if (!target && (cmd || u.message.photo) && !cmd.startsWith("/")) {
           await ht(env, "sendMessage", {
             chat_id: chat, parse_mode: "HTML",
