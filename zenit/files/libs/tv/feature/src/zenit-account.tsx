@@ -152,7 +152,7 @@ function SimklBlock() {
                     <p class="muted">
                         Vinculado{st.name ? ` con ${st.name}` : ''} en este perfil. Lo que acabes de ver se marca
                         como visto en Simkl, tus favoritos pasan a sus «Pendientes» y lo que pongas en
-                        «Pendientes» (si está en tu lista) aparece en favoritos. Lo que acabas sale de favoritos, como en Sofa Time.
+                        «Pendientes» o estés viendo (si está en tu lista) aparece en favoritos. Lo que acabas sale de favoritos, como en Sofa Time.
                         {st.busy ? ' · Sincronizando…' : when ? ` · Última vez: ${when}` : ''}
                     </p>
                     {st.error ? <p class="muted">⚠️ {st.error}</p> : null}

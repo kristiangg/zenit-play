@@ -611,6 +611,8 @@ const unfKey = () => `zenit.simkl.unf:${syncUser()}`;
 /** Título de cada favorito (al quitarlo, el documento ya no lo trae). */
 const fmKey = () => `zenit.simkl.fm:${syncUser()}`;
 const ACTIVE = new Set(['plantowatch', 'watching', 'hold']);
+/** Lo que se pasa a favoritos: Pendientes y lo que estás viendo. */
+const NOW = new Set(['plantowatch', 'watching']);
 
 /**
  * Lo que hace Sofa Time lo hace Zenit:
@@ -939,14 +941,16 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
     writeJson(backKey, backMap);
     const back = new Set(Object.keys(backMap).map(Number));
 
-    // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
+    // 4) «Pendientes» y «Viendo» de Simkl → favoritos (si está en tu lista),
+    // como la lista de Sofa Time. Cada uno se pasa una vez: si luego lo quitas
+    // de favoritos, no vuelve (salvo que allí lo acabes y vuelva a Viendo).
     // Recorrer tu lista entera es lo único que pesa: mientras se ve algo, espera.
     if (!catalog || videoPlaying()) return;
     const imp = state().imp ?? {};
     const miss = readJson<Record<string, number>>(missKey(), {});
     const wanted = lib.items.filter(
         (i) =>
-            (back.has(i.s) || (i.st === 'plantowatch' && !(String(i.s) in imp))) &&
+            (back.has(i.s) || (NOW.has(i.st) && !(String(i.s) in imp))) &&
             Date.now() - (miss[i.s] ?? 0) > RETRY_MISSING
     );
     if (!wanted.length) return;
