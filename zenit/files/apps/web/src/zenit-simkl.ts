@@ -66,6 +66,11 @@ export interface SimklShared {
     fav?: Record<string, number>;
     /** Pendientes de Simkl ya pasados a favoritos (id de Simkl → hora). */
     imp?: Record<string, number>;
+    /**
+     * Hora en que se apuntaron los pendientes que ya había al vincular (esos no
+     * pasan a favoritos; solo los que se añadan después).
+     */
+    base?: number;
 }
 
 /** Un título del catálogo de este aparato, para pasar pendientes a favoritos. */
@@ -133,6 +138,8 @@ export function mergeSimkl(a?: SimklShared, b?: SimklShared): SimklShared | unde
     if (!b) return a;
     const link = (b.at ?? 0) > (a.at ?? 0) ? b : a;
     const out: SimklShared = { at: link.at, tok: link.tok ?? null, name: link.name ?? '' };
+    const base = a.at === b.at ? Math.max(a.base ?? 0, b.base ?? 0) : link.base ?? 0;
+    if (base) out.base = base;
     // Mismo vínculo en los dos con distinto permiso: el que caduque más tarde.
     if (a.at === b.at && a.tok && b.tok) out.tok = a.tok.e >= b.tok.e ? a.tok : b.tok;
     const sent = unite(a.sent, b.sent);
@@ -156,7 +163,7 @@ export function simklPrint(s?: SimklShared): string {
         const v = Object.values(m ?? {});
         return `${v.length}.${v.reduce((x, y) => Math.max(x, y), 0)}`;
     };
-    return `${s.at}:${s.tok?.e ?? 0}:${n(s.sent)}:${n(s.fav)}:${n(s.imp)}`;
+    return `${s.at}:${s.tok?.e ?? 0}:${n(s.sent)}:${n(s.fav)}:${n(s.imp)}:${s.base ?? 0}`;
 }
 
 // ---------------------------------------------------------------- estado para las pantallas
@@ -458,6 +465,7 @@ export async function simklLink(): Promise<boolean> {
                         e: Date.now() + (Number(t.body.expires_in) || 7 * 86400) * 1000,
                     },
                     name: '',
+                    base: 0,
                 };
                 writeState(s);
                 ui.code = undefined;
@@ -665,7 +673,17 @@ async function runOnce(doc: SimklDoc, force: boolean): Promise<void> {
         mark('fav', done);
     }
 
-    // 4) «Pendientes» de Simkl → favoritos (si está en tu lista).
+    // 4) «Pendientes» de Simkl → favoritos (si está en tu lista). Los que ya
+    // había al vincular no: solo los que se añadan después.
+    if (!state().base) {
+        const s = state();
+        const imp = { ...(s.imp ?? {}) };
+        for (const i of lib.items) if (i.st === 'plantowatch') imp[String(i.s)] = Date.now();
+        s.imp = capped(imp);
+        s.base = Date.now();
+        writeState(s);
+        return;
+    }
     if (!catalog) return;
     const imp = state().imp ?? {};
     const miss = readJson<Record<string, number>>(missKey(), {});
