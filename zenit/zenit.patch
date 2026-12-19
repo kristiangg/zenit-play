@@ -495,7 +495,7 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..c819417 100644
+index 4802425..00cd472 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
 @@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
@@ -527,7 +527,7 @@ index 4802425..c819417 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,72 @@ Promise.all([
+@@ -27,9 +49,74 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -595,6 +595,8 @@ index 4802425..c819417 100644
 +        void import('./zenit-reminders-desktop').then((m) => m.installRemindersDesktop(appRef));
 +        // Modo peques: tiempo al día.
 +        void import('./zenit-kids-time-desktop').then((m) => m.installKidsTimeDesktop(appRef));
++        // Móvil/tablet Android: ventana flotante al salir de la app viendo algo.
++        void import('./zenit-pip-android').then((m) => m.installAndroidPip());
 +        setTimeout(checkUpdate, 8000);
 +        void import('./zenit-update').then((m) => m.installDesktopResumeCheck());
 +        setInterval(checkUpdate, 12 * 60 * 60 * 1000);
@@ -4180,7 +4182,7 @@ index 539cc51..8b775d7 100644
              icon: 'library_books',
              tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
-index 96cb60e..986421c 100644
+index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
 +++ b/tv-shell/android/app/src/main/AndroidManifest.xml
 @@ -7,6 +7,14 @@
@@ -4198,7 +4200,15 @@ index 96cb60e..986421c 100644
  
      <!-- TV devices: no touch screen, Leanback optional (Fire TV uses the plain launcher). -->
      <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-@@ -76,6 +84,30 @@
+@@ -55,6 +63,7 @@
+ 
+         <activity
+             android:name=".ui.MainActivity"
++            android:supportsPictureInPicture="true"
+             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+             android:exported="true"
+             android:launchMode="singleTask"
+@@ -76,6 +85,30 @@
              </intent-filter>
          </activity>
  
@@ -4243,19 +4253,28 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..6eabf3b 100644
+index daa7735..90b4e89 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-@@ -116,6 +116,8 @@ public class MainActivity extends ComponentActivity {
+@@ -116,6 +116,9 @@ public class MainActivity extends ComponentActivity {
      private final PairingAttempts connectionAttempts = new PairingAttempts();
      private AlertDialog connectionDialog;
      private FrameLayout root;
 +    /** Zenit Play: reproductor de Android incrustado detrás de la interfaz. */
 +    private ZenitVideo zenitVideo;
++    private ZenitPip zenitPip; // Zenit Play: ventana flotante en móvil y tablet
      private TouchWindowInsets touchWindowInsets;
      private boolean tvDevice;
      private View splash;
-@@ -245,6 +247,12 @@ public class MainActivity extends ComponentActivity {
+@@ -194,6 +197,7 @@ public class MainActivity extends ComponentActivity {
+         if (Intent.ACTION_VIEW.equals(getIntent().getAction())) acceptAccessCallback(getIntent());
+         root = findViewById(R.id.root);
+         tvDevice = Prefs.isTvDevice(this);
++        zenitPip = new ZenitPip(this, tvDevice, this::js);
+         touchWindowInsets = new TouchWindowInsets(this, root);
+         splash = findViewById(R.id.splash);
+         errorPanel = findViewById(R.id.error_panel);
+@@ -245,6 +249,12 @@ public class MainActivity extends ComponentActivity {
          s.setJavaScriptCanOpenWindowsAutomatically(false);
          s.setUserAgentString(s.getUserAgentString() + " IPTVnator/" + versionName());
          webView.setBackgroundColor(Color.BLACK);
@@ -4268,7 +4287,7 @@ index daa7735..6eabf3b 100644
          webView.setFocusable(true);
          webView.setFocusableInTouchMode(true);
          webView.setWebViewClient(new WebViewClient() {
-@@ -444,6 +452,7 @@ public class MainActivity extends ComponentActivity {
+@@ -444,6 +454,7 @@ public class MainActivity extends ComponentActivity {
      }
  
      private void load() {
@@ -4276,7 +4295,7 @@ index daa7735..6eabf3b 100644
          if (webView == null) {
              recreate();
              return;
-@@ -969,6 +978,29 @@ public class MainActivity extends ComponentActivity {
+@@ -969,6 +980,53 @@ public class MainActivity extends ComponentActivity {
              + ";window.iptvnatorAndroidScopedCheckpoints=true;window.dispatchEvent(new Event('iptvnator:android-playback-availability'))");
      }
  
@@ -4303,10 +4322,42 @@ index daa7735..6eabf3b 100644
 +        if (zenitVideo != null) zenitVideo.command(op, payload);
 +    }
 +
++    /** Zenit Play: la página avisa si hay un vídeo sonando (ventana flotante al salir). */
++    void zenitPip(String op, Object payload) {
++        if (zenitPip != null) zenitPip.command(op, payload);
++    }
++
++    @Override
++    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
++        // Abrir otra pantalla desde la app no es "salir": sin ventana flotante.
++        if (zenitPip != null) zenitPip.onLaunch();
++        super.startActivityForResult(intent, requestCode, options);
++    }
++
++    @Override
++    protected void onUserLeaveHint() {
++        super.onUserLeaveHint();
++        if (zenitPip != null) zenitPip.onUserLeaveHint();
++    }
++
++    @Override
++    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration newConfig) {
++        super.onPictureInPictureModeChanged(inPip, newConfig);
++        if (zenitPip != null) zenitPip.onModeChanged(inPip);
++    }
++
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1390,13 +1422,21 @@ public class MainActivity extends ComponentActivity {
+@@ -1357,6 +1415,7 @@ public class MainActivity extends ComponentActivity {
+         }
+         webView.onResume();
+         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
++        if (zenitPip != null) zenitPip.onResume();
+         updateNativePlaybackAvailability();
+         deliverNativePlaybackResult();
+         deliverNativePlaybackCheckpoint();
+@@ -1390,13 +1449,21 @@ public class MainActivity extends ComponentActivity {
          resumed = false;
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
@@ -4330,18 +4381,30 @@ index daa7735..6eabf3b 100644
      }
  
      @Override
-@@ -1459,6 +1499,7 @@ public class MainActivity extends ComponentActivity {
+@@ -1414,6 +1481,8 @@ public class MainActivity extends ComponentActivity {
+     @Override
+     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+         super.onConfigurationChanged(newConfig);
++        // Zenit Play: la ventana flotante es pequeña, pero no hay que cambiar de diseño ni recargar.
++        if (zenitPip != null && zenitPip.isInPip()) return;
+         tvDevice = Prefs.isTvDevice(this);
+         updatePresentation();
+         int width = screenCssWidth(this);
+@@ -1459,6 +1528,9 @@ public class MainActivity extends ComponentActivity {
  
      @Override
      protected void onStop() {
++        // Zenit Play: la ventana flotante no pasa por aquí (sigue "visible");
++        // al cerrarla o apagar la pantalla sí se para el vídeo.
 +        pauseForBackground();
          cancelConnection();
          libraryQrScanner.cancel();
          pairing.cancel();
-@@ -1474,6 +1515,12 @@ public class MainActivity extends ComponentActivity {
+@@ -1474,6 +1546,13 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);
++        if (zenitPip != null) zenitPip.release();
 +        if (zenitVideo != null) {
 +            zenitVideo.release();
 +            zenitVideo = null;
@@ -4352,10 +4415,10 @@ index daa7735..6eabf3b 100644
              webView.loadUrl("about:blank");
              root.removeView(webView); // destroy() must not run on an attached WebView
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-index 557d03e..e919f38 100644
+index 557d03e..c619e16 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/TvShellBridge.java
-@@ -73,6 +73,18 @@ final class TvShellBridge {
+@@ -73,6 +73,21 @@ final class TvShellBridge {
                  if (command.equals("openExternal")) activity.openExternal(url, title);
                  else activity.offerExternal(url, title, command.equals("onPlaybackError"));
                  break;
@@ -4370,6 +4433,9 @@ index 557d03e..e919f38 100644
 +                break;
 +            case "zenitVideo":
 +                activity.zenitVideo(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
++                break;
++            case "zenitPip":
++                activity.zenitPip(stringAt(args, 1), args.size() > 2 ? args.get(2) : null);
 +                break;
              case "setKeepScreenOn":
                  if (args.size() > 1 && args.get(1) instanceof Boolean) {
