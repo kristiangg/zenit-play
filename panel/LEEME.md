@@ -155,7 +155,7 @@ Ponerlo en marcha (una vez):
    BOT_SECRET del bot de altas). Debe decir «activado».
 4. Fija el enlace del bot (`https://t.me/<usuario del bot>`) en tu canal y mándalo cuando alguien pregunte.
 
-**Ideas y fallos**: botones «💡 Ideas para Zenit Play» y «🐞 Es otra cosa: cuéntanoslo» (dentro de «Tengo un problema») del bot de ayuda. El cliente escribe (o manda una captura);
+**Ideas y fallos**: botones «💡 Ideas o mejoras para Zenit Play» (una idea, o algo que arreglar) del bot de ayuda. El cliente escribe (o manda una captura);
 te llega a @ZenitControlBot con su nombre y un botón **↩ Responder**: lo que escribas le llega por el bot de ayuda.
 Máximo 5 mensajes por persona al día.
 

@@ -1742,7 +1742,7 @@ async function screen(env, id, origin) {
           [["📱 Qué app uso en mi aparato", "ap"]],
           [["⬇ Instalar una app paso a paso", "in"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
-          [["💡 Ideas para mejorar Zenit Play", "fb:zen"]],
+          [["💡 Ideas o mejoras para Zenit Play", "fb"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -1762,7 +1762,7 @@ async function screen(env, id, origin) {
           [["📺 Se corta, va a saltos o no se ve nada", "pr:c"]],
           [["🎬 Una película o serie no se ve", "pr:p"]],
           [["🔑 No me deja entrar", "pr:e"]],
-          [["🐞 Es otra cosa: cuéntanoslo", "fb"]],
+          [["💬 Es otra cosa: hablar con nosotros", AYUDA_CONTACTO]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
         ],
       };
@@ -1898,12 +1898,13 @@ async function screen(env, id, origin) {
     case "fb":
       return {
         text:
-          "🐞 <b>Cuéntanos qué falla</b>\n\n" +
-          "Si no es ninguno de los problemas de antes, cuéntanos qué te pasa y lo revisamos. 🙌\n\n¿En qué app?",
+          "💡 <b>Ideas o mejoras para Zenit Play</b>\n\n" +
+          "Zenit Play es nuestra app y la vamos mejorando constantemente con lo que nos pedís. 🙌\n\n¿Qué nos quieres contar?\n\n" +
+          "<i>Si ahora mismo no puedes ver algo, mejor ve a «🛠 Tengo un problema».</i>",
         rows: [
-          [["⭐ Zenit Play", "fb:zfa"], ["Ibérica", "fb:ibe"], ["MaxPlayer", "fb:max"]],
-          [["Apps de P2PTV", "fb:p2p"], ["Otra cosa", "fb:otr"]],
-          [["⬅ Atrás", "pr"], HOME_BTN],
+          [["💡 Una idea: me gustaría que tuviera…", "fb:zen"]],
+          [["🔧 Algo que arreglar o mejorar", "fb:zfa"]],
+          [["🛠 Tengo un problema", "pr"], HOME_BTN],
         ],
       };
     case "co":
@@ -1932,7 +1933,7 @@ async function screen(env, id, origin) {
   return null;
 }
 
-const FB_APPS = { zen: "💡 Idea para Zenit Play", zfa: "🐞 Fallo en Zenit Play", ibe: "🐞 Fallo en Ibérica", max: "🐞 Fallo en MaxPlayer", p2p: "🐞 Fallo en P2PTV", otr: "💬 Otra cosa" };
+const FB_APPS = { zen: "💡 Idea para Zenit Play", zfa: "🔧 Arreglar en Zenit Play", ibe: "🐞 Fallo en Ibérica", max: "🐞 Fallo en MaxPlayer", p2p: "🐞 Fallo en P2PTV", otr: "💬 Otra cosa" };
 const FB_MAX = 5; // mensajes por persona cada 24 h
 
 // Sugerencias y fallos: el cliente elige la app y escribe; te llega al bot de altas con «↩ Responder».
