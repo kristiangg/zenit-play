@@ -1291,7 +1291,7 @@ async function doCreate(env, chat, st) {
   await say(env, chat,
     `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
     [[["📄 Ficha", `f:${line.id}`], ["🏠 Menú", "menu"]]]);
-  await sendClientMessages(env, chat, user, pass, exp, false);
+  await sendClientMessages(env, chat, user, pass, exp, "new");
 }
 
 // --- mensajes para mandar al cliente (los reenvías con «Ocultar remitente») ---
@@ -1299,7 +1299,9 @@ async function doCreate(env, chat, st) {
 const CLIENT_AGENDA = "https://t.me/AgendaDeportivaES";
 const CLIENT_AYUDA = "@DigitalTVAyudaBot";
 const CLIENT_PIN = "0000";
-async function sendClientMessages(env, chat, user, pass, exp, renew) {
+// mode: "new" (cliente nuevo), "demo" (pasa de la prueba a la lista de verdad: mismo usuario), "renew" (renovación).
+async function sendClientMessages(env, chat, user, pass, exp, mode) {
+  const renew = mode === "renew";
   const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
   const until = day ? ` hasta el <b>${day}</b>` : "";
   const datos = [
@@ -1308,33 +1310,42 @@ async function sendClientMessages(env, chat, user, pass, exp, renew) {
     `👤 Usuario: <code>${esc(user)}</code>`,
     `🔑 Contraseña: <code>${esc(pass)}</code>`,
     "<i>(respeta mayúsculas y minúsculas)</i>",
-    renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : null,
+    renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : mode === "demo" ? "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>" : null,
     `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
-    `📱 <b>¿Qué app uso y cómo la instalo?</b> En el asistente lo tienes todo, paso a paso y con fotos, para tele, TV Box, Fire TV, móvil, iPhone, Mac y Windows:\n👉 ${CLIENT_AYUDA}`,
+    "<blockquote>⚠️ <b>MUY IMPORTANTE: INSTALA UNA SEGUNDA APP</b>\n" +
+      "Ya tienes una app funcionando, pero instala <b>otra más</b>: si un día la tuya falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
+      `👉 En nuestro asistente ${CLIENT_AYUDA} te decimos cuál y cómo instalarla, paso a paso y con fotos.</blockquote>`,
     "",
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].filter((x) => x !== null).join("\n");
+  const regalo = [
+    renew ? "🎁 <b>TE RECUERDO: ¿QUIERES MESES GRATIS?</b> 🎁" : "🎁 <b>¿QUIERES MESES GRATIS?</b> 🎁",
+    "",
+    "<blockquote>Por cada amigo, familiar o conocido que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 MES GRATIS</b> en tu suscripción. ✅</blockquote>",
+    "",
+    "👉 No tienes que hacer nada: solo que cuando me escriba <b>me diga que viene recomendado por ti</b>. Cuando contrate el año, yo te amplío la fecha automáticamente.",
+    "",
+    "Es nuestra forma de daros las gracias por confiar en nosotros y recomendarnos. 🙌",
+  ].join("\n");
   const enlaces = [
     "📌 <b>Guarda estos enlaces</b>",
     "",
     "1️⃣ 📣 <b>Canal de avisos (el más importante, entra sí o sí)</b>\nIncidencias, actualizaciones y novedades del servicio.",
     `👉 ${env.CANAL_URL || "(falta el secreto CANAL_URL con el enlace del canal)"}`,
     "",
-    "2️⃣ 🤖 <b>Asistente de ayuda</b>\nQué app usar, cómo instalarla y qué hacer si algo falla, a cualquier hora.",
+    "2️⃣ 🤖 <b>Asistente de ayuda</b>\nQué app usar, cómo instalar la segunda y qué hacer si algo falla, a cualquier hora.",
     `👉 ${CLIENT_AYUDA}`,
     "",
     "3️⃣ ⚽ <b>Agenda deportiva diaria</b> (si te gusta el deporte)",
     `👉 ${CLIENT_AGENDA}`,
     "",
-    "🎁 <b>Ventaja por recomendarnos</b>",
-    "Si alguien viene <b>de tu parte</b> y contrata <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes extra GRATIS</b>. Solo tiene que decirme que viene recomendado por ti y yo te amplío la fecha. 🙌",
-    "",
     "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊",
   ].join("\n");
-  await say(env, chat, "👇 <b>Mensajes para el cliente</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).");
+  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 2 : 3})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
   if (!renew) await say(env, chat, enlaces);
+  await say(env, chat, regalo);
 }
 
 // --- cambios sobre una línea ---
@@ -1482,7 +1493,7 @@ async function onButton(env, chat, msg, data) {
   if (a === "e") return showExtend(env, chat, msg, b);
   if (a === "wm" || a === "wr") {
     const l = await xmLine(env, b);
-    return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr");
+    return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr" ? "renew" : "new");
   }
   if (a === "ep") {
     let info = "";
@@ -1495,12 +1506,13 @@ async function onButton(env, chat, msg, data) {
   }
   if (a === "eo") {
     await edit(env, chat, msg, "⏳ Extendiendo…");
+    const before = await xmLine(env, b).catch(() => null);
     try {
       const j = await xm(env, "extend_line", { id: b, package: c }, true);
       const exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
       await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.`);
       const l = await xmLine(env, b).catch(() => null);
-      if (l) await sendClientMessages(env, chat, l.username, l.password, exp || Number(l.exp_date), true);
+      if (l) await sendClientMessages(env, chat, l.username, l.password, exp || Number(l.exp_date), String(before?.is_trial) === "1" ? "demo" : "renew");
     } catch (e) { await say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`); }
     return showLine(env, chat, null, b);
   }
