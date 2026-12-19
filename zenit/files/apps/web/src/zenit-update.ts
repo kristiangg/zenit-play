@@ -24,6 +24,11 @@ export interface UpdateInfo {
     notes?: string;
     /** Novedades de las últimas compilaciones (las pone zenit/publish.mjs). */
     changes?: { build: number; notes: string }[];
+    /**
+     * Versión importante (casilla del admin): quien tenga una más antigua que
+     * esta ve el aviso siempre al abrir, sin esperar las 24 h.
+     */
+    urgent?: number;
 }
 
 /**
@@ -106,7 +111,8 @@ export async function checkForUpdate(
     const info = data?.[platform];
     const build = Number(info?.build);
     if (!info || !Number.isFinite(build) || build <= ZENIT_BUILD) return null;
-    if (!ignoreSnooze) {
+    const urgent = Number(info.urgent) > ZENIT_BUILD;
+    if (!ignoreSnooze && !urgent) {
         if (isSnoozed(build)) return null;
         snoozeUpdate(build); // ya se ha avisado: hasta dentro de 24 h, nada
     }

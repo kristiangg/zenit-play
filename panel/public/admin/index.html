@@ -152,15 +152,15 @@
 
   <div class="card">
     <h2>Versiones de las apps</h2>
-    <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla (si configuras R2 o Dropbox en GitHub, esto se rellena solo al compilar; con R2 el enlace es <span class="mono">/descargar/…</span> de este panel). Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora».</p>
+    <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla (si configuras R2 o Dropbox en GitHub, esto se rellena solo al compilar; con R2 el enlace es <span class="mono">/descargar/…</span> de este panel). Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora». El aviso sale como mucho una vez al día; marca <b>Importante</b> (y guarda) si hay que actualizar sí o sí: entonces sale cada vez que abran la app hasta que actualicen.</p>
     <form id="verForm">
       <table>
-        <thead><tr><th>App</th><th style="width:110px">Compilación</th><th>Enlace de descarga</th><th style="width:130px">Código Downloader</th><th>Novedades (opcional)</th></tr></thead>
+        <thead><tr><th>App</th><th style="width:110px">Compilación</th><th>Enlace de descarga</th><th style="width:130px">Código Downloader</th><th>Novedades (opcional)</th><th style="width:90px" title="Las apps más antiguas avisan cada vez que se abren, sin esperar 24 h">Importante</th></tr></thead>
         <tbody>
-          <tr data-p="android"><td>Android TV / Fire TV</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…/Zenit-Play-Android.apk"></td><td><input data-f="code" placeholder="ej. 123456"></td><td><input data-f="notes" maxlength="1000"></td></tr>
-          <tr data-p="mac"><td>Mac (Apple M)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
-          <tr data-p="macx64"><td>Mac (Intel)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
-          <tr data-p="windows"><td>Windows</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td></tr>
+          <tr data-p="android"><td>Android TV / Fire TV</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…/Zenit-Play-Android.apk"></td><td><input data-f="code" placeholder="ej. 123456"></td><td><input data-f="notes" maxlength="1000"></td><td style="text-align:center"><input data-u type="checkbox"></td></tr>
+          <tr data-p="mac"><td>Mac (Apple M)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td><td style="text-align:center"><input data-u type="checkbox"></td></tr>
+          <tr data-p="macx64"><td>Mac (Intel)</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td><td style="text-align:center"><input data-u type="checkbox"></td></tr>
+          <tr data-p="windows"><td>Windows</td><td><input data-f="build" type="number" min="1" placeholder="—"></td><td><input data-f="url" placeholder="https://…"></td><td></td><td><input data-f="notes" maxlength="1000"></td><td style="text-align:center"><input data-u type="checkbox"></td></tr>
         </tbody>
       </table>
       <div class="row-end" style="margin-top:12px"><button type="submit">Guardar versiones</button></div>
@@ -531,6 +531,8 @@ async function loadVersions() {
     for (const row of document.querySelectorAll("#verForm tr[data-p]")) {
       const d = v[row.dataset.p] || {};
       for (const input of row.querySelectorAll("[data-f]")) input.value = d[input.dataset.f] ?? "";
+      const u = row.querySelector("[data-u]");
+      if (u) u.checked = !!d.build && Number(d.urgent) >= Number(d.build);
     }
   } catch (e) { show($("#msg"), e.message, "err"); }
 }
@@ -540,6 +542,11 @@ $("#verForm").addEventListener("submit", async (ev) => {
   for (const row of document.querySelectorAll("#verForm tr[data-p]")) {
     const d = {};
     for (const input of row.querySelectorAll("[data-f]")) d[input.dataset.f] = input.value.trim();
+    // Importante: marcada → esta compilación; sin marcar → se queda la importante anterior (si la hay).
+    const before = latestVersions[row.dataset.p] || {};
+    const u = row.querySelector("[data-u]");
+    if (u?.checked) d.urgent = Number(d.build);
+    else d.urgent = Number(before.urgent) && Number(before.urgent) < Number(d.build) ? Number(before.urgent) : 0;
     body[row.dataset.p] = d;
   }
   try {

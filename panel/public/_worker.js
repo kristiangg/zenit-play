@@ -712,6 +712,9 @@ async function handleApi(request, env, url, ctx) {
           .filter((c) => Number.isFinite(c.build) && c.build > 0 && c.notes)
           .slice(0, 10),
       };
+      // Versión importante: las apps más antiguas que esta avisan siempre (sin esperar 24 h).
+      const urgent = Math.floor(Number("urgent" in v ? v.urgent : stored[p]?.urgent));
+      if (Number.isFinite(urgent) && urgent > 0 && urgent <= build) clean[p].urgent = urgent;
     }
     await env.USERS.put("appversion", JSON.stringify(clean));
     return json(clean);

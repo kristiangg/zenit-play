@@ -67,6 +67,11 @@ Para que GitHub suba las apps solo al compilar: Cloudflare → R2 → «Manage A
 «Object Read & Write» para `zenit-descargas`, y en GitHub (Settings → Secrets and variables → Actions) los
 secretos `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY`. Con ellos ya no se usa Dropbox.
 
+**Aviso de versión nueva**: las apps lo enseñan como mucho una vez al día. Si una versión es obligatoria (algo
+dejó de funcionar), en el admin → «Versiones de las apps» marca **Importante** en esa app y pulsa «Guardar
+versiones»: quien tenga una más antigua lo verá cada vez que abra la app hasta que actualice. Solo lo entienden
+las apps de la compilación 45 en adelante.
+
 ## Qué sabe Cloudflare
 
 - Sí: el nombre que pongas a cada proveedor, su tipo y número de servidores, cuándo entra cada usuario y su IP.
