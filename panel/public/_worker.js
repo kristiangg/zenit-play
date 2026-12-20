@@ -1341,6 +1341,27 @@ async function lineActivity(env, l) {
   return out.join("\n");
 }
 
+// /diag <usuario>: enseña lo que contesta Ibérica tal cual, para ver qué campos trae la conexión de un cliente.
+async function showDiag(env, chat, username) {
+  if (!username) return say(env, chat, "Escribe <code>/diag usuario</code>");
+  const raw = async (label, action, params) => {
+    let out;
+    try { out = JSON.stringify(await xm(env, action, params)); } catch (e) { out = "ERROR: " + (e.message || e); }
+    return `<b>${label}</b>\n<pre>${esc(cut(out, 900))}</pre>`;
+  };
+  const row = await xmFindByName(env, username).catch(() => null);
+  const id = row?.id;
+  const parts = [
+    `<b>get_lines</b>\n<pre>${esc(cut(JSON.stringify(row), 900))}</pre>`,
+    id ? await raw("live_connections line", "live_connections", { line: id, limit: 2 }) : "",
+    id ? await raw("activity_logs line", "activity_logs", { line: id, limit: 2 }) : "",
+    id ? await raw("activity_logs line + orden", "activity_logs", { line: id, limit: 1, order_by: "date_end", order_dir: "desc" }) : "",
+    await raw("activity_logs (todos)", "activity_logs", { limit: 2 }),
+    await raw("live_connections (todos)", "live_connections", { limit: 2 }),
+  ].filter(Boolean);
+  for (const p of parts) await say(env, chat, p);
+}
+
 async function showLine(env, chat, msg, id) {
   const l = await xmLine(env, id);
   l.id = l.id || id;
@@ -1911,6 +1932,7 @@ async function onText(env, chat, text) {
     if (cmd === "/avisos") return showAvisosAdmin(env, chat, null);
     if (cmd === "/extender") { await botState(env, chat, { step: "ext" }); return say(env, chat, "⏩ <b>Extender</b>\nEscribe el usuario o parte de la nota del cliente:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
+    if (cmd === "/diag") return showDiag(env, chat, t.split(/\s+/)[1] || "");
     if (cmd === "/saldo") { const j = await xm(env, "user_info"); return say(env, chat, `💳 Saldo en Ibérica: <b>${esc(j.data?.credits ?? j.credits)}</b> créditos`); }
     return showMenu(env, chat);
   }
