@@ -1143,6 +1143,7 @@ async function allLines(env) {
     const total = Number(j.total ?? j.recordsTotal ?? NaN);
     if (rows.length < 250 || (total && out.length >= total) || j.has_more === false) break;
   }
+  await Promise.all(out.filter((l) => Number(l.active_connections) > 0).map((l) => noteWatching(env, l.id, l.stream_display_name)));
   const exp = (l) => (Number(l.exp_date) ? Number(l.exp_date) : Infinity);
   return out.sort((a, b) => exp(a) - exp(b));
 }
@@ -1297,16 +1298,22 @@ function deviceText(ua) {
   return hit ? hit[1] : cut(u.split(/[ /(]/)[0], 20);
 }
 const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows" };
+// Ibérica no guarda historial: activity_logs y live_connections solo dan lo que se está viendo AHORA (comprobado con
+// /diag el 20-12: sin date_end, last_active siempre null, order_by=date_end da error). Por eso el bot apunta él mismo
+// la última vez que vio a cada cliente conectado (al abrir su ficha o una lista) en KV «bot:xmseen:<id>».
+async function noteWatching(env, id, stream) {
+  await env.USERS.put(`bot:xmseen:${id}`, JSON.stringify({ t: Math.floor(Date.now() / 1000), s: stream || "" })).catch(() => {});
+}
 async function lineActivity(env, l) {
   const id = l.id;
-  const [row, live, logs, zen] = await Promise.all([
+  const [row, live, zen, prev] = await Promise.all([
     xmFindByName(env, l.username).catch(() => null),
     xm(env, "live_connections", { line: id, limit: 10 }).then(xmRows).catch(() => null),
-    xm(env, "activity_logs", { line: id, limit: 1, order_by: "date_end", order_dir: "desc" }).then(xmRows).catch(() => null),
     zId(env, l.username).then((zid) => Promise.all([getSeen(env, zid).catch(() => null), getUser(env, zid).catch(() => null)])).catch(() => [null, null]),
+    env.USERS.get(`bot:xmseen:${id}`, "json").catch(() => null),
   ]);
-  // live_connections y activity_logs deberían venir ya filtrados por la línea; por si acaso se filtra aquí.
-  const mine = (r) => !r.user_id && !r.line_id && !r.username ? true : String(r.user_id ?? r.line_id ?? "") === String(id) || String(r.username || "").toLowerCase() === String(l.username).toLowerCase();
+  // En las filas, user_id es el id de la línea.
+  const mine = (r) => String(r.user_id ?? r.identifier ?? "") === String(id) || String(r.username || "").toLowerCase() === String(l.username).toLowerCase();
   const conns = (live || []).filter(mine);
   const n = conns.length || Number(row?.active_connections) || 0;
   l.active_connections = n;
@@ -1316,21 +1323,14 @@ async function lineActivity(env, l) {
     if (conns.length)
       for (const c of conns.slice(0, 3)) {
         const since = Number(c.active_time) || (toSec(c.date_start) ? Math.floor(Date.now() / 1000) - toSec(c.date_start) : 0);
-        const extra = [deviceText(c.user_agent), c.geoip_country_code, since ? `desde hace ${durText(since)}` : ""].filter(Boolean).join(" · ");
+        const extra = [deviceText(c.user_agent), c.city, since ? `desde hace ${durText(since)}` : ""].filter(Boolean).join(" · ");
         out.push(`📺 Viendo: <b>${esc(streamName(c) || "—")}</b>${extra ? `\n      ${esc(extra)}` : ""}`);
       }
     else if (streamName(row)) out.push(`📺 Viendo: <b>${esc(streamName(row))}</b>`);
-  } else {
-    const lastLog = (logs || []).filter(mine)[0];
-    const last = Math.max(toSec(row?.last_active), toSec(lastLog?.date_end), toSec(lastLog?.date_start));
-    // Ibérica solo apunta conexiones al ver un canal o una peli: entrar en la app y cargar la lista no cuenta.
-    // Si no hay registros (o Ibérica no los da: falta el permiso «Client Connection Logs»), no se afirma nada más.
-    out.push(last ? `⚪ No conectado · último canal visto ${whenText(last)}` : logs ? "⚪ No conectado · <i>aún no ha visto ningún canal en Ibérica</i>" : "⚪ No conectado ahora");
-    if (lastLog && streamName(lastLog)) {
-      const dur = toSec(lastLog.date_end) && toSec(lastLog.date_start) ? toSec(lastLog.date_end) - toSec(lastLog.date_start) : 0;
-      out.push(`🕘 Lo último que vio: ${esc(streamName(lastLog))}${dur > 0 ? ` (${durText(dur)})` : ""}${deviceText(lastLog.user_agent) ? ` · ${esc(deviceText(lastLog.user_agent))}` : ""}`);
-    }
-  }
+    await noteWatching(env, id, streamName(conns[0]) || streamName(row));
+  } else if (prev?.t) {
+    out.push(`⚪ No conectado ahora · última vez que el bot lo vio viendo${prev.s ? ` <b>${esc(prev.s)}</b>` : " algo"}: ${whenText(prev.t)}`);
+  } else out.push("⚪ No conectado ahora");
   const [seen, zu] = zen || [];
   const zLast = Date.parse(seen?.lastSeen || zu?.lastSeen || zu?.lastLogin || "") || 0;
   if (zLast) {
