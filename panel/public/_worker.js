@@ -2329,7 +2329,7 @@ async function screen(env, id, origin) {
         rows: [
           [["📡 IPTV (Zenit Play, Ibérica, MaxPlayer)", tv ? "ap:i:tv" : "ap:i:an"]],
           [["🧩 P2PTV (OTT P2PTV, NEWEDEN, EDT)", "ap:p"]],
-          [["🤷 No sé cuál tengo: preguntar", AYUDA_CONTACTO]],
+          [["🤷 No sé qué servicio tengo: preguntar", AYUDA_CONTACTO]],
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
