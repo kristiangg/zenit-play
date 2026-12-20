@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+## Compilación 50
+
 - 🆕 Si tenías una serie al día y sale un capítulo nuevo (o una temporada nueva), vuelve sola a «Seguir viendo» con ese capítulo.
 
 ## Compilación 49
