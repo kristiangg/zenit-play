@@ -1452,20 +1452,60 @@ function askTrialApp(env, chat, id) {
     [["📱 Solo MaxPlayer (LG, Samsung…)", `wp:${id}:m`]],
   ]);
 }
-const TRIAL_LOGIN = {
-  z: ["zenit-login", `Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉`, true],
-  m: ["maxplayer-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>.", false],
-};
-// app: "z" (Zenit Play y MaxPlayer) o "m" (solo MaxPlayer). Manda un mensaje con foto por app y el de bienvenida a la prueba.
+// Pasos que se mandan al cliente en la prueba: [foto de public/ayuda, texto]. "@login" lleva debajo su usuario y contraseña.
+// Las fotos son las mismas del bot de ayuda. La de Zenit lleva el código de Downloader de DL_APPS.zen.
+function trialSteps(app) {
+  const zen = [
+    ["downloader-logo", "⬇ <b>Vamos a instalar Zenit Play</b>\n\nVe a la tienda de apps de tu tele, TV Box o Fire TV y baja <b>Downloader</b> (tiene este logo):\n\n• <b>En Fire TV</b>: en el inicio, la lupa 🔍 y escribe Downloader.\n\n• <b>En Android TV o Google TV o en un TV Box</b> (Xiaomi, Chromecast, etc.): en Google Play.\n\nInstálala y ábrela."],
+    ["downloader-codigo", `En el recuadro de arriba escribe el código <b>${DL_APPS.zen.code}</b> y pulsa <b>Go</b>.\n\n(Según la versión de Downloader se ve como la foto de la izquierda o como la de la derecha.)`],
+    ["downloader-ajustes", "Si te sale este aviso, pulsa <b>Ajustes</b>, activa <b>Downloader</b> y vuelve atrás con el mando. Después pulsa <b>Instalar</b>."],
+    ["app-no-segura", "Si sale «Aplicación no segura» es solo porque la app se hizo para una versión de Android anterior a la tuya.\n\nPulsa <b>Más detalles</b> → <b>Instalar de todas formas</b>.\n\n<b>Cuando acabe de instalarla, pulsa Abrir.</b>"],
+    ["zenit-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉", "@login", `📖 Todo lo que puedes hacer con Zenit Play está en la guía: ${AYUDA_GUIA}`],
+  ];
+  const max = [
+    ["maxplayer-logo", "⬇ <b>Vamos a instalar MaxPlayer</b>\n\n1. Busca <b>Max Player</b> en la tienda de apps de tu aparato e instálala (tiene este logo):\n\n" +
+      "• <b>Samsung:</b> en «Apps». <b>LG:</b> en «LG Content Store».\n\n" +
+      `• <b>iPhone, iPad o Apple TV:</b> ${AYUDA_APPLE_MAX}\n(o buscándola en el App Store)\n\n` +
+      "• <b>TV Box o tele Android TV / Google TV:</b> en Google Play de la tele o del aparato.\n\n" +
+      "• <b>Fire TV:</b> en el inicio, la lupa 🔍 y escribe Max Player.\n\n" +
+      `• <b>Móvil o tablet Android:</b> ${AYUDA_PLAY_MAX}\n(o buscándola en Google Play)`],
+    ["maxplayer-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>.", "@login"],
+    ["maxplayer-mas", "Te sale esta pantalla: <b>pulsa en el +.</b>"],
+    ["maxplayer-nombre", "Escribe el nombre que quieras y pulsa <b>Guardar</b>. <b>Luego pulsa en tu nombre y ya estás dentro.</b> 🎉"],
+    ["@video", "🎬 Así funciona <b>MaxPlayer</b>"],
+  ];
+  return app === "m" ? max : [...zen, ...max];
+}
+// Manda a este chat (sin botones, para poder reenviarlo) foto/vídeo con texto; si Telegram no puede, solo el texto.
+async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
+  const caption = [text, ...more.flatMap((x) => ["", x === "@login" ? `👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>` : x])].join("\n");
+  const send = async (method, body) => {
+    let r = await tg(env, method, body);
+    if (r.error_code === 429) { // demasiados mensajes seguidos: espera lo que diga Telegram y reintenta una vez
+      await new Promise((ok) => setTimeout(ok, Math.min(10, Number(r.parameters?.retry_after) || 3) * 1000));
+      r = await tg(env, method, body);
+    }
+    return r;
+  };
+  let r = {};
+  if (botOrigin && img === "@video") {
+    // El vídeo se sube una vez desde la web del panel; luego se reutiliza su file_id (es propio de este bot).
+    const base = { chat_id: chat, caption, parse_mode: "HTML", supports_streaming: true };
+    const cached = await env.USERS.get("bot:fid:maxvideo");
+    if (cached) r = await send("sendVideo", { ...base, video: cached });
+    if (!r.ok) {
+      r = await send("sendVideo", { ...base, video: `${botOrigin}/ayuda/maxplayer.mp4` });
+      if (r.ok && r.result?.video?.file_id) await env.USERS.put("bot:fid:maxvideo", r.result.video.file_id);
+    }
+  } else if (botOrigin) r = await send("sendPhoto", { chat_id: chat, photo: `${botOrigin}/ayuda/${img}.jpg`, caption, parse_mode: "HTML" });
+  if (!r.ok) await send("sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", disable_web_page_preview: true });
+}
+// app: "z" (Zenit Play y luego MaxPlayer) o "m" (solo MaxPlayer). Manda los pasos y al final el mensaje de bienvenida a la prueba.
 async function sendTrialMessage(env, chat, user, pass, app) {
-  const apps = app === "m" ? ["m"] : ["z", "m"];
-  await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${apps.length + 1})</b>\nReenvíaselos: mantén pulsado → Seleccionar → marca los ${apps.length + 1} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
-  for (const k of apps) {
-    const [img, steps, guide] = TRIAL_LOGIN[k];
-    const caption = [steps, "", `👤 Usuario: <code>${esc(user)}</code>`, `🔑 Contraseña: <code>${esc(pass)}</code>`, ...(guide ? ["", `📖 Todo lo que puedes hacer con Zenit Play está en la guía: ${AYUDA_GUIA}`] : [])].join("\n");
-    const r = botOrigin ? await tg(env, "sendPhoto", { chat_id: chat, photo: `${botOrigin}/ayuda/${img}.jpg`, caption, parse_mode: "HTML" }) : {};
-    if (!r.ok) await say(env, chat, caption);
-  }
+  const steps = trialSteps(app);
+  const n = steps.length + 1;
+  await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${n})</b>\nReenvíaselos: mantén pulsado el primero → Seleccionar → marca los ${n} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
+  for (const step of steps) await sendTrialStep(env, chat, step, user, pass);
   const text = [
     "🧪 <b>¡Ya tienes tu prueba de 24 horas en marcha!</b>",
     "",
