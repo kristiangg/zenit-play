@@ -1501,11 +1501,16 @@ async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
   if (!r.ok) await send("sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", disable_web_page_preview: true });
 }
 // app: "z" (Zenit Play y luego MaxPlayer) o "m" (solo MaxPlayer). Manda los pasos y al final el mensaje de bienvenida a la prueba.
-async function sendTrialMessage(env, chat, user, pass, app) {
+// El de las 24 h no se manda aún: se avisa al cliente de que diga cuándo ha entrado y tú pulsas el botón cuando lo diga.
+async function sendTrialMessage(env, chat, id, user, pass, app) {
   const steps = trialSteps(app);
   const n = steps.length + 1;
   await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${n})</b>\nReenvíaselos: mantén pulsado el primero → Seleccionar → marca los ${n} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
   for (const step of steps) await sendTrialStep(env, chat, step, user, pass);
+  await say(env, chat, "📲 Cuando lo tengas puesto y hayas entrado, <b>avísame por aquí</b>. Y si te atascas en algún paso, dime en cuál y te ayudo. 😊");
+  await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:", [[["✅ Ya ha entrado: mensaje de 24 h", `wq:${id}`]]]);
+}
+async function sendTrialWelcome(env, chat) {
   const text = [
     "🧪 <b>¡Ya tienes tu prueba de 24 horas en marcha!</b>",
     "",
@@ -1519,6 +1524,7 @@ async function sendTrialMessage(env, chat, user, pass, app) {
     "",
     "Cualquier duda, problema o lo que sea, pregúntame por aquí. 😊",
   ].join("\n");
+  await say(env, chat, "👇 <b>Mensaje de las 24 h para el cliente</b>\nReenvíaselo con «<b>Ocultar remitente</b>».");
   await say(env, chat, text);
 }
 
@@ -1783,8 +1789,9 @@ async function onButton(env, chat, msg, data) {
   if (a === "wp") {
     if (c !== "z" && c !== "m") return askTrialApp(env, chat, b);
     const l = await xmLine(env, b);
-    return sendTrialMessage(env, chat, l.username, l.password, c);
+    return sendTrialMessage(env, chat, b, l.username, l.password, c);
   }
+  if (a === "wq") return sendTrialWelcome(env, chat);
   if (a === "wc") {
     const l = await xmLine(env, b);
     const note = String(l.reseller_notes || "").replace(/disponible\s*prueba\s*/i, "").trim();
