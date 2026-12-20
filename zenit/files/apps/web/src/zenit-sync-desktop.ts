@@ -535,6 +535,23 @@ async function request(method: 'GET' | 'POST', body?: unknown) {
 }
 
 let running: Promise<void> | null = null;
+/** «Por dónde vas» de la última sincronización (para los capítulos nuevos). */
+let lastPositions: SyncDoc['positions'] | undefined;
+export const syncedPositions = () => (wiping ? undefined : lastPositions);
+
+/**
+ * Capítulos nuevos: la serie vuelve arriba en los vistos de este ordenador; el
+ * «Seguir viendo» de IPTVnator mira entonces sus capítulos y enseña el siguiente.
+ */
+export async function bumpSeriesRecent(seriesId: string): Promise<boolean> {
+    const api = db();
+    const pid = playlistId();
+    if (!api?.dbAddRecentItem || !pid) return false;
+    const content = await api.dbGetContentByXtreamId(Number(seriesId), pid, 'series').catch(() => null);
+    if (!content?.id) return false;
+    await api.dbAddRecentItem(content.id, pid, undefined, new Date().toISOString());
+    return true;
+}
 /** Mientras se vacía el ordenador al cambiar de perfil, no se sincroniza. */
 let wiping = false;
 
@@ -580,6 +597,7 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
         applyRemoteExtras(merged);
         // Simkl (si este perfil lo ha vinculado), en segundo plano.
         simklAfterSync(merged as unknown as SimklDoc);
+        lastPositions = merged.positions;
         if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
         localStorage.setItem('zenit.dsync.user', syncUser());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
@@ -623,6 +641,7 @@ export async function loadDesktopProfile(): Promise<void> {
     const pid = playlistId();
     if (!api?.dbGetFavorites || !pid) return;
     await running?.catch(() => undefined);
+    lastPositions = undefined;
     wiping = true;
     try {
         await wipeDesktop(api, pid);

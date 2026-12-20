@@ -18,6 +18,7 @@ const TIPS: [string, string][] = [
     ['♥', 'Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).'],
     ['◀', 'Desde el borde izquierdo, ◀ abre el menú. Atrás vuelve a lo anterior.'],
     ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
+    ['+', 'Si tenías una serie al día y sale un capítulo nuevo, vuelve sola a «Seguir viendo» con «Capítulo nuevo».'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
     ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
     ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y elige las categorías de peques y su tiempo al día (el modo peques es un perfil de peques).'],

@@ -2,6 +2,10 @@
 
 Lo que hay bajo «## Próxima versión
 
+## Próxima versión
+
+- 🆕 Si tenías una serie al día y sale un capítulo nuevo (o una temporada nueva), vuelve sola a «Seguir viendo» con ese capítulo.
+
 ## Compilación 49
 
 - 📱 En el móvil y la tablet Android ya se pueden descargar películas y capítulos: botón Descargar en la ficha y todo en «Descargas», para verlo sin internet.

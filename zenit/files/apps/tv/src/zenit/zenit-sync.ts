@@ -56,6 +56,13 @@ import {
     simklUnlink,
     type SimklDoc,
 } from '../../../web/src/zenit-simkl';
+import {
+    checkNewEpisodes,
+    isFreshSeries,
+    seriesIdOf,
+    type NewEpisodesDeps,
+    type NewEpisodesPosition,
+} from '../../../web/src/zenit-new-episodes-check';
 
 interface Repo {
     data: UserData;
@@ -515,7 +522,39 @@ export async function loadProfileData(): Promise<void> {
     await sync();
 }
 
+type ZenitTvSeries = {
+    playing?: unknown;
+    seriesInfo?: (seriesId: string) => Promise<unknown>;
+};
+const zenitTv = () => (window as unknown as { __zenitTv?: ZenitTvSeries }).__zenitTv;
+
+const newEpisodesDeps: NewEpisodesDeps = {
+    positions: () => w.__zenitRepo?.data.positions as unknown as Record<string, NewEpisodesPosition> | undefined,
+    seriesInfo: async (id) => {
+        const info = zenitTv()?.seriesInfo;
+        if (!info) throw new Error('Sin lista');
+        return info(id);
+    },
+    busy: () => document.visibilityState !== 'visible' || !!zenitTv()?.playing,
+    // La serie vuelve arriba del historial; «Seguir viendo» ya enseña el capítulo siguiente.
+    surface: async (_id, last) => {
+        const repo = w.__zenitRepo;
+        const pos = repo?.data.positions[last.item.id];
+        if (!repo || !pos) return false;
+        const bumped: Progress = { ...pos, updated: Date.now() };
+        await repo.update((d) => ({
+            ...d,
+            history: [bumped, ...d.history.filter((h) => h.item.id !== pos.item.id)].slice(0, 200),
+        }));
+        return true;
+    },
+};
+
 export function installSync(): void {
+    (window as unknown as { __zenitFreshSeries?: (id?: string) => boolean }).__zenitFreshSeries = (id) => {
+        const series = seriesIdOf(id);
+        return !!series && isFreshSeries(series);
+    };
     (window as unknown as { __zenitHistory?: unknown }).__zenitHistory = {
         remove: (ids: string[]) => forgetHistory(ids),
         clearAll: () => forgetHistory('all'),
@@ -610,6 +649,10 @@ export function installSync(): void {
         }
         trackFavorites(repo.data, true);
         void sync();
+        // Capítulos nuevos de series que tenías al día → «Seguir viendo».
+        const checkEpisodes = () => void checkNewEpisodes(newEpisodesDeps).catch(() => undefined);
+        setTimeout(checkEpisodes, 90_000);
+        setInterval(checkEpisodes, 20 * 60 * 1000);
         setInterval(() => void sync(), PULL_EVERY);
         document.addEventListener('visibilitychange', () => {
             // Al volver a la app, baja lo de otros aparatos; al salir, sube lo pendiente.
