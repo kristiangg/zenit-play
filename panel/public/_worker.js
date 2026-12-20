@@ -1426,7 +1426,7 @@ async function doCreate(env, chat, st) {
   await say(env, chat,
     `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
     [[["📄 Ficha", `f:${line.id}`], ["🏠 Menú", "menu"]]]);
-  if (isTrialNote(st.note)) await sendTrialMessage(env, chat, user, pass);
+  if (isTrialNote(st.note)) await askTrialApp(env, chat, line.id);
   else await sendClientMessages(env, chat, user, pass, exp, "new");
 }
 
@@ -1444,14 +1444,30 @@ const TWO_APPS_CLIENT =
   "• <b>Tele Samsung o LG</b>: ahí solo va una app, pero puedes tenerla de reserva en el <b>móvil o la tablet</b> (o conectar un TV Box).\n" +
   "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.</blockquote>";
 
-async function sendTrialMessage(env, chat, user, pass) {
+// Primero se pregunta para qué app es la prueba: con Zenit Play van los pasos de Zenit y los de MaxPlayer
+// (si no le va Zenit, prueba con MaxPlayer); «solo MaxPlayer» es para teles donde Zenit no se instala (LG, Samsung…).
+function askTrialApp(env, chat, id) {
+  return say(env, chat, "🧪 ¿Para qué app es la prueba?", [
+    [["📺 Zenit Play (+ MaxPlayer)", `wp:${id}:z`]],
+    [["📱 Solo MaxPlayer (LG, Samsung…)", `wp:${id}:m`]],
+  ]);
+}
+const TRIAL_LOGIN = {
+  z: ["zenit-login", `Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉`, true],
+  m: ["maxplayer-login", "Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>.", false],
+};
+// app: "z" (Zenit Play y MaxPlayer) o "m" (solo MaxPlayer). Manda un mensaje con foto por app y el de bienvenida a la prueba.
+async function sendTrialMessage(env, chat, user, pass, app) {
+  const apps = app === "m" ? ["m"] : ["z", "m"];
+  await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${apps.length + 1})</b>\nReenvíaselos: mantén pulsado → Seleccionar → marca los ${apps.length + 1} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
+  for (const k of apps) {
+    const [img, steps, guide] = TRIAL_LOGIN[k];
+    const caption = [steps, "", `👤 Usuario: <code>${esc(user)}</code>`, `🔑 Contraseña: <code>${esc(pass)}</code>`, ...(guide ? ["", `📖 Todo lo que puedes hacer con Zenit Play está en la guía: ${AYUDA_GUIA}`] : [])].join("\n");
+    const r = botOrigin ? await tg(env, "sendPhoto", { chat_id: chat, photo: `${botOrigin}/ayuda/${img}.jpg`, caption, parse_mode: "HTML" }) : {};
+    if (!r.ok) await say(env, chat, caption);
+  }
   const text = [
     "🧪 <b>¡Ya tienes tu prueba de 24 horas en marcha!</b>",
-    "",
-    "Tus datos, por si los necesitas otra vez:",
-    `👤 Usuario: <code>${esc(user)}</code>`,
-    `🔑 Contraseña: <code>${esc(pass)}</code>`,
-    "<i>(respeta mayúsculas y minúsculas)</i>",
     "",
     `🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
@@ -1463,7 +1479,6 @@ async function sendTrialMessage(env, chat, user, pass) {
     "",
     "Cualquier duda, problema o lo que sea, pregúntame por aquí. 😊",
   ].join("\n");
-  await say(env, chat, "👇 <b>Mensaje de prueba para el cliente</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».");
   await say(env, chat, text);
 }
 
@@ -1726,8 +1741,9 @@ async function onButton(env, chat, msg, data) {
     return showLine(env, chat, null, b);
   }
   if (a === "wp") {
+    if (c !== "z" && c !== "m") return askTrialApp(env, chat, b);
     const l = await xmLine(env, b);
-    return sendTrialMessage(env, chat, l.username, l.password);
+    return sendTrialMessage(env, chat, l.username, l.password, c);
   }
   if (a === "wc") {
     const l = await xmLine(env, b);
@@ -1949,7 +1965,10 @@ const BOT_COMMANDS = [
   ["caducan", "Los que caducan pronto"], ["extender", "Extender un cliente"], ["estado", "Resumen de tus clientes"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["avisos", "Avisos a clientes"], ["menu", "Menú"],
 ];
 
+// Dirección del panel (para que Telegram coja las fotos de public/ayuda/); se apunta en cada petición al bot.
+let botOrigin = "";
 async function handleBot(request, env, url, ctx) {
+  botOrigin = url.origin;
   if (!env.BOT_TOKEN || !env.BOT_SECRET) return json({ error: "Faltan los secretos BOT_TOKEN y BOT_SECRET" }, 503);
   if (url.pathname === "/api/telegram/setup") {
     if (!safeEqual(url.searchParams.get("secret") || "", env.BOT_SECRET)) return json({ error: "No autorizado" }, 403);
