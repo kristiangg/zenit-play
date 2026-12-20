@@ -2225,15 +2225,14 @@ async function screen(env, id, origin) {
     case "m": {
       const n = (await getAvisos(env)).length;
       return {
-        text: "👋 ¡Hola! Soy el asistente de <b>Digital TV Premium</b>.\n\nElige qué necesitas 👇",
+        text: "👋 ¡Hola! Soy el asistente de <b>Digital TV Premium</b>.\n\nPulsa un botón 👇\n\n<i>También puedes escribirme tu duda con pocas palabras, por ejemplo «instalar en el Fire TV Stick» o «app para el móvil».</i>",
         rows: [
           [[n ? `🚨 Avisos ahora (${n})` : "✅ Avisos: todo funciona", "av"]],
-          [["🛠 Tengo un problema", "pr"]],
-          [["📱 Qué app uso en mi aparato", "ap"]],
-          [["⬇ Instalar una app paso a paso", "in"]],
+          [["📲 Descargar o instalar la app", "in"]],
+          [["😕 No me funciona o no se ve", "pr"]],
           [["⚽ ¿Dónde echan un partido?", "dep"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
-          [["💡 Ideas o mejoras para Zenit Play", "fb"]],
+          [["💡 Ideas para Zenit Play", "fb"]],
           [["📖 Guía de Zenit Play", AYUDA_GUIA]],
           [CONTACT_BTN],
         ],
@@ -2243,12 +2242,12 @@ async function screen(env, id, origin) {
       const list = await getAvisos(env);
       const text = list.length
         ? `🚨 <b>Avisos ahora mismo</b>\n\n${list.map((a) => `• ${esc(a.text)}\n   <i>(desde el ${madridWhen(a.at)})</i>`).join("\n\n")}\n\nYa estamos al tanto y trabajando para solucionarlo lo antes posible. Gracias por la paciencia. 🙏\n\nSi necesitas cualquier otra cosa, escríbenos sin problema.`
-        : "✅ <b>Ahora mismo no hay ninguna incidencia</b>: todo funciona con normalidad.\n\nSi a ti no te va, mira «Tengo un problema».";
-      return { text, rows: [[["🛠 Tengo un problema", "pr"]], ...(list.length ? [[CONTACT_BTN]] : []), [["🔄 Actualizar", "av"], HOME_BTN]] };
+        : "✅ <b>Ahora mismo no hay ninguna incidencia</b>: todo funciona con normalidad.\n\nSi a ti no te va, mira «😕 No me funciona o no se ve».";
+      return { text, rows: [[["😕 No me funciona o no se ve", "pr"]], ...(list.length ? [[CONTACT_BTN]] : []), [["🔄 Actualizar", "av"], HOME_BTN]] };
     }
     case "pr":
       return {
-        text: "🛠 <b>¿Qué te pasa?</b>",
+        text: "😕 <b>¿Qué te pasa?</b>",
         rows: [
           [["📺 Se corta, va a saltos o no se ve nada", "pr:c"]],
           [["🎬 Una película o serie no se ve", "pr:p"]],
@@ -2289,32 +2288,45 @@ async function screen(env, id, origin) {
         text:
           "🔑 <b>No me deja entrar</b>\n\n" +
           "1. Escribe el usuario y la contraseña <b>exactamente</b> como te los dimos: las mayúsculas y minúsculas cuentan, y sin espacios al final.\n" +
-          "2. Mira que tu app sigue valiendo: la <b>antigua Ibérica Support (la del logo negro) ya no funciona</b>. Mira «Qué app uso».\n" +
+          "2. Mira que tu app sigue valiendo: la <b>antigua Ibérica Support (la del logo negro) ya no funciona</b>. Mira «📲 Descargar o instalar la app».\n" +
           "3. Reinicia la tele o el aparato (TV Box, Fire TV Stick…) desde el enchufe y prueba otra vez.\n\n" +
           "Si sigue sin dejarte, escríbenos (puede que tu suscripción haya caducado).",
-        rows: [[["📱 Qué app uso", "ap"]], [CONTACT_BTN], [["⬅ Atrás", "pr"], HOME_BTN]],
+        rows: [[["📲 Ver qué app instalar", "in"]], [CONTACT_BTN], [["⬅ Atrás", "pr"], HOME_BTN]],
       };
+    case "in":
     case "ap":
-      return {
-        text:
-          "📱 <b>¿Qué servicio tienes?</b>\n\n" +
-          "📡 <b>IPTV</b>: si entras con <b>Zenit Play</b>, <b>Ibérica</b> o <b>MaxPlayer</b>.\n" +
-          "🧩 <b>P2PTV</b>: si entras con <b>OTT P2PTV</b>, <b>NEWEDEN</b>, <b>P2P V8</b>, <b>NEWEDEN VOD</b> o <b>EDT VOD</b>.\n\n" +
-          "Si eres nuevo y no lo sabes, pregúntanos.",
-        rows: [[["📡 IPTV", "ap:i"], ["🧩 P2PTV", "ap:p"]], [["🤷 No lo sé: preguntar", AYUDA_CONTACTO]], [HOME_BTN]],
-      };
     case "ap:i":
       return {
-        text: "📡 <b>IPTV · ¿Dónde lo vas a ver?</b>\n\n<i>Si en tu tele está la tienda Google Play, es Android TV o Google TV.</i>",
+        text: "📲 <b>¿Dónde quieres ver la tele?</b>\n\nPulsa tu aparato y te digo qué app instalar y cómo, paso a paso.",
         rows: [
-          [["🔥 Fire TV, Android TV, Google TV o TV Box", "ap:i:tv"]],
+          [["🔥 Fire TV Stick de Amazon", "dv:tv"]],
+          [["📦 TV Box o tele con Google Play", "dv:tv"]],
+          [["📱 Móvil o tablet Android", "dv:an"]],
+          [["🍎 iPhone o iPad", "ap:i:ap"]],
           [["📺 Tele Samsung o LG", "ap:i:sl"]],
-          [["📱 Móvil o tablet Android", "ap:i:an"]],
-          [["🍎 iPhone, iPad o Apple TV", "ap:i:ap"]],
-          [["💻 Mac o Windows", "ap:i:pc"]],
-          [["⬅ Atrás", "ap"], HOME_BTN],
+          [["💻 Ordenador Mac o Windows", "ap:i:pc"]],
+          [["🔄 Ya la tengo: actualizar Zenit Play", "g:zupd:0"]],
+          [["🔤 Ya sé qué app quiero", "in:a"]],
+          [HOME_BTN],
         ],
       };
+    case "dv:tv":
+    case "dv:an": {
+      const tv = id === "dv:tv";
+      return {
+        text:
+          (tv ? "🔥 <b>Fire TV Stick, TV Box o tele con Google Play</b>" : "📱 <b>Móvil o tablet Android</b>") +
+          "\n\n¿Con qué app te dimos de alta?\n\n" +
+          "📡 Si es <b>Zenit Play</b>, <b>Ibérica</b> o <b>MaxPlayer</b> → primer botón.\n" +
+          "🧩 Si es <b>OTT P2PTV</b>, <b>NEWEDEN</b> o <b>EDT</b> → segundo botón.",
+        rows: [
+          [["📡 Zenit Play, Ibérica o MaxPlayer", tv ? "ap:i:tv" : "ap:i:an"]],
+          [["🧩 OTT P2PTV, NEWEDEN o EDT", "ap:p"]],
+          [["🤷 No lo sé: preguntar", AYUDA_CONTACTO]],
+          [["⬅ Atrás", "in"], HOME_BTN],
+        ],
+      };
+    }
     case "ap:i:tv":
       return {
         text:
@@ -2322,14 +2334,14 @@ async function screen(env, id, origin) {
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" + SPACE,
-        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:sl":
       return {
         text:
           "📺 <b>Tele Samsung o LG</b>\n\n✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele." + D_MAX + "\n\n" +
           "💡 Para tener <b>Zenit Play</b>, <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
-        rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+        rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:an":
       return {
@@ -2347,19 +2359,19 @@ async function screen(env, id, origin) {
           [["📲 Descargar Ibérica", "https://aftv.news/8910420"]],
           [["🤖 MaxPlayer en Google Play", AYUDA_PLAY_MAX]],
           [["⬇ Cómo instalar MaxPlayer", "g:max:0"]],
-          [["⬅ Atrás", "ap:i"], HOME_BTN],
+          [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
     case "ap:i:ap":
       return {
         text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n✅ <b>MaxPlayer</b> · en el App Store." + D_MAX,
-        rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+        rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:pc":
       return {
         text:
           "💻 <b>Mac o Windows</b>\n\n" + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)" + D_ZEN + "\n\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows" + D_MAX,
-        rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "ap:i"], HOME_BTN]],
+        rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "zpc":
       return {
@@ -2391,7 +2403,7 @@ async function screen(env, id, origin) {
           [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
           [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
           ...apks.map((k) => [[`📲 ${DL_APPS[k].name} (descarga directa)`, `${origin}/descargar/${DL_APPS[k].apk}`]]),
-          [["⬅ Atrás", "ap"], HOME_BTN],
+          [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
     }
@@ -2400,11 +2412,11 @@ async function screen(env, id, origin) {
         text:
           "💡 <b>Ideas o mejoras para Zenit Play</b>\n\n" +
           "Zenit Play es nuestra app y la vamos mejorando constantemente con lo que nos pedís. 🙌\n\n¿Qué nos quieres contar?\n\n" +
-          "<i>Si ahora mismo no puedes ver algo, mejor ve a «🛠 Tengo un problema».</i>",
+          "<i>Si ahora mismo no puedes ver algo, mejor ve a «😕 No me funciona o no se ve».</i>",
         rows: [
           [["💡 Una idea: me gustaría que tuviera…", "fb:zen"]],
           [["🔧 Algo que arreglar o mejorar", "fb:zfa"]],
-          [["🛠 Tengo un problema", "pr"], HOME_BTN],
+          [["😕 No me funciona o no se ve", "pr"], HOME_BTN],
         ],
       };
     case "dep":
@@ -2432,16 +2444,16 @@ async function screen(env, id, origin) {
           "⚠️ <b>Ojo con los Fire TV Stick nuevos de Amazon</b>\nNo compres el <b>Fire TV Stick 4K Select</b> ni el <b>Fire TV Stick HD (modelo 2026)</b>: llevan un sistema nuevo (Vega OS) que <b>no deja instalar</b> apps con Downloader ni APK, así que muchas de nuestras apps no funcionan ahí.\n" +
           "Si ya tienes un Fire TV Stick antiguo y te va bien, no hace falta cambiarlo.\n\n" +
           "☑ <b>No es obligatorio</b> comprar nada: si te funciona bien en la tele, sigue así. Si tienes dudas antes de comprarlo o para configurarlo, escríbenos.",
-        rows: [[CONTACT_BTN], [["📱 Qué app uso en mi aparato", "ap"]], [HOME_BTN]],
+        rows: [[CONTACT_BTN], [["📲 Descargar o instalar la app", "in"]], [HOME_BTN]],
       };
-    case "in":
+    case "in:a":
       return {
         text: "⬇ <b>¿Qué app quieres instalar?</b>\n\n📡 <b>IPTV</b>: Zenit Play, Ibérica, MaxPlayer\n🧩 <b>P2PTV</b>: OTT P2PTV, NEWEDEN, P2P V8, NEWEDEN VOD, EDT VOD",
         rows: [
           [["⭐ Zenit Play", "g:d-zen:0"], ["Ibérica", "g:d-ibe:0"], ["MaxPlayer", "g:max:0"]],
           [["💻 Zenit Play en Mac o Windows", "zpc"]],
           [["🧩 Apps de P2PTV", "ap:p"]],
-          [["📱 No sé cuál me sirve", "ap"], HOME_BTN],
+          [["📱 No sé cuál me sirve", "in"], HOME_BTN],
         ],
       };
   }
@@ -2576,10 +2588,37 @@ async function ayudaShow(env, chat, cur, data, origin) {
 }
 
 const AYUDA_COMMANDS = [
-  ["menu", "Menú principal"], ["avisos", "¿Hay alguna incidencia?"], ["problema", "Tengo un problema"],
-  ["apps", "Qué app uso"], ["instalar", "Cómo instalar una app"],
+  ["menu", "Menú principal"], ["instalar", "Descargar o instalar la app"], ["problema", "No me funciona o no se ve"],
+  ["avisos", "¿Hay alguna incidencia?"],
 ];
-const AYUDA_CMD = { "/start": "m", "/menu": "m", "/avisos": "av", "/problema": "pr", "/apps": "ap", "/instalar": "in" };
+const AYUDA_CMD = { "/start": "m", "/menu": "m", "/avisos": "av", "/problema": "pr", "/apps": "in", "/instalar": "in" };
+
+// Mucha gente escribe en vez de pulsar: con unas palabras clave se le lleva a la pantalla que busca.
+// El orden importa: primero si algo falla (aunque nombre el aparato), luego el aparato más
+// concreto (un «móvil Samsung» es móvil, no tele) y al final lo general («instalar», «app»).
+const AYUDA_GUESS = [
+  [/contrasena|usuario|no me deja entrar|no puedo entrar|clave/, "pr:e"],
+  [/no (me )?(va|funciona|carga|abre)|se (me )?corta|no se (ve|oye)|pantalla negra|error|falla|saltos|congela|cuelga|se para/, "pr"],
+  [/iphone|ipad|\bios\b|apple ?tv/, "ap:i:ap"],
+  [/movil|telefono|tablet|celular/, "dv:an"],
+  [/fire|amazon|tv ?box|android ?tv|google ?tv|xiaomi|chromecast|mi box/, "dv:tv"],
+  [/samsung|\blg\b|smart ?tv|televisi|\btele\b/, "ap:i:sl"],
+  [/ordenador|\bpc\b|portatil|windows|\bmac\b|macbook|imac/, "ap:i:pc"],
+  [/actualiz/, "g:zupd:0"],
+  [/partido|futbol|champions|liga|f1|formula|motogp|agenda|deporte/, "dep"],
+  [/instal|descarg|bajar|baj[oa] la|app|aplicacion|downloader|codigo/, "in"],
+  [/comprar|compro|que aparato|que box/, "co"],
+  [/aviso|incidencia|caido|caida/, "av"],
+];
+function ayudaGuess(text) {
+  const t = String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const hit = AYUDA_GUESS.find(([re]) => re.test(t));
+  if (!hit) return null;
+  if (hit[1] === "pr" && /pelicula|serie|peli\b|pelis/.test(t)) return "pr:p";
+  // «tele» a secas puede ser Samsung/LG o Android TV: mejor preguntar el aparato.
+  if (hit[1] === "ap:i:sl" && !/samsung|\blg\b/.test(t)) return "in";
+  return hit[1];
+}
 
 async function handleAyuda(request, env, url, ctx) {
   if (!env.AYUDA_TOKEN || !env.BOT_SECRET) return json({ error: "Faltan los secretos AYUDA_TOKEN y BOT_SECRET" }, 503);
@@ -2617,10 +2656,14 @@ async function handleAyuda(request, env, url, ctx) {
             text: "🎙 No puedo escuchar audios: soy un asistente con botones. Busca tu duda en el menú y, si no está, pulsa <b>💬 Hablar con Digital TV Premium</b> y mándanos el audio allí.",
           });
         } else if (!target && (cmd || u.message.photo) && !cmd.startsWith("/")) {
+          const guess = ayudaGuess(u.message.text || u.message.caption);
           await ht(env, "sendMessage", {
             chat_id: chat, parse_mode: "HTML",
-            text: "🤖 Soy un asistente con botones y no leo los mensajes sueltos. Busca tu duda en el menú. Para mandarnos una idea o un fallo, pulsa <b>💡 Sugerencias o fallos</b>; para hablar con nosotros, <b>💬 Hablar con Digital TV Premium</b>.",
+            text: guess
+              ? "👇 Creo que buscas esto. Si no es, pulsa <b>🏠 Menú</b> o <b>💬 Hablar con Digital TV Premium</b>."
+              : "🤖 No te he entendido: soy un asistente con botones. Pulsa el que buscas aquí abajo 👇\nSi no está, pulsa <b>💬 Hablar con Digital TV Premium</b> y te ayudamos.",
           });
+          if (guess) return void (await ayudaShow(env, chat, null, guess, url.origin));
         }
         await ayudaShow(env, chat, null, target || "m", url.origin);
       }
