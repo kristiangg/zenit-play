@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Zenit Play: el instalador lee la actualización descargada desde aquí. -->
+<!-- Zenit Play: el instalador lee la actualización descargada desde aquí y, en el móvil,
+     el reproductor de vídeo abre las descargas (ZenitDownloads.open). -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <external-files-path name="descargas" path="Movies/" />
+    <files-path name="descargas-app" path="Movies/" />
 </paths>

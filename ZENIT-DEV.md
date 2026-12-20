@@ -115,7 +115,7 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Reproductor | `apps/tv/src/zenit/zenit-video.ts` + `ZenitVideo.java` | Video.js / MPV integrado |
 | Servidor caído → siguiente | `apps/tv/src/zenit/zenit-failover.ts` | `apps/web/src/zenit-failover-desktop.ts`, `apps/electron-backend/src/app/zenit-failover.ts` |
 | Común de servidores | `apps/web/src/zenit-servers.ts` | |
-| Grabar / descargar / lo emitido | `zenit-recordings.ts`, `zenit-downloads.ts`, `zenit-catchup.ts` | de IPTVnator |
+| Grabar / descargar / lo emitido | `zenit-recordings.ts`, `zenit-downloads.ts`, `zenit-catchup.ts` | de IPTVnator. Móvil/tablet Android (sin Electron): `apps/web/src/zenit-downloads-android.ts` imita los `downloads*` de Electron en `window.__zenitDownloadsBridge` y los manda a `ZenitDownloads.java` (el de la tele; memoria del móvil, volumen 0); el parche hace que `DownloadsService` y `supportsDownloads` lo usen (`libs/services/src/lib/zenit-downloads-bridge.ts`). Se instala en `main.ts` ANTES de arrancar Angular (`isAvailable` es un `computed` sin señales: se calcula una vez). Ver una descarga: orden `open` → el reproductor de vídeo del móvil (FileProvider `zenit_update_paths.xml`) |
 | Textos en español de la tele | `apps/tv/src/zenit/es-texts.ts` | i18n de IPTVnator |
 | Actualizaciones de la app | `zenit-update-tv.ts` | `apps/web/src/zenit-update.ts` |
 | Qué app y versión es (`?app=` al panel) | `apps/web/src/zenit-app-id.ts` | igual |

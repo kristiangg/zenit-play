@@ -495,10 +495,10 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..00cd472 100644
+index 4802425..b7ba516 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,28 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,32 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -507,9 +507,13 @@ index 4802425..00cd472 100644
 +import { showFamilyLoading } from './family-ui';
 +import { ZENIT_TMDB } from './zenit-build';
 +import { installClipboardGuard } from './zenit-guard';
++import { installAndroidDownloads } from './zenit-downloads-android';
 +
 +// Zenit Play: los enlaces del proveedor no se pueden copiar.
 +installClipboardGuard();
++
++// Móvil/tablet Android: descargas a través de la app (antes de arrancar Angular).
++installAndroidDownloads();
 +
 +// Acceso familiar: nada arranca hasta que hay una sesión válida.
 +// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
@@ -527,7 +531,7 @@ index 4802425..00cd472 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +49,74 @@ Promise.all([
+@@ -27,9 +53,74 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -1143,8 +1147,165 @@ index bbb6061..e06543f 100644
              sourceRows.push({
                  id: VOD_MENU_ACTION.CopyUrl,
                  labelKey: 'PORTALS.COPY_STREAM_URL',
+diff --git a/libs/services/src/lib/downloads-metadata-update.ts b/libs/services/src/lib/downloads-metadata-update.ts
+index bf911ed..a333ba8 100644
+--- a/libs/services/src/lib/downloads-metadata-update.ts
++++ b/libs/services/src/lib/downloads-metadata-update.ts
+@@ -1,4 +1,5 @@
+ import type { DownloadMetadataSnapshot } from '@iptvnator/shared/interfaces';
++import { zenitDownloadsBridge } from './zenit-downloads-bridge';
+ 
+ interface DownloadMetadataHost {
+     isAvailable(): boolean;
+@@ -13,7 +14,7 @@ export async function updateDownloadMetadata(
+     if (!host.isAvailable()) return { success: false };
+ 
+     try {
+-        const result = await window.electron.downloadsUpdateMetadata(
++        const result = await zenitDownloadsBridge().downloadsUpdateMetadata(
+             downloadId,
+             metadataSnapshot
+         );
+diff --git a/libs/services/src/lib/downloads.service.ts b/libs/services/src/lib/downloads.service.ts
+index 7decad5..d5989ce 100644
+--- a/libs/services/src/lib/downloads.service.ts
++++ b/libs/services/src/lib/downloads.service.ts
+@@ -4,6 +4,7 @@ import type { DownloadMetadataSnapshot } from '@iptvnator/shared/interfaces';
+ import type { ElectronBridgeDownloadStartResult } from '@iptvnator/shared/interfaces';
+ import { DownloadListLoadState } from './download-list-load-state';
+ import { updateDownloadMetadata } from './downloads-metadata-update';
++import { zenitDownloadsBridge } from './zenit-downloads-bridge';
+ import type { DownloadItem, DownloadStartInput } from './downloads.models';
+ import { formatDownloadBytes } from './downloads.utils';
+ import { RuntimeCapabilitiesService } from './runtime-capabilities.service';
+@@ -75,7 +76,7 @@ export class DownloadsService implements OnDestroy {
+         // Subscribe BEFORE the initial load, so a transition pinged while
+         // that request is pending is coalesced into a trailing refresh
+         // instead of being lost with the pre-transition response.
+-        this.unsubscribe = window.electron.onDownloadsUpdate(() => {
++        this.unsubscribe = zenitDownloadsBridge().onDownloadsUpdate(() => {
+             this.loadDownloads();
+         });
+ 
+@@ -99,7 +100,7 @@ export class DownloadsService implements OnDestroy {
+ 
+         return this.downloadListLoadState.run(async () => {
+             try {
+-                const list = await window.electron.downloadsGetList();
++                const list = await zenitDownloadsBridge().downloadsGetList();
+                 this.downloads.set(list);
+                 this.downloadListLoadState.markSucceeded();
+             } catch (error) {
+@@ -123,7 +124,7 @@ export class DownloadsService implements OnDestroy {
+         // dialog, rather than trusting renderer-managed settings.
+         try {
+             const defaultFolder =
+-                await window.electron.downloadsGetDefaultFolder();
++                await zenitDownloadsBridge().downloadsGetDefaultFolder();
+             this.downloadFolder.set(defaultFolder);
+             return defaultFolder;
+         } catch (error) {
+@@ -151,7 +152,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            const result = await window.electron.downloadsStart({
++            const result = await zenitDownloadsBridge().downloadsStart({
+                 ...data,
+                 downloadFolder: folder,
+             });
+@@ -176,7 +177,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsCancel(downloadId);
++            return await zenitDownloadsBridge().downloadsCancel(downloadId);
+         } catch (error) {
+             console.error(
+                 '[DownloadsService] Error canceling download:',
+@@ -200,7 +201,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsPause(downloadId);
++            return await zenitDownloadsBridge().downloadsPause(downloadId);
+         } catch (error) {
+             console.error('[DownloadsService] Error pausing download:', error);
+             return {
+@@ -226,7 +227,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsResume(downloadId, folder);
++            return await zenitDownloadsBridge().downloadsResume(downloadId, folder);
+         } catch (error) {
+             console.error('[DownloadsService] Error resuming download:', error);
+             return {
+@@ -252,7 +253,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsRetry(downloadId, folder);
++            return await zenitDownloadsBridge().downloadsRetry(downloadId, folder);
+         } catch (error) {
+             console.error('[DownloadsService] Error retrying download:', error);
+             return {
+@@ -273,7 +274,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsRedownloadMissing(downloadId);
++            return await zenitDownloadsBridge().downloadsRedownloadMissing(downloadId);
+         } catch (error) {
+             console.error(
+                 '[DownloadsService] Error re-downloading missing file:',
+@@ -295,7 +296,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsRemove(downloadId);
++            return await zenitDownloadsBridge().downloadsRemove(downloadId);
+         } catch (error) {
+             console.error('[DownloadsService] Error removing download:', error);
+             return {
+@@ -324,7 +325,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsPlayFile(filePath);
++            return await zenitDownloadsBridge().downloadsPlayFile(filePath);
+         } catch (error) {
+             console.error('[DownloadsService] Error playing file:', error);
+             return {
+@@ -345,7 +346,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsRevealFile(filePath);
++            return await zenitDownloadsBridge().downloadsRevealFile(filePath);
+         } catch (error) {
+             console.error('[DownloadsService] Error revealing file:', error);
+             return {
+@@ -364,7 +365,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            const folder = await window.electron.downloadsSelectFolder();
++            const folder = await zenitDownloadsBridge().downloadsSelectFolder();
+             if (folder) {
+                 this.downloadFolder.set(folder);
+             }
+@@ -384,7 +385,7 @@ export class DownloadsService implements OnDestroy {
+         }
+ 
+         try {
+-            return await window.electron.downloadsClearCompleted(playlistId);
++            return await zenitDownloadsBridge().downloadsClearCompleted(playlistId);
+         } catch (error) {
+             console.error(
+                 '[DownloadsService] Error clearing completed:',
 diff --git a/libs/services/src/lib/runtime-capabilities.service.ts b/libs/services/src/lib/runtime-capabilities.service.ts
-index 78c9fa4..6bf6187 100644
+index 78c9fa4..b5faf99 100644
 --- a/libs/services/src/lib/runtime-capabilities.service.ts
 +++ b/libs/services/src/lib/runtime-capabilities.service.ts
 @@ -1,6 +1,8 @@
@@ -1156,7 +1317,22 @@ index 78c9fa4..6bf6187 100644
  export type RuntimeEnvironment = 'electron' | 'pwa';
  
  type RuntimeElectronBridge = Partial<ElectronBridgeApi>;
-@@ -391,6 +393,8 @@ export class RuntimeCapabilitiesService {
+@@ -314,6 +316,14 @@ export class RuntimeCapabilitiesService {
+     }
+ 
+     get supportsDownloads(): boolean {
++        // Zenit Play: móvil/tablet Android (apps/web/src/zenit-downloads-android.ts).
++        if (
++            typeof window !== 'undefined' &&
++            (window as unknown as { __zenitDownloadsBridge?: unknown })
++                .__zenitDownloadsBridge
++        ) {
++            return true;
++        }
+         return [
+             'downloadsStart',
+             'downloadsCancel',
+@@ -391,6 +401,8 @@ export class RuntimeCapabilitiesService {
      }
  
      get supportsManagedExternalPlayers(): boolean {
@@ -4312,7 +4488,7 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..90b4e89 100644
+index daa7735..6a9e303 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 @@ -116,6 +116,9 @@ public class MainActivity extends ComponentActivity {

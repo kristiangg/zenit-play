@@ -1,5 +1,5 @@
 /**
- * Zenit Play (Mac y Windows): aviso al ver algo mientras se descarga otra
+ * Zenit Play (Mac, Windows y móvil Android): aviso al ver algo mientras se descarga otra
  * cosa. La lista del proveedor suele dejar una sola conexión: la descarga ya
  * la gasta, así que ver otra cosa a la vez puede cortar la descarga.
  * Igual que en la tele, se puede pausar la descarga o seguir igualmente.
@@ -10,7 +10,11 @@ interface DownloadsApi {
 }
 
 const PLAYERS = 'app-vjs-player, app-html-video-player, app-art-player, app-embedded-mpv-player';
-const api = () => (window as unknown as { electron?: DownloadsApi }).electron;
+// En el móvil/tablet Android, las descargas van por zenit-downloads-android.ts.
+const api = () => {
+    const w = window as unknown as { electron?: DownloadsApi; __zenitDownloadsBridge?: DownloadsApi };
+    return w.electron ?? w.__zenitDownloadsBridge;
+};
 let allowUntil = 0;
 const seen = new WeakSet<Element>();
 

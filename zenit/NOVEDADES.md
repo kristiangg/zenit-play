@@ -2,6 +2,10 @@
 
 Lo que hay bajo «## Próxima versión
 
+## Próxima versión
+
+- 📱 En el móvil y la tablet Android ya se pueden descargar películas y capítulos: botón Descargar en la ficha y todo en «Descargas», para verlo sin internet.
+
 ## Compilación 48
 
 - [tele] 🔄 Al actualizar por primera vez, después de dar el permiso a Zenit Play ya no hay que volver a pulsar «Actualizar ahora»: al volver atrás sigue sola.

@@ -1,12 +1,16 @@
 package org.tvshell.iptvnator.ui;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
+
+import androidx.core.content.FileProvider;
 
 import org.tvshell.iptvnator.backend.Json;
 
@@ -114,6 +118,9 @@ final class ZenitDownloads {
             case "delete":
                 delete(id);
                 break;
+            case "open":
+                open(id);
+                break;
             default:
                 break;
         }
@@ -143,6 +150,36 @@ final class ZenitDownloads {
         if (e == null || !"done".equals(e.status)) return null;
         File f = new File(e.path);
         return f.isFile() ? f.getAbsolutePath() : null;
+    }
+
+    /**
+     * Móvil/tablet: abre una descarga terminada con el reproductor de vídeo del aparato
+     * (VLC, MX Player, el de la galería…). Solo ficheros de la carpeta de la app.
+     */
+    private void open(String id) {
+        String path = localFile(id);
+        if (path == null) {
+            notifyChanged(true);
+            return;
+        }
+        File file = new File(path);
+        String name = file.getName().toLowerCase(java.util.Locale.ROOT);
+        String type = name.endsWith(".mp4") || name.endsWith(".m4v") ? "video/mp4"
+            : name.endsWith(".mkv") ? "video/x-matroska"
+            : name.endsWith(".ts") ? "video/mp2t"
+            : name.endsWith(".avi") ? "video/x-msvideo" : "video/*";
+        try {
+            Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".zenitupdate", file);
+            Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(view, "Ver con…")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            context.startActivity(chooser);
+        } catch (RuntimeException ex) {
+            main.post(() -> android.widget.Toast.makeText(context,
+                "No hay ninguna app para ver vídeos. Instala VLC desde Play Store.",
+                android.widget.Toast.LENGTH_LONG).show());
+        }
     }
 
     private synchronized void start(String id, String url, String title, String meta,
