@@ -2,7 +2,7 @@
 
 Lo que hay bajo «## Próxima versión
 
-## Próxima versión
+## Compilación 49
 
 - 📱 En el móvil y la tablet Android ya se pueden descargar películas y capítulos: botón Descargar en la ficha y todo en «Descargas», para verlo sin internet.
 
