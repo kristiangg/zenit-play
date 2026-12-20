@@ -2206,7 +2206,7 @@ const GUIDES = {
       ["zenit-permiso", "<b>Solo la primera vez</b>, sale esta pantalla de <b>«Instalar aplicaciones desconocidas»</b>:\n\n1. Baja hasta <b>Zenit Play</b> y pulsa OK para activarlo (pasa a <b>Autorizadas</b>).\n2. Vuelve atrás con el mando ↩.\n3. La actualización sigue sola. Si no se abre el instalador, pulsa otra vez <b>Actualizar ahora</b> (o <b>Mi cuenta → Buscar actualizaciones</b>).\n\nLas siguientes veces ya no te lo pide. 🎉"],
     ],
     extra: [[["📖 Guía de Zenit Play", AYUDA_GUIA]]],
-    back: "pr",
+    back: "m",
   },
 };
 const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id]);
@@ -2233,6 +2233,7 @@ async function screen(env, id, origin) {
         rows: [
           [[n ? `🚨 Avisos ahora (${n})` : "✅ Avisos: todo funciona", "av"]],
           [["📲 Descargar o instalar la app", "in"]],
+          [["🔄 ¿Te pide actualizar Zenit Play?", "g:zupd:0"]],
           [["😕 No me funciona o no se ve", "pr"]],
           [["⚽ ¿Dónde echan un partido?", "dep"]],
           [["🛒 ¿Qué aparato me compro?", "co"]],
@@ -2256,6 +2257,7 @@ async function screen(env, id, origin) {
           [["📺 Se corta, va a saltos o no se ve nada", "pr:c"]],
           [["🎬 Una película o serie no se ve", "pr:p"]],
           [["🔑 No me deja entrar", "pr:e"]],
+          [["📥 No se instala (Error de análisis)", "pr:i"]],
           [["🔄 Actualizar Zenit Play", "g:zupd:0"]],
           [["💬 Es otra cosa: hablar con nosotros", AYUDA_CONTACTO]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
@@ -2286,6 +2288,18 @@ async function screen(env, id, origin) {
           "2. Reinicia la tele o el aparato (TV Box, Fire TV Stick…) <b>desde el enchufe</b> (2 minutos desenchufado).\n\n" +
           "Si aun así no va, escríbenos y dinos <b>qué película o serie</b> es y en qué app: puede que esté mal subida y la cambiamos.",
         rows: [[CONTACT_BTN], [["⬅ Atrás", "pr:p"], HOME_BTN]],
+      };
+    case "pr:i":
+      return {
+        text:
+          "📥 <b>No se instala: «Error de análisis» o «problema al analizar el paquete»</b>\n\n" +
+          "Casi siempre es porque el aparato es <b>antiguo</b> y su sistema ya no puede con las apps nuevas. Míralo así:\n\n" +
+          "🔥 <b>Fire TV Stick</b>: Configuración → <b>Mi Fire TV</b> → <b>Acerca de</b> → mira la <b>Versión de software</b>.\n" +
+          "📦 <b>TV Box o tele Android</b>: Ajustes → Información (o Preferencias del dispositivo → Información) → mira la <b>Versión de Android</b>.\n\n" +
+          "❌ <b>Si pone Fire OS 5</b> (por ejemplo el Fire TV Stick de 2.ª generación) <b>o Android 7.0 o menos</b>: Zenit Play e Ibérica <b>no funcionan</b> en ese aparato y Amazon ya no lo actualiza. Ahí usa <b>MaxPlayer</b>, que sí va. Si quieres tener todas las apps, te recomendamos un aparato más nuevo (botón de abajo).\n\n" +
+          "✅ <b>Si pone Fire OS 6, 7 u 8, o Android 7.1 o más</b>: la descarga se quedó a medias. En Downloader ve a <b>Archivos</b>, borra el archivo, vuelve a poner el código y descárgalo otra vez.\n\n" +
+          "¿Sigue sin instalarse? Escríbenos con una foto de la pantalla de <b>Acerca de</b>.",
+        rows: [[["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [CONTACT_BTN], [["⬅ Atrás", "pr"], HOME_BTN]],
       };
     case "pr:e":
       return {
@@ -2340,8 +2354,9 @@ async function screen(env, id, origin) {
           "🔥 <b>Fire TV, Android TV, Google TV o TV Box · IPTV</b>\n\n" + IPTV_NOTE + TWO_APPS + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
-          "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" + SPACE,
-        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
+          "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" +
+          "<blockquote>🔥 <b>¿Fire TV Stick antiguo?</b> En los de 2.ª generación o anteriores (Fire OS 5) solo funciona <b>MaxPlayer</b>: Zenit Play e Ibérica dan «Error de análisis» al instalar.</blockquote>\n\n" + SPACE,
+        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["📥 No se instala (Error de análisis)", "pr:i"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:sl":
       return {
@@ -2605,6 +2620,7 @@ const AYUDA_CMD = { "/start": "m", "/menu": "m", "/avisos": "av", "/problema": "
 // El orden importa: primero si algo falla (aunque nombre el aparato), luego el aparato más
 // concreto (un «móvil Samsung» es móvil, no tele) y al final lo general («instalar», «app»).
 const AYUDA_GUESS = [
+  [/analisis|analizar|paquete|no se (me )?instala|no (me )?(deja|puedo) instalar|no se puede instalar/, "pr:i"],
   [/contrasena|usuario|no me deja entrar|no puedo entrar|clave/, "pr:e"],
   [/no (me )?(va|funciona|carga|abre)|se (me )?corta|no se (ve|oye)|pantalla negra|error|falla|saltos|congela|cuelga|se para/, "pr"],
   [/iphone|ipad|\bios\b|apple ?tv/, "ap:i:ap"],
