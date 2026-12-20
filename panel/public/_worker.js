@@ -972,6 +972,34 @@ async function mpFind(env, username) {
   const j = await mp(env, "POST", "/users/search?limit=20", { username });
   return (j.users || []).find((u) => String(u.username).toLowerCase() === username.toLowerCase()) || null;
 }
+// Pone el usuario/contraseña de Ibérica en las listas del cliente en MaxPlayer.
+// PUT /users/list solo sirve si la lista está en nuestro dominio (MP_DOMAIN); si el cliente
+// la tiene en otro dominio (p. ej. puesta a mano) MaxPlayer dice «No list found for that
+// user and domain». Por eso se leen sus listas y se cambia cada una por su id.
+async function mpSetLists(env, customerId, user, pass) {
+  const dom = String(env.MP_DOMAIN);
+  const creds = { iptv_username: user, iptv_password: pass };
+  let lists;
+  try { lists = (await mp(env, "GET", `/customers/${customerId}/lists`)).data || []; }
+  catch (e) {
+    await mp(env, "PUT", "/users/list", { user_id: customerId, domain_id: dom, ...creds });
+    return "hecho";
+  }
+  const xtream = lists.filter((l) => !l.iptv_info || !l.iptv_info.type || l.iptv_info.type === "xtream");
+  const ours = xtream.filter((l) => String(l.domain_id) === dom);
+  const targets = ours.length ? ours : xtream;
+  if (!targets.length) {
+    await mp(env, "POST", "/users/list", { user_id: customerId, domain_id: dom, ...creds });
+    return "hecho (no tenía lista: añadida)";
+  }
+  const bad = [];
+  for (const l of targets) {
+    try { await mp(env, "PUT", `/customers/${customerId}/lists/${l.id}`, creds); }
+    catch (e) { bad.push(`«${l.name || l.id}»: ${e.message}`); }
+  }
+  if (bad.length === targets.length) throw new Error(bad.join("; "));
+  return bad.length ? `hecho, salvo ${bad.join("; ")}` : targets.length > 1 ? `hecho (${targets.length} listas)` : "hecho";
+}
 const mpOn = (env) => Boolean(env.MP_TOKEN && env.MP_DOMAIN);
 
 // --- Zenit (este panel) ---
@@ -1566,8 +1594,7 @@ async function changeCreds(env, chat, id, newUser, newPass) {
       else {
         if (newUser) await mp(env, "PUT", "/users/username", { user_id: m.id, username: user });
         await mp(env, "PUT", "/users/password", { user_id: m.id, password: pass });
-        await mp(env, "PUT", "/users/list", { user_id: m.id, domain_id: String(env.MP_DOMAIN), iptv_username: user, iptv_password: pass });
-        out.push(["MaxPlayer", "hecho"]);
+        out.push(["MaxPlayer", await mpSetLists(env, m.id, user, pass)]);
       }
     } catch (e) { out.push(["MaxPlayer", e.message]); }
   }
