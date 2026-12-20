@@ -2202,7 +2202,7 @@ const GUIDES = {
   },
   zupd: {
     steps: [
-      ["zenit-login", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nPulsa <b>Actualizar ahora</b>, espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
+      ["zenit-actualizar", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nCuando te salga este aviso, pulsa <b>Actualizar ahora</b> (el botón amarillo), espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
       ["zenit-permiso", "<b>Solo la primera vez</b>, sale esta pantalla de <b>«Instalar aplicaciones desconocidas»</b>:\n\n1. Baja hasta <b>Zenit Play</b> y pulsa OK para activarlo (pasa a <b>Autorizadas</b>).\n2. Vuelve atrás con el mando ↩.\n3. La actualización sigue sola. Si no se abre el instalador, pulsa otra vez <b>Actualizar ahora</b> (o <b>Mi cuenta → Buscar actualizaciones</b>).\n\nLas siguientes veces ya no te lo pide. 🎉"],
     ],
     extra: [[["📖 Guía de Zenit Play", AYUDA_GUIA]]],
