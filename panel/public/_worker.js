@@ -1584,7 +1584,7 @@ function clientGift(renew) {
   return [
     renew ? "🎁 <b>TE RECUERDO: ¿QUIERES MESES GRATIS?</b> 🎁" : "🎁 <b>¿QUIERES MESES GRATIS?</b> 🎁",
     "",
-    "<blockquote>Por cada amigo, familiar o conocido que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 MES GRATIS</b> en tu suscripción. ✅</blockquote>",
+    "Por cada amigo, familiar o conocido que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 MES GRATIS</b> en tu suscripción. ✅",
     "",
     "👉 No tienes que hacer nada: solo que cuando me escriba <b>me diga que viene recomendado por ti</b>. Cuando contrate el año, yo te amplío la fecha automáticamente.",
     "",
@@ -1621,7 +1621,9 @@ function parseDay(t) {
 }
 async function sendP2PMessages(env, chat, p) {
   const renew = p.mode === "r";
-  const app = (k, extra) => `• <b>${DL_APPS[k].name}</b> · Downloader: <code>${DL_APPS[k].code}</code>${extra ? ` <i>(${extra})</i>` : ""}`;
+  // Cada app en su propio bloque (nombre y papel / código / detalle) para que no quede apelotonado.
+  const app = (icon, k, role, extra) =>
+    `${icon} <b>${DL_APPS[k].name}</b> → ${role}\n      Downloader: <code>${DL_APPS[k].code}</code>${extra ? `\n      <i>${extra}</i>` : ""}`;
   const datos = [
     renew ? "✅ <b>¡Renovado! Tu cuenta P2PTV sigue activa</b>" : "🧩 <b>Aquí tienes tu cuenta P2PTV</b>",
     "",
@@ -1638,16 +1640,26 @@ async function sendP2PMessages(env, chat, p) {
     "🧩 <b>Apps de P2PTV</b>",
     "Aquí tienes todas, por si te gusta más una que otra o quieres tener alternativas.",
     "",
-    "📺 <b>Para ver la tele</b>",
-    "⭐ " + app("ott", "en español y sin logo en pantalla").slice(2) + " → <b>la principal</b>",
-    "🥈 " + app("nwd").slice(2) + " → la secundaria",
-    app("p2p", "sin logo en pantalla") + " → otra opción",
+    "━━━━━━━━━━━━━━━",
+    "📺 <b>PARA VER LA TELE</b>",
     "",
-    "🎬 <b>Para películas y series</b>",
-    "⭐ " + app("nvd").slice(2) + " → <b>la principal</b>",
-    "🥈 " + app("edt").slice(2) + " → la secundaria",
+    app("⭐", "ott", "<b>la principal</b>", "En español y sin logo en pantalla"),
     "",
-    "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN AL MENOS 2 DE TELE Y 2 DE PELÍCULAS</b>\nSi un día estamos actualizando una o hay algún ajuste, entras por la otra y sigues viendo sin quedarte sin servicio.</blockquote>",
+    app("🥈", "nwd", "la secundaria"),
+    "",
+    app("🔹", "p2p", "otra opción", "Sin logo en pantalla"),
+    "",
+    "━━━━━━━━━━━━━━━",
+    "🎬 <b>PARA PELÍCULAS Y SERIES</b>",
+    "",
+    app("⭐", "nvd", "<b>la principal</b>"),
+    "",
+    app("🥈", "edt", "la secundaria"),
+    "",
+    "━━━━━━━━━━━━━━━",
+    "⚠️ <b>MUY IMPORTANTE: TEN AL MENOS 2 DE TELE Y 2 DE PELÍCULAS</b>",
+    "Si un día estamos actualizando una o hay algún ajuste, entras por la otra y sigues viendo sin quedarte sin servicio.",
+    "━━━━━━━━━━━━━━━",
     "",
     `👉 ¿No sabes cómo se instalan? En nuestro asistente ${CLIENT_AYUDA} te lo explicamos paso a paso y con fotos.`,
   ].join("\n");
@@ -1956,7 +1968,7 @@ async function onText(env, chat, text) {
       "",
       day ? `📅 Tu nueva fecha de caducidad es el <b>${day}</b>.` : "",
       "",
-      "<blockquote>🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.</blockquote>",
+      "🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.",
       "",
       "¡Muchísimas gracias por confiar en nosotros y recomendarnos! 🙌",
     ].filter((x, i, a) => x !== "" || (a[i - 1] !== "" && a[i - 1] !== undefined)).join("\n"));
