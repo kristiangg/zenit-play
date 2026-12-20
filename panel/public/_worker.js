@@ -2301,10 +2301,13 @@ async function screen(env, id, origin) {
     case "ap":
     case "ap:i":
       return {
-        text: "📲 <b>¿Dónde quieres ver la tele?</b>\n\nPulsa tu aparato y te digo qué app instalar y cómo, paso a paso.",
+        text:
+          "📲 <b>¿Dónde quieres ver la tele?</b>\n\nPulsa tu aparato y te digo qué app instalar y cómo, paso a paso.\n\n" +
+          "<i>📦 ¿Qué es un TV Box? La cajita o el «pincho» que se enchufa a la tele por HDMI y lleva su propio mando, como el <b>Xiaomi TV Box</b>, el <b>Xiaomi TV Stick</b> o el <b>Chromecast con Google TV</b>.</i>",
         rows: [
           [["🔥 Fire TV Stick de Amazon", "dv:tv"]],
-          [["📦 TV Box o tele con Google Play", "dv:tv"]],
+          [["📦 TV Box: Xiaomi, Chromecast, Mi Box…", "dv:tv"]],
+          [["📺 Tele con Google TV (Sony, TCL, Philips…)", "dv:tv"]],
           [["📱 Móvil o tablet Android", "dv:an"]],
           [["🍎 iPhone o iPad", "ap:i:ap"]],
           [["📺 Tele Samsung o LG", "ap:i:sl"]],
@@ -2319,7 +2322,7 @@ async function screen(env, id, origin) {
       const tv = id === "dv:tv";
       return {
         text:
-          (tv ? "🔥 <b>Fire TV Stick, TV Box o tele con Google Play</b>" : "📱 <b>Móvil o tablet Android</b>") +
+          (tv ? "🔥 <b>Fire TV Stick, TV Box (Xiaomi, Chromecast…) o tele con Google TV</b>" : "📱 <b>Móvil o tablet Android</b>") +
           "\n\n¿Tu cuenta es de <b>IPTV</b> o de <b>P2PTV</b>?\n<i>Son servicios distintos y cada uno tiene sus apps: las de uno no funcionan con la cuenta del otro.</i>\n\n" +
           "📡 <b>IPTV</b>: te dimos de alta en <b>Zenit Play</b>, <b>Ibérica</b> o <b>MaxPlayer</b>.\n" +
           "🧩 <b>P2PTV</b>: te dimos de alta en <b>OTT P2PTV</b>, <b>NEWEDEN</b> o <b>EDT</b>.",
