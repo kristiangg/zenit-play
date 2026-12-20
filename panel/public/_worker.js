@@ -1601,7 +1601,7 @@ function clientLinks(env) {
     "2️⃣ 🤖 <b>Asistente de ayuda</b>\nQué app usar, cómo instalar la segunda y qué hacer si algo falla, a cualquier hora.",
     `👉 ${CLIENT_AYUDA}`,
     "",
-    "3️⃣ ⚽ <b>Agenda deportiva diaria</b> (si te gusta el deporte)",
+    "3️⃣ ⚽ <b>Agenda deportiva</b> (si te gusta el deporte)\nCada día, todos los partidos y eventos (fútbol, baloncesto, F1, motos, tenis…) con su <b>hora</b> y el <b>canal</b> donde los echan.",
     `👉 ${CLIENT_AGENDA}`,
     "",
     "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊",
