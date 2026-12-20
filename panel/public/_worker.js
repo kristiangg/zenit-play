@@ -2156,7 +2156,7 @@ function dlGuide(key) {
   if (!app) return null;
   const login = LOGIN_STEP[app.login || "other"];
   const steps = [
-    ["downloader-logo", `⬇ <b>Instalar ${app.name}</b>\n\n<b>1.</b> Ve a la tienda de apps de tu aparato (tele, TV Box, Fire TV Stick, móvil…) y baja <b>Downloader</b> (tiene este logo):\n• <b>Fire TV</b>: en el inicio, la lupa 🔍 → escribe Downloader.\n• <b>Android TV o Google TV</b>: en Google Play.\nInstálala y ábrela.`],
+    ["downloader-logo", `⬇ <b>Instalar ${app.name}</b>\n${app.p2 ? "🧩 <i>App de <b>P2PTV</b>: solo funciona con una cuenta de P2PTV.</i>" : "📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>"}\n\n<b>1.</b> Ve a la tienda de apps de tu aparato (tele, TV Box, Fire TV Stick, móvil…) y baja <b>Downloader</b> (tiene este logo):\n• <b>Fire TV</b>: en el inicio, la lupa 🔍 → escribe Downloader.\n• <b>Android TV o Google TV</b>: en Google Play.\nInstálala y ábrela.`],
     ["downloader-codigo", `<b>2.</b> En la caja de arriba escribe el código <b>${app.code}</b> y pulsa <b>Go</b>.\n\n(Según la versión de Downloader se ve como la foto de la izquierda o como la de la derecha.)`],
     ["downloader-ajustes", `<b>3.</b> Si te sale este aviso, pulsa <b>Ajustes</b>, activa <b>Downloader</b> y vuelve atrás con el mando. Después pulsa <b>Instalar</b>.`],
     ["app-no-segura", `<b>4.</b> Si sale «Aplicación no segura» es solo porque la app se hizo para una versión de Android anterior a la tuya. Pulsa <b>Más detalles</b> → <b>Instalar de todas formas</b>. Cuando acabe, pulsa <b>Abrir</b>.`],
@@ -2171,7 +2171,7 @@ function dlGuide(key) {
 const GUIDES = {
   max: {
     steps: [
-      ["maxplayer-logo", [[["🤖 Google Play", AYUDA_PLAY_MAX], ["🍎 App Store", AYUDA_APPLE_MAX]]], "⬇ <b>Instalar MaxPlayer</b>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu tele, TV Box, Fire TV Stick o móvil (Samsung, LG, Google Play, Amazon…) e instálala.\n📲 Si estás leyendo esto en el móvil, pulsa el botón de tu tienda aquí debajo: <b>«🤖 Google Play»</b> en Android o <b>«🍎 App Store»</b> en iPhone, iPad o Mac."],
+      ["maxplayer-logo", [[["🤖 Google Play", AYUDA_PLAY_MAX], ["🍎 App Store", AYUDA_APPLE_MAX]]], "⬇ <b>Instalar MaxPlayer</b>\n📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>\n\n<b>1.</b> Busca <b>MaxPlayer</b> en la tienda de apps de tu tele, TV Box, Fire TV Stick o móvil (Samsung, LG, Google Play, Amazon…) e instálala.\n📲 Si estás leyendo esto en el móvil, pulsa el botón de tu tienda aquí debajo: <b>«🤖 Google Play»</b> en Android o <b>«🍎 App Store»</b> en iPhone, iPad o Mac."],
       ["maxplayer-login", "<b>2.</b> Ábrela, pon tu <b>usuario</b> y tu <b>contraseña</b> (atento a las mayúsculas y minúsculas) y pulsa <b>Iniciar sesión</b>."],
       ["maxplayer-mas", "<b>3.</b> Te sale esta pantalla: pulsa en el <b>+</b>."],
       ["maxplayer-nombre", "<b>4.</b> Escribe el nombre que quieras y pulsa <b>Guardar</b>. Luego pulsa en tu nombre y ya estás dentro. 🎉\n\n🎬 Para ver cómo funciona, pulsa el botón <b>«🎬 Vídeo: cómo funciona MaxPlayer»</b> justo debajo de este mensaje."],
@@ -2212,7 +2212,11 @@ const GUIDES = {
 const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id]);
 
 // --- pantallas de texto ---
-const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name}`, `g:d-${key}:0`]];
+const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name} (IPTV)`, `g:d-${key}:0`]];
+// Cada cuenta es de IPTV o de P2PTV y solo funciona en sus apps: se marca en cada pantalla.
+const IPTV_NOTE = "<blockquote>📡 <b>ESTAS SON APPS DE IPTV</b>\nSolo funcionan con una cuenta de <b>IPTV</b> (la de Zenit Play, Ibérica o MaxPlayer).\nSi tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), estas <b>no te van a funcionar</b>.</blockquote>\n\n";
+const IPTV_ONLY = "<blockquote>📡 Aquí solo hay apps de <b>IPTV</b>. Si tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), en este aparato <b>no funciona</b>: necesitas Fire TV Stick, TV Box o móvil Android.</blockquote>\n\n";
+const P2_NOTE = "<blockquote>🧩 <b>ESTAS SON APPS DE P2PTV</b>\nSolo funcionan con una cuenta de <b>P2PTV</b>.\nSi tu cuenta es de <b>IPTV</b> (Zenit Play, Ibérica o MaxPlayer), estas <b>no te van a funcionar</b>.</blockquote>\n\n";
 const TWO_APPS = "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.</blockquote>\n\n";
 const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
@@ -2316,13 +2320,13 @@ async function screen(env, id, origin) {
       return {
         text:
           (tv ? "🔥 <b>Fire TV Stick, TV Box o tele con Google Play</b>" : "📱 <b>Móvil o tablet Android</b>") +
-          "\n\n¿Con qué app te dimos de alta?\n\n" +
-          "📡 Si es <b>Zenit Play</b>, <b>Ibérica</b> o <b>MaxPlayer</b> → primer botón.\n" +
-          "🧩 Si es <b>OTT P2PTV</b>, <b>NEWEDEN</b> o <b>EDT</b> → segundo botón.",
+          "\n\n¿Tu cuenta es de <b>IPTV</b> o de <b>P2PTV</b>?\n<i>Son servicios distintos y cada uno tiene sus apps: las de uno no funcionan con la cuenta del otro.</i>\n\n" +
+          "📡 <b>IPTV</b>: te dimos de alta en <b>Zenit Play</b>, <b>Ibérica</b> o <b>MaxPlayer</b>.\n" +
+          "🧩 <b>P2PTV</b>: te dimos de alta en <b>OTT P2PTV</b>, <b>NEWEDEN</b> o <b>EDT</b>.",
         rows: [
-          [["📡 Zenit Play, Ibérica o MaxPlayer", tv ? "ap:i:tv" : "ap:i:an"]],
-          [["🧩 OTT P2PTV, NEWEDEN o EDT", "ap:p"]],
-          [["🤷 No lo sé: preguntar", AYUDA_CONTACTO]],
+          [["📡 IPTV (Zenit Play, Ibérica, MaxPlayer)", tv ? "ap:i:tv" : "ap:i:an"]],
+          [["🧩 P2PTV (OTT P2PTV, NEWEDEN, EDT)", "ap:p"]],
+          [["🤷 No sé cuál tengo: preguntar", AYUDA_CONTACTO]],
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
@@ -2330,23 +2334,23 @@ async function screen(env, id, origin) {
     case "ap:i:tv":
       return {
         text:
-          "🔥 <b>Fire TV, Android TV, Google TV o TV Box</b>\n\n" + TWO_APPS + LEGEND +
+          "🔥 <b>Fire TV, Android TV, Google TV o TV Box · IPTV</b>\n\n" + IPTV_NOTE + TWO_APPS + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" + SPACE,
-        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
+        rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:sl":
       return {
         text:
-          "📺 <b>Tele Samsung o LG</b>\n\n✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele." + D_MAX + "\n\n" +
+          "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY + "✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele." + D_MAX + "\n\n" +
           "💡 Para tener <b>Zenit Play</b>, <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
-        rows: [[["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
+        rows: [[["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:an":
       return {
         text:
-          "📱 <b>Móvil o tablet Android</b>\n\n" + TWO_APPS + LEGEND +
+          "📱 <b>Móvil o tablet Android · IPTV</b>\n\n" + IPTV_NOTE + TWO_APPS + LEGEND +
           "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)" + D_ZEN + "\n\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)" + D_IBE + "\n\n✅ <b>MaxPlayer</b> · en Google Play" + D_MAX + "\n\n" +
           "📲 <b>Cómo instalar Zenit Play o Ibérica en el móvil</b>\n" +
           "1. Pulsa su botón de abajo: se descarga el archivo.\n" +
@@ -2355,23 +2359,23 @@ async function screen(env, id, origin) {
           "4. Si sale «App no segura», pulsa <b>Más detalles → Instalar de todas formas</b>.\n" +
           "5. Ábrela y entra con tu usuario y contraseña.",
         rows: [
-          [["📲 Descargar Zenit Play", `${origin}/tv`]],
-          [["📲 Descargar Ibérica", "https://aftv.news/8910420"]],
-          [["🤖 MaxPlayer en Google Play", AYUDA_PLAY_MAX]],
-          [["⬇ Cómo instalar MaxPlayer", "g:max:0"]],
+          [["📲 Descargar Zenit Play (IPTV)", `${origin}/tv`]],
+          [["📲 Descargar Ibérica (IPTV)", "https://aftv.news/8910420"]],
+          [["🤖 MaxPlayer en Google Play (IPTV)", AYUDA_PLAY_MAX]],
+          [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
     case "ap:i:ap":
       return {
-        text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n✅ <b>MaxPlayer</b> · en el App Store." + D_MAX,
-        rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
+        text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n" + IPTV_ONLY + "✅ <b>MaxPlayer</b> · en el App Store." + D_MAX,
+        rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:pc":
       return {
         text:
-          "💻 <b>Mac o Windows</b>\n\n" + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)" + D_ZEN + "\n\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows" + D_MAX,
-        rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
+          "💻 <b>Mac o Windows</b>\n\n" + IPTV_ONLY + TWO_APPS + LEGEND + "⭐ <b>Zenit Play</b> · con su instalador (botón de abajo)" + D_ZEN + "\n\n✅ <b>MaxPlayer</b> · en el App Store del Mac o en la tienda de Windows" + D_MAX,
+        rows: [[["⬇ Instalar Zenit Play en el ordenador", "zpc"]], [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "zpc":
       return {
@@ -2391,7 +2395,7 @@ async function screen(env, id, origin) {
       const c = (k) => `<code>${DL_APPS[k].code}</code>`;
       return {
         text:
-          "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" +
+          "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" + P2_NOTE +
           "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.</blockquote>\n\n" + LEGEND +
           `📺 <b>Tele en directo</b>\n⭐ <b>OTT P2PTV</b> · ${c("ott")} · <b>la principal</b> (en español y sin logo en pantalla)\n✅ NEWEDEN · ${c("nwd")} · la secundaria\n✅ P2P V8 · ${c("p2p")} · otra opción (sin logo en pantalla)\n\n` +
           `🎬 <b>Pelis y series</b>\n⭐ <b>NEWEDEN VOD</b> · ${c("nvd")} · <b>la principal</b>\n✅ EDT VOD · ${c("edt")} · la secundaria\n\n` +
@@ -2402,7 +2406,7 @@ async function screen(env, id, origin) {
         rows: [
           [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
           [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
-          ...apks.map((k) => [[`📲 ${DL_APPS[k].name} (descarga directa)`, `${origin}/descargar/${DL_APPS[k].apk}`]]),
+          ...apks.map((k) => [[`📲 ${DL_APPS[k].name} (P2PTV, descarga directa)`, `${origin}/descargar/${DL_APPS[k].apk}`]]),
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
       };
@@ -2429,7 +2433,7 @@ async function screen(env, id, origin) {
           "🤔 ¿No encuentras el partido o el canal no va? Escríbenos y te ayudamos.",
         rows: [
           [["📅 Abrir la Agenda Deportiva", CLIENT_AGENDA]],
-          [["⬇ Instalar Zenit Play", "g:d-zen:0"]],
+          [["⬇ Instalar Zenit Play (IPTV)", "g:d-zen:0"]],
           [CONTACT_BTN],
           [HOME_BTN],
         ],
@@ -2448,10 +2452,11 @@ async function screen(env, id, origin) {
       };
     case "in:a":
       return {
-        text: "⬇ <b>¿Qué app quieres instalar?</b>\n\n📡 <b>IPTV</b>: Zenit Play, Ibérica, MaxPlayer\n🧩 <b>P2PTV</b>: OTT P2PTV, NEWEDEN, P2P V8, NEWEDEN VOD, EDT VOD",
+        text: "⬇ <b>¿Qué app quieres instalar?</b>\n\nOjo: cada cuenta solo funciona en sus apps.\n📡 <b>Cuenta de IPTV</b>: Zenit Play, Ibérica, MaxPlayer\n🧩 <b>Cuenta de P2PTV</b>: OTT P2PTV, NEWEDEN, P2P V8, NEWEDEN VOD, EDT VOD",
         rows: [
-          [["⭐ Zenit Play", "g:d-zen:0"], ["Ibérica", "g:d-ibe:0"], ["MaxPlayer", "g:max:0"]],
-          [["💻 Zenit Play en Mac o Windows", "zpc"]],
+          [["📡 IPTV: ⭐ Zenit Play", "g:d-zen:0"]],
+          [["📡 IPTV: Ibérica", "g:d-ibe:0"], ["📡 IPTV: MaxPlayer", "g:max:0"]],
+          [["📡 IPTV: Zenit Play en Mac o Windows", "zpc"]],
           [["🧩 Apps de P2PTV", "ap:p"]],
           [["📱 No sé cuál me sirve", "in"], HOME_BTN],
         ],
