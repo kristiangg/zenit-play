@@ -1120,7 +1120,8 @@ const menuRows = [
   [["➕ Crear cliente", "new"], ["🧪 Crear demo", "demo"]],
   [["👥 Mis clientes", "l:a:0"], ["🔎 Buscar", "q"]],
   [["⏩ Extender", "ex"], ["📊 Estado", "st"]],
-  [["🔴 Caducan pronto", "l:s:0"], ["💳 Saldo", "bal"]],
+  [["🔴 Caducan pronto", "l:s:0"], ["⚫ Caducados", "l:x:0"]],
+  [["🎁 Pruebas", "l:p:0"], ["💳 Saldo", "bal"]],
   [["📣 Avisos a clientes", "avs"], ["🧩 Mensajes P2PTV", "p2"]],
 ];
 const MENU_TEXT = "👋 ¿Qué hacemos?";
@@ -1156,6 +1157,7 @@ const FILTERS = {
   s: { title: "🔴 Caducan en 7 días", test: isSoon },
   x: { title: "⚫ Caducados", test: isExpired },
   d: { title: "🧪 Demos en curso", test: isDemo },
+  p: { title: "🎁 Pruebas (nota «Disponible prueba»)", test: (l) => isTrialNote(l.reseller_notes) },
 };
 function searchLines(lines, text) {
   const words = fold(text).split(/\s+/).filter(Boolean);
@@ -1185,8 +1187,9 @@ async function showList(env, chat, msg, filter, start, search) {
     ...buttons, nav,
     [["👥 Todos", "l:a:0"], [`🟢 Viendo (${count(isWatching)})`, "l:v:0"]],
     [[`🔴 Caducan (${count(isSoon)})`, "l:s:0"], [`⚫ Caducados (${count(isExpired)})`, "l:x:0"]],
-    [[`🧪 Demos (${count(isDemo)})`, "l:d:0"], ["🔎 Buscar", "q"]],
-    [["🔄 Actualizar", `l:${filter}:${start}`], ["🏠 Menú", "menu"]],
+    [[`🧪 Demos (${count(isDemo)})`, "l:d:0"], [`🎁 Pruebas (${count((l) => isTrialNote(l.reseller_notes))})`, "l:p:0"]],
+    [["🔎 Buscar", "q"], ["🔄 Actualizar", `l:${filter}:${start}`]],
+    [["🏠 Menú", "menu"]],
   ];
   return msg ? edit(env, chat, msg, text, out) : say(env, chat, text, out);
 }
