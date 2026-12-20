@@ -1323,7 +1323,9 @@ async function lineActivity(env, l) {
   } else {
     const lastLog = (logs || []).filter(mine)[0];
     const last = Math.max(toSec(row?.last_active), toSec(lastLog?.date_end), toSec(lastLog?.date_start));
-    out.push(last ? `⚪ No conectado · última conexión ${whenText(last)}` : row || logs ? "⚪ No conectado · <i>no consta que haya entrado nunca</i>" : "⚪ No conectado");
+    // Ibérica solo apunta conexiones al ver un canal o una peli: entrar en la app y cargar la lista no cuenta.
+    // Si no hay registros (o Ibérica no los da: falta el permiso «Client Connection Logs»), no se afirma nada más.
+    out.push(last ? `⚪ No conectado · último canal visto ${whenText(last)}` : logs ? "⚪ No conectado · <i>aún no ha visto ningún canal en Ibérica</i>" : "⚪ No conectado ahora");
     if (lastLog && streamName(lastLog)) {
       const dur = toSec(lastLog.date_end) && toSec(lastLog.date_start) ? toSec(lastLog.date_end) - toSec(lastLog.date_start) : 0;
       out.push(`🕘 Lo último que vio: ${esc(streamName(lastLog))}${dur > 0 ? ` (${durText(dur)})` : ""}${deviceText(lastLog.user_agent) ? ` · ${esc(deviceText(lastLog.user_agent))}` : ""}`);
