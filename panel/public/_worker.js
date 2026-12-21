@@ -1713,7 +1713,6 @@ async function changeCreds(env, chat, id, newUser, newPass) {
   if (newUser)
     await say(env, chat, `📝 ¿Cambias la nota?\nAhora pone: «${esc(l.reseller_notes || "—")}»`, [
       [["✏️ Escribir nota nueva", `cn:${id}`]],
-      ...(l.reseller_notes ? [[["🧹 Dejarla vacía", `cnx:${id}`]]] : []),
       [["👍 Dejarla como está", `f:${id}`]],
     ]);
 }
@@ -1950,14 +1949,6 @@ async function onButton(env, chat, msg, data) {
   if (a === "cbr") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), randomText(10)); }
   if (a === "cpr") { await botState(env, chat, {}); return changeCreds(env, chat, b, null, randomText(10)); }
   if (a === "cur") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), null); }
-  if (a === "cnx") {
-    const l = await xmLine(env, b);
-    const out = [];
-    try { await xm(env, "edit_line", { id: b, reseller_notes: "" }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
-    try { out.push(["Zenit", await zUpdate(env, l.username, (d) => { delete d.noteEnc; })]); } catch (e) { out.push(["Zenit", e.message]); }
-    await say(env, chat, `🧹 Nota quitada\n${results(out)}`);
-    return showLine(env, chat, null, b);
-  }
   if (a === "di" || a === "en") return setEnabled(env, chat, msg, b, a === "en");
   if (a === "rm") {
     const l = await xmLine(env, b);
