@@ -1484,6 +1484,19 @@ const TWO_APPS_CLIENT =
   "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.\n" +
   "━━━━━━━━━━━━━━━";
 
+// Va primero en las pruebas «solo MaxPlayer» (tele Samsung o LG): puede empezar ya; el TV Box es solo una recomendación.
+const TV_SAMSUNG_LG = [
+  "¡Perfecto! 😊",
+  "",
+  "Con tu tele Samsung o LG puedes usar nuestro servicio IPTV sin problema, directamente en ella. Puedes empezar ahora mismo.",
+  "",
+  "Solo como recomendación para más adelante, cuando te venga bien: un TV Box suele ir mejor, con más fluidez y más compatibilidad con las apps.",
+  "",
+  "📺 El que recomendamos es el <b>Xiaomi TV Box S (3.ª generación)</b>. Funciona genial con nuestros servicios y te permite usar tanto IPTV como P2PTV Premium. (No compres el Fire TV Stick de Amazon, ni HD ni Select, porque los han capado.)",
+  "",
+  "Pero no te preocupes, no hace falta que lo compres ahora. Es solo una recomendación por si algún día quieres dar el salto.",
+].join("\n");
+
 // Primero se pregunta para qué app es la prueba: con Zenit Play van los pasos de Zenit y los de MaxPlayer
 // (si no le va Zenit, prueba con MaxPlayer); «solo MaxPlayer» es para teles donde Zenit no se instala (LG, Samsung…).
 function askTrialApp(env, chat, id) {
@@ -1544,8 +1557,9 @@ async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
 // El de las 24 h no se manda aún: se avisa al cliente de que diga cuándo ha entrado y tú pulsas el botón cuando lo diga.
 async function sendTrialMessage(env, chat, id, user, pass, app) {
   const steps = trialSteps(app);
-  const n = steps.length + 1;
+  const n = steps.length + 1 + (app === "m" ? 1 : 0);
   await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${n})</b>\nReenvíaselos: mantén pulsado el primero → Seleccionar → marca los ${n} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
+  if (app === "m") await say(env, chat, TV_SAMSUNG_LG);
   for (const step of steps) await sendTrialStep(env, chat, step, user, pass);
   await say(env, chat, "📲 Cuando lo tengas puesto y hayas entrado, <b>avísame por aquí</b>. Y si te atascas en algún paso, dime en cuál y te ayudo. 😊");
   await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:", [[["✅ Ya ha entrado: mensaje de 24 h", `wq:${id}`]]]);
