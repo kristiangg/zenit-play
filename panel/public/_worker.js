@@ -1569,7 +1569,7 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     `🔑 Contraseña: <code>${esc(pass)}</code>`,
     "<i>(respeta mayúsculas y minúsculas)</i>",
     renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
-    `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
+    renew ? null : `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
     ...(renew ? [] : [TWO_APPS_CLIENT, ""]),
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
