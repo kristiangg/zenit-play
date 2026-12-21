@@ -105,6 +105,11 @@ Desde Telegram creas, extiendes, cambias usuario o contraseña, desactivas y bor
 Ibérica, en MaxPlayer y en Zenit (mismo usuario y contraseña, en el proveedor que digas). También ves tus
 clientes (todos, activos, caducados, demos, los que caducan antes), buscas por usuario o nota y ves el saldo.
 Los usuarios y contraseñas aleatorios no llevan l minúscula, I mayúscula, 0 ni O/o.
+Al **cambiar el usuario** (solo o junto con la contraseña) la cuenta queda como nueva, porque suele ser para otra
+persona: en Zenit se borran perfiles, favoritos, historial y «Seguir viendo»; en MaxPlayer (su API no deja borrar
+perfiles) se crea una cuenta nueva con los mismos límites de aparatos y perfiles y se borra la vieja (si no se puede
+crear, se cambia la vieja como antes y el bot lo avisa). Después pregunta si quieres cambiar la nota. Cambiar solo la
+contraseña no borra nada.
 
 **Ojo:** es lo único del panel que guarda en Cloudflare claves del proveedor y la clave de cifrado (como
 secretos). Sin esos secretos, el bot no hace nada y el panel funciona como siempre.

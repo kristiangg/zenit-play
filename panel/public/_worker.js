@@ -1066,7 +1066,9 @@ async function zUpdate(env, name, fn) {
   await putUser(env, id, d);
   return "hecho";
 }
-async function zRename(env, oldName, newName, pass) {
+// clean = true: la cuenta pasa a otra persona: no se llevan favoritos, historial ni perfiles
+// (se borran y la cuenta entra como nueva); los datos de la cuenta (proveedor, activa…) se quedan.
+async function zRename(env, oldName, newName, pass, clean) {
   const oldId = await zId(env, oldName), newId = await zId(env, newName);
   const d = await getUser(env, oldId);
   if (!d) return zCreate(env, newName, pass);
@@ -1079,6 +1081,11 @@ async function zRename(env, oldName, newName, pass) {
   });
   await putUser(env, newId, d);
   await env.USERS.delete(`u2:${oldId}`);
+  if (clean) {
+    await deleteSync(env, oldId);
+    await deleteSync(env, newId);
+    return "hecho (sin perfiles ni historial)";
+  }
   // Favoritos, historial y perfiles pasan al nombre nuevo.
   const db = await d1(env).catch(() => null);
   if (db)
@@ -1681,7 +1688,7 @@ async function changeCreds(env, chat, id, newUser, newPass) {
   catch (e) { return say(env, chat, `❌ No se ha cambiado nada: Ibérica dice «${esc(e.message)}».`, [[["📄 Ficha", `f:${id}`]]]); }
   try {
     out.push(["Zenit", newUser
-      ? await zRename(env, oldUser, user, pass)
+      ? await zRename(env, oldUser, user, pass, true)
       : await zUpdate(env, user, async (d) => {
           if (d.linked !== false) d.credEnc = await zSeal(env, { u: user, p: pass });
           Object.assign(d, await zPassHash(env, user, pass));
@@ -1692,6 +1699,7 @@ async function changeCreds(env, chat, id, newUser, newPass) {
     try {
       const m = await mpFind(env, oldUser);
       if (!m) out.push(["MaxPlayer", "—"]);
+      else if (newUser && (await mpFresh(env, m.id, user, pass, out))) {}
       else {
         if (newUser) await mp(env, "PUT", "/users/username", { user_id: m.id, username: user });
         await mp(env, "PUT", "/users/password", { user_id: m.id, password: pass });
@@ -1699,7 +1707,35 @@ async function changeCreds(env, chat, id, newUser, newPass) {
       }
     } catch (e) { out.push(["MaxPlayer", e.message]); }
   }
-  await say(env, chat, `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>`, [[["📄 Ficha", `f:${id}`], ["🏠 Menú", "menu"]]]);
+  await say(env, chat, `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>`, newUser ? null : [[["📄 Ficha", `f:${id}`], ["🏠 Menú", "menu"]]]);
+  // Usuario nuevo = normalmente otra persona: se olvida cuándo se le vio viendo algo y se ofrece cambiar la nota.
+  if (newUser) await env.USERS.delete(`bot:xmseen:${id}`).catch(() => {});
+  if (newUser)
+    await say(env, chat, `📝 ¿Cambias la nota?\nAhora pone: «${esc(l.reseller_notes || "—")}»`, [
+      [["✏️ Escribir nota nueva", `cn:${id}`]],
+      ...(l.reseller_notes ? [[["🧹 Dejarla vacía", `cnx:${id}`]]] : []),
+      [["👍 Dejarla como está", `f:${id}`]],
+    ]);
+}
+// MaxPlayer no deja borrar perfiles por la API: para dejar la cuenta como nueva se crea una
+// cuenta nueva (mismos límites de aparatos y perfiles, nuestro dominio) y se borra la vieja.
+// Si no se puede crear, devuelve false y se cambia la vieja como antes (sin limpiar).
+async function mpFresh(env, oldId, user, pass, out) {
+  let lim = {};
+  try {
+    const c = (await mp(env, "GET", `/customers/${oldId}`)).data || {};
+    if (c.device_limit) lim.max_devices = Number(c.device_limit);
+    if (c.profile_limit) lim.max_profiles = Number(c.profile_limit);
+  } catch (e) {}
+  try { await mp(env, "POST", "/users", { domain_id: String(env.MP_DOMAIN), iptv_user: user, iptv_pass: pass, ...lim }); }
+  catch (e) {
+    if (!lim.max_devices && !lim.max_profiles) { out.push(["MaxPlayer (limpiar)", `no se pudo: ${e.message}`]); return false; }
+    try { await mp(env, "POST", "/users", { domain_id: String(env.MP_DOMAIN), iptv_user: user, iptv_pass: pass }); }
+    catch (e2) { out.push(["MaxPlayer (limpiar)", `no se pudo: ${e2.message}`]); return false; }
+  }
+  try { await mp(env, "DELETE", `/users/${encodeURIComponent(oldId)}`); out.push(["MaxPlayer", "hecho (cuenta nueva, sin perfiles)"]); }
+  catch (e) { out.push(["MaxPlayer", `cuenta nueva creada, pero la vieja no se pudo borrar: ${e.message}`]); }
+  return true;
 }
 async function setEnabled(env, chat, msg, id, on) {
   const l = await xmLine(env, id);
@@ -1914,6 +1950,14 @@ async function onButton(env, chat, msg, data) {
   if (a === "cbr") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), randomText(10)); }
   if (a === "cpr") { await botState(env, chat, {}); return changeCreds(env, chat, b, null, randomText(10)); }
   if (a === "cur") { await botState(env, chat, {}); return changeCreds(env, chat, b, randomText(10), null); }
+  if (a === "cnx") {
+    const l = await xmLine(env, b);
+    const out = [];
+    try { await xm(env, "edit_line", { id: b, reseller_notes: "" }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
+    try { out.push(["Zenit", await zUpdate(env, l.username, (d) => { delete d.noteEnc; })]); } catch (e) { out.push(["Zenit", e.message]); }
+    await say(env, chat, `🧹 Nota quitada\n${results(out)}`);
+    return showLine(env, chat, null, b);
+  }
   if (a === "di" || a === "en") return setEnabled(env, chat, msg, b, a === "en");
   if (a === "rm") {
     const l = await xmLine(env, b);
