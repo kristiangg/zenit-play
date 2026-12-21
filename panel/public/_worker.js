@@ -1464,11 +1464,14 @@ const CLIENT_PIN = "0000";
 // Las pruebas son líneas de un mes con la nota «Disponible prueba @usuario»; al contratar se quita eso de la nota.
 const isTrialNote = (note) => /disponible\s*prueba/i.test(String(note || ""));
 const TWO_APPS_CLIENT =
-  "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN UNA SEGUNDA APP</b>\n" +
+  "━━━━━━━━━━━━━━━\n" +
+  "⚠️ <b>MUY IMPORTANTE: TEN UNA SEGUNDA APP</b>\n" +
   "Si un día tu app falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
-  "• <b>Fire TV, TV Box o tele Android</b>: instala otra app más en el mismo aparato.\n" +
-  "• <b>Tele Samsung o LG</b>: ahí solo va una app, pero puedes tenerla de reserva en el <b>móvil o la tablet</b> (o conectar un TV Box).\n" +
-  "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.</blockquote>";
+  "\n" +
+  "📺 <b>Fire TV, TV Box o tele Android</b>\nInstala otra app más en el mismo aparato.\n\n" +
+  "📺 <b>Tele Samsung o LG</b>\nAhí solo va una app, pero puedes tenerla de reserva en el <b>móvil o la tablet</b> (o conectar un TV Box).\n\n" +
+  "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.\n" +
+  "━━━━━━━━━━━━━━━";
 
 // Primero se pregunta para qué app es la prueba: con Zenit Play van los pasos de Zenit y los de MaxPlayer
 // (si no le va Zenit, prueba con MaxPlayer); «solo MaxPlayer» es para teles donde Zenit no se instala (LG, Samsung…).
@@ -1568,8 +1571,7 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
     `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
-    renew ? null : TWO_APPS_CLIENT,
-    "",
+    ...(renew ? [] : [TWO_APPS_CLIENT, ""]),
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].filter((x) => x !== null).join("\n");
   const regalo = clientGift(renew);
