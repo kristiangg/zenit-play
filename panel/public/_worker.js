@@ -1422,6 +1422,7 @@ async function askNext(env, chat, msg, st) {
   if (st.step === "user") return say(env, chat, "✏️ Escribe el <b>usuario</b> (sin espacios, de 4 a 30 letras o números):", [[["✖️ Cancelar", "menu"]]]);
   if (!st.pass) return say(env, chat, "🔑 Escribe la <b>contraseña</b>, o pulsa para ponerla aleatoria:", [[["🎲 Aleatoria", "rp"]], [["✖️ Cancelar", "menu"]]]);
   if (st.note === undefined) return say(env, chat, "📝 Escribe una <b>nota</b> (por ejemplo, el nombre del cliente):", [[["Sin nota", "nn"]], [["✖️ Cancelar", "menu"]]]);
+  if (st.xxx === undefined) return say(env, chat, "🔞 ¿Le pongo los <b>canales xxx</b>?", [[["Sí", "x:1"], ["No", "x:0"]], [["✖️ Cancelar", "menu"]]]);
   if (st.mp === undefined && mpOn(env)) return say(env, chat, "📱 ¿La pongo también en <b>MaxPlayer</b>?", [[["Sí", "m:1"], ["No", "m:0"]], [["✖️ Cancelar", "menu"]]]);
   let cost = "";
   try {
@@ -1431,13 +1432,14 @@ async function askNext(env, chat, msg, st) {
   } catch (e) {
     return say(env, chat, `❌ Ibérica no lo acepta: ${esc(e.message)}`, [[["🏠 Menú", "menu"]]]);
   }
-  const text = `${st.trial ? "🧪 Nueva demo" : "➕ Nuevo cliente"}\n📦 ${esc(st.pkgName)}${st.trial ? "" : ` · ${st.conns} conexión(es)`}\n👤 <code>${esc(st.user)}</code>\n🔑 <code>${esc(st.pass)}</code>\n📝 ${esc(st.note || "—")}\n` +
+  const text = `${st.trial ? "🧪 Nueva demo" : "➕ Nuevo cliente"}\n📦 ${esc(st.pkgName)}${st.trial ? "" : ` · ${st.conns} conexión(es)`}\n👤 <code>${esc(st.user)}</code>\n🔑 <code>${esc(st.pass)}</code>\n📝 ${esc(st.note || "—")}\n🔞 Canales xxx: ${st.xxx ? "sí" : "no"}\n` +
     `Se creará en: Ibérica, Zenit${st.mp ? " y MaxPlayer" : ""}.${cost}`;
   return say(env, chat, text, [[["✅ Crear", "ok"], ["✖️ Cancelar", "menu"]]]);
 }
 const lineParams = (st, extra = {}) => ({
   package: st.pkg, trial: st.trial ? 1 : 0, username: st.user, password: st.pass,
-  ...(st.note ? { reseller_notes: st.note } : {}), ...(st.trial ? {} : { max_connections: st.conns }), ...extra,
+  ...(st.note ? { reseller_notes: st.note } : {}), ...(st.trial ? {} : { max_connections: st.conns }),
+  ...(st.xxx !== undefined ? { add_special_bouquets: st.xxx ? 1 : 0 } : {}), ...extra,
 });
 async function doCreate(env, chat, st) {
   const out = [];
@@ -1446,6 +1448,8 @@ async function doCreate(env, chat, st) {
     const j = await xm(env, "create_line", lineParams(st, { request_id: st.rid }), true);
     line = j.data || j;
     out.push(["Ibérica", "creado"]);
+    const warn = [j.warnings, j.data?.warnings].flat().filter(Boolean).map((w) => w.message || w.code || String(w)).join(" ");
+    if (warn) out.push(["Ibérica avisa", warn]);
   } catch (e) {
     return say(env, chat, `❌ No se ha creado nada: Ibérica dice «${esc(e.message)}».`, [[["🏠 Menú", "menu"]]]);
   }
@@ -1837,6 +1841,7 @@ async function onButton(env, chat, msg, data) {
     if (a === "w") st.step = "user";
     if (a === "rp") st.pass = randomText(10);
     if (a === "nn") st.note = "";
+    if (a === "x") st.xxx = b === "1";
     if (a === "m") st.mp = b === "1";
     if (a === "ok") {
       if (st.done) return;
