@@ -2365,7 +2365,7 @@ async function screen(env, id, origin) {
     case "ap:i:tv":
       return {
         text:
-          "🔥 <b>Fire TV, Android TV, Google TV o TV Box · IPTV</b>\n\n" + IPTV_NOTE + TWO_APPS + LEGEND +
+          "🔥 <b>Fire TV, Android TV, Google TV o TV Box · IPTV</b>\n\n" + IPTV_NOTE.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "") + LEGEND +
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" +
@@ -2382,7 +2382,7 @@ async function screen(env, id, origin) {
     case "ap:i:an":
       return {
         text:
-          "📱 <b>Móvil o tablet Android · IPTV</b>\n\n" + IPTV_NOTE + TWO_APPS + LEGEND +
+          "📱 <b>Móvil o tablet Android · IPTV</b>\n\n" + IPTV_NOTE.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "") + LEGEND +
           "⭐ <b>Zenit Play</b> · se descarga directamente (botón de abajo)" + D_ZEN + "\n\n✅ <b>Ibérica</b> · se descarga directamente (botón de abajo)" + D_IBE + "\n\n✅ <b>MaxPlayer</b> · en Google Play" + D_MAX + "\n\n" +
           "📲 <b>Cómo instalar Zenit Play o Ibérica en el móvil</b>\n" +
           "1. Pulsa su botón de abajo: se descarga el archivo.\n" +
