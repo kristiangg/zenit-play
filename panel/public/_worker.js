@@ -2228,10 +2228,10 @@ const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name} (IPTV)`, `g:d-${key}:0`]];
 // Cada cuenta es de IPTV o de P2PTV y solo funciona en sus apps: se marca en cada pantalla.
-const IPTV_NOTE = "<blockquote>📡 <b>ESTAS SON APPS DE IPTV</b>\nSolo funcionan con una cuenta de <b>IPTV</b> (la de Zenit Play, Ibérica o MaxPlayer).\nSi tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), estas <b>no te van a funcionar</b>.</blockquote>\n\n";
-const IPTV_ONLY = "<blockquote>📡 Aquí solo hay apps de <b>IPTV</b>. Si tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), en este aparato <b>no funciona</b>: necesitas Fire TV Stick, TV Box o móvil Android.</blockquote>\n\n";
-const P2_NOTE = "<blockquote>🧩 <b>ESTAS SON APPS DE P2PTV</b>\nSolo funcionan con una cuenta de <b>P2PTV</b>.\nSi tu cuenta es de <b>IPTV</b> (Zenit Play, Ibérica o MaxPlayer), estas <b>no te van a funcionar</b>.</blockquote>\n\n";
-const TWO_APPS = "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.</blockquote>\n\n";
+const IPTV_NOTE = "━━━━━━━━━━━━━━━\n📡 <b>ESTAS SON APPS DE IPTV</b>\nSolo funcionan con una cuenta de <b>IPTV</b> (la de Zenit Play, Ibérica o MaxPlayer).\nSi tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), estas <b>no te van a funcionar</b>.\n━━━━━━━━━━━━━━━\n\n";
+const IPTV_ONLY = "━━━━━━━━━━━━━━━\n📡 Aquí solo hay apps de <b>IPTV</b>. Si tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), en este aparato <b>no funciona</b>: necesitas Fire TV Stick, TV Box o móvil Android.\n━━━━━━━━━━━━━━━\n\n";
+const P2_NOTE = "━━━━━━━━━━━━━━━\n🧩 <b>ESTAS SON APPS DE P2PTV</b>\nSolo funcionan con una cuenta de <b>P2PTV</b>.\nSi tu cuenta es de <b>IPTV</b> (Zenit Play, Ibérica o MaxPlayer), estas <b>no te van a funcionar</b>.\n━━━━━━━━━━━━━━━\n\n";
+const TWO_APPS = "━━━━━━━━━━━━━━━\n⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.\n━━━━━━━━━━━━━━━\n\n";
 const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
 const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los aparatos (teles Samsung y LG, iPhone, Mac…). Ya incluida en tu servicio: no tienes que pagar nada.</i>";
@@ -2369,7 +2369,7 @@ async function screen(env, id, origin) {
           "⭐ <b>Zenit Play</b> · Downloader <code>8260968</code>" + D_ZEN + "\n\n" +
           "✅ <b>Ibérica</b> · Downloader <code>8910420</code>" + D_IBE + "\n\n" +
           "✅ <b>MaxPlayer</b> · en la tienda de apps" + D_MAX + "\n\n" +
-          "<blockquote>🔥 <b>¿Fire TV Stick antiguo?</b> En los de 2.ª generación o anteriores (Fire OS 5) solo funciona <b>MaxPlayer</b>: Zenit Play e Ibérica dan «Error de análisis» al instalar.</blockquote>\n\n" + SPACE,
+          "━━━━━━━━━━━━━━━\n🔥 <b>¿Fire TV Stick antiguo?</b> En los de 2.ª generación o anteriores (Fire OS 5) solo funciona <b>MaxPlayer</b>: Zenit Play e Ibérica dan «Error de análisis» al instalar.\n━━━━━━━━━━━━━━━\n\n" + SPACE,
         rows: [installRow("zen"), installRow("ibe"), [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["📥 No se instala (Error de análisis)", "pr:i"]], [["🛒 ¿Qué aparato me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
       };
     case "ap:i:sl":
@@ -2428,7 +2428,7 @@ async function screen(env, id, origin) {
       return {
         text:
           "🧩 <b>Apps de P2PTV</b>\nPara Fire TV, Android TV, Google TV, TV Box y Android. Se instalan con <b>Downloader</b> y su código.\n\n" + P2_NOTE +
-          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "<blockquote>⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.</blockquote>\n\n" + LEGEND +
+          "Va mejor con <b>una app para la tele en directo</b> y <b>otra para pelis y series</b>. Instala primero una y luego la otra.\n\n" + "━━━━━━━━━━━━━━━\n⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS DE TELE Y DOS DE PELIS</b>\nSi estamos actualizando una, usas la otra y sigues viendo.\nUsa las que más te gusten: la ⭐ es solo nuestra recomendación.\n━━━━━━━━━━━━━━━\n\n" + LEGEND +
           `📺 <b>Tele en directo</b>\n⭐ <b>OTT P2PTV</b> · ${c("ott")} · <b>la principal</b> (en español y sin logo en pantalla)\n✅ NEWEDEN · ${c("nwd")} · la secundaria\n✅ P2P V8 · ${c("p2p")} · otra opción (sin logo en pantalla)\n\n` +
           `🎬 <b>Pelis y series</b>\n⭐ <b>NEWEDEN VOD</b> · ${c("nvd")} · <b>la principal</b>\n✅ EDT VOD · ${c("edt")} · la secundaria\n\n` +
           "🔑 El <b>mismo usuario y contraseña</b> sirven para todas." +
