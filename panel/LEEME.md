@@ -138,7 +138,7 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
   ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app, enlaces (canal,
-  @DigitalTVAyudaBot, agenda) y la ventaja por recomendación aparte. **✉️ Renovación**: datos + recordatorio de la ventaja.
+  @DigitalTVAyudaBot, agenda) y la ventaja por recomendación aparte. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + recordatorio de la ventaja.
 - Al crear una línea sin «prueba» en la nota sale la bienvenida directamente. El enlace de invitación del
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
@@ -191,7 +191,7 @@ Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
 
 ### Mensajes para clientes de P2PTV
 
-Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
+Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + recordatorio corto de los enlaces + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
 
 ### APK de P2PTV en el bucket (descarga directa y códigos propios)
 

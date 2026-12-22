@@ -1600,10 +1600,10 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].filter((x) => x !== null).join("\n");
   const regalo = clientGift(renew);
-  const enlaces = clientLinks(env);
-  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 2 : 3})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+  const enlaces = renew ? clientReminder(env) : clientLinks(env);
+  await say(env, chat, `👇 <b>Mensajes para el cliente (3)</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
-  if (!renew) await say(env, chat, enlaces);
+  await say(env, chat, enlaces);
   await say(env, chat, regalo);
 }
 
@@ -1616,6 +1616,23 @@ function clientGift(renew) {
     "👉 No tienes que hacer nada: solo que cuando me escriba <b>me diga que viene recomendado por ti</b>. Cuando contrate el año, yo te amplío la fecha automáticamente.",
     "",
     "Es nuestra forma de daros las gracias por confiar en nosotros y recomendarnos. 🙌",
+  ].join("\n");
+}
+// En la renovación: los mismos enlaces en corto, por si no está en el canal o no los tiene a mano.
+function clientReminder(env) {
+  return [
+    "📌 <b>Por si aún no los tienes a mano:</b>",
+    "",
+    "📣 <b>Canal de clientes</b>: avisos e incidencias del servicio. Si no estás, entra 👇",
+    env.CANAL_URL || "(falta el secreto CANAL_URL con el enlace del canal)",
+    "",
+    "🤖 <b>Asistente de ayuda</b>: instalar apps y resolver problemas, a cualquier hora",
+    CLIENT_AYUDA,
+    "",
+    "⚽ <b>Agenda deportiva</b>: qué partidos hay hoy, a qué hora y en qué canal",
+    CLIENT_AGENDA,
+    "",
+    "Si ya estás en todo, no tienes que hacer nada. 😉",
   ].join("\n");
 }
 function clientLinks(env) {
@@ -1690,10 +1707,11 @@ async function sendP2PMessages(env, chat, p) {
     "",
     `👉 ¿No sabes cómo se instalan? En nuestro asistente ${CLIENT_AYUDA} te lo explicamos paso a paso y con fotos.`,
   ].join("\n");
-  const n = renew ? 2 : 4;
+  const n = renew ? 3 : 4;
   await say(env, chat, `👇 <b>Mensajes para el cliente de P2PTV (${n})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
-  if (!renew) { await say(env, chat, apps); await say(env, chat, clientLinks(env)); }
+  if (!renew) await say(env, chat, apps);
+  await say(env, chat, renew ? clientReminder(env) : clientLinks(env));
   await say(env, chat, clientGift(renew), [[["🧩 Otro de P2PTV", "p2"], ["🏠 Menú", "menu"]]]);
 }
 
