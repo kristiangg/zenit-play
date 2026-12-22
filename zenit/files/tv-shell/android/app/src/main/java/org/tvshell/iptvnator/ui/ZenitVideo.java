@@ -262,7 +262,7 @@ final class ZenitVideo {
      * (vídeo HEVC/4K que no aguanta, audio sin decodificador…). Traen sus propios
      * decodificadores, como MX Player o MaxPlayer.
      */
-    private static final String[][] EXTERNAL = {
+    static final String[][] EXTERNAL = {
         { "org.videolan.vlc", "VLC" },
         { "com.mxtech.videoplayer.pro", "MX Player" },
         { "com.mxtech.videoplayer.ad", "MX Player" },
@@ -333,18 +333,23 @@ final class ZenitVideo {
 
     private boolean openExternal(String pkg, String target, long atMs) {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(Uri.parse(target), "video/*");
-            intent.setPackage(pkg);
-            // VLC lee "position" como long y MX Player como int (ms).
-            if (pkg.startsWith("org.videolan")) intent.putExtra("position", atMs);
-            else intent.putExtra("position", (int) Math.min(Integer.MAX_VALUE, atMs));
-            intent.putExtra("from_start", atMs <= 0);
-            activity.startActivity(intent);
+            activity.startActivity(externalIntent(pkg, target, atMs));
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    /** Abrir un vídeo en otro reproductor, por donde iba (también lo usa el móvil, MainActivity). */
+    static Intent externalIntent(String pkg, String target, long atMs) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(Uri.parse(target), "video/*");
+        intent.setPackage(pkg);
+        // VLC lee "position" como long y MX Player como int (ms).
+        if (pkg.startsWith("org.videolan")) intent.putExtra("position", atMs);
+        else intent.putExtra("position", (int) Math.min(Integer.MAX_VALUE, atMs));
+        intent.putExtra("from_start", atMs <= 0);
+        return intent;
     }
 
     private void stop() {

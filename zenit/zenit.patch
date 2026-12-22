@@ -4480,6 +4480,165 @@ index 539cc51..8b775d7 100644
          links.push({
              icon: 'library_books',
              tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
+diff --git a/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts b/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts
+index 7a2ebd2..59580e2 100644
+--- a/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts
++++ b/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts
+@@ -133,6 +133,8 @@ export function createAndroidNativePlaybackMessage(options: {
+     captions: boolean;
+     volume: number;
+     audibleVolume: number;
++    /** Zenit Play: mejor en VLC o MX Player, si están instalados. */
++    zenitExternal?: boolean;
+ }): string {
+     const {
+         playback,
+@@ -176,6 +178,12 @@ export function createAndroidNativePlaybackMessage(options: {
+             captions,
+             volume,
+             audibleVolume,
++            ...(options.zenitExternal
++                ? {
++                      zenitExternal: true,
++                      title: playback.title?.slice(0, 256) ?? '',
++                  }
++                : {}),
+             // Only resume metadata crosses this bridge alongside the stream request.
+             checkpoint: contentInfo && {
+                 profile,
+diff --git a/libs/ui/playback/src/lib/web-player-view/android-tv-playback.ts b/libs/ui/playback/src/lib/web-player-view/android-tv-playback.ts
+index 7229576..b349705 100644
+--- a/libs/ui/playback/src/lib/web-player-view/android-tv-playback.ts
++++ b/libs/ui/playback/src/lib/web-player-view/android-tv-playback.ts
+@@ -187,7 +187,8 @@ export class AndroidTvPlayback {
+         startTime: number,
+         captions: boolean,
+         surface: HTMLElement,
+-        fromRecovery = false
++        fromRecovery = false,
++        zenitExternal = false
+     ): void {
+         const window = this.window;
+         const bridge = window?.TvShell;
+@@ -230,6 +231,7 @@ export class AndroidTvPlayback {
+                         playback: current,
+                         startTime,
+                         captions,
++                        zenitExternal,
+                     });
+                     if (message.length > 64 * 1024) {
+                         this.handleUnavailable();
+diff --git a/libs/ui/playback/src/lib/web-player-view/audio-decode-notice.directive.ts b/libs/ui/playback/src/lib/web-player-view/audio-decode-notice.directive.ts
+index 6282f97..6b648cd 100644
+--- a/libs/ui/playback/src/lib/web-player-view/audio-decode-notice.directive.ts
++++ b/libs/ui/playback/src/lib/web-player-view/audio-decode-notice.directive.ts
+@@ -3,6 +3,7 @@ import { RuntimeCapabilitiesService } from '@iptvnator/services';
+ import { NotificationService } from '@iptvnator/services/notifications';
+ import { AudioDecodeWatch } from './audio-decode-watch';
+ import { WEB_PLAYER_EMBEDDED_MPV_MOVE } from './web-player-embedded-mpv-move';
++import { ZENIT_ANDROID_SOUND } from './zenit-android-sound';
+ 
+ /**
+  * Placed on a web engine (Video.js, HTML5, ArtPlayer) inside the web player
+@@ -23,6 +24,9 @@ export class AudioDecodeNoticeDirective {
+     private readonly embeddedMpvMove = inject(WEB_PLAYER_EMBEDDED_MPV_MOVE, {
+         optional: true,
+     });
++    private readonly zenitSound = inject(ZENIT_ANDROID_SOUND, {
++        optional: true,
++    });
+     private readonly host =
+         inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+     private notice: AbortController | null = null;
+@@ -51,6 +55,28 @@ export class AudioDecodeNoticeDirective {
+     }
+ 
+     private async notify(signal: AbortSignal): Promise<void> {
++        // Zenit Play: en el móvil Android se abre en VLC (o en el reproductor nativo).
++        const zenitSound = this.zenitSound;
++        if (zenitSound?.canMove()) {
++            const move = () =>
++                zenitSound.move(
++                    this.host.querySelector('video')?.currentTime ?? 0
++                );
++            if (zenitSound.isAutomatic()) {
++                move();
++                return;
++            }
++            this.notifications.info(
++                'Este vídeo no suena en este reproductor',
++                undefined,
++                {
++                    action: { labelKey: 'Abrir con sonido', run: move },
++                    duration: 'sticky',
++                    signal,
++                }
++            );
++            return;
++        }
+         const canSwitch =
+             this.embeddedMpvMove?.canMove() === true &&
+             (await this.isEmbeddedMpvAvailable());
+diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
+index 8a4c1ed..6186e29 100644
+--- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
++++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
+@@ -74,6 +74,7 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
+ import { WebPlayerSavedEngine } from './web-player-saved-engine';
+ import { provideWebPlayerView } from './web-player-view.providers';
+ import { WebPlayerEmbeddedMpvMove } from './web-player-embedded-mpv-move';
++import { ZenitAndroidSound } from './zenit-android-sound';
+ 
+ @Component({
+     selector: 'app-web-player-view',
+@@ -291,6 +292,15 @@ export class WebPlayerViewComponent implements OnDestroy {
+             returnToWeb: this.recoveryActions.returnToWeb,
+         }
+     );
++    /** Zenit Play: vídeo sin sonido en el móvil Android → VLC. */
++    readonly zenitAndroidSound = new ZenitAndroidSound({
++        android: () => this.androidPlayback,
++        playback: this.resolvedPlayback,
++        live: this.resolvedIsLive,
++        captions: this.showCaptions,
++        sessionKey: this.playbackSessionKey,
++        surface: this.fullscreenSurface,
++    });
+     readonly playbackSourceRevisionToken = this.applicationState.sourceRevision;
+     readonly playbackApplicationToken = this.applicationState.token;
+     private readonly historyTarget = () => ({
+diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts
+index c3f9b9d..4957528 100644
+--- a/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts
++++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts
+@@ -9,12 +9,17 @@ import {
+     WEB_PLAYER_EMBEDDED_MPV_MOVE,
+     type WebPlayerEmbeddedMpvMove,
+ } from './web-player-embedded-mpv-move';
++import {
++    ZENIT_ANDROID_SOUND,
++    type ZenitAndroidSound,
++} from './zenit-android-sound';
+ import { resolveWebPlayerSharedControls } from './web-player-shared-controls';
+ 
+ /** What the view's providers read from the mounted view. */
+ export interface WebPlayerViewProviderHost {
+     readonly androidMenu: AndroidPlaybackActions;
+     readonly embeddedMpvMove: WebPlayerEmbeddedMpvMove;
++    readonly zenitAndroidSound: ZenitAndroidSound;
+ }
+ 
+ /**
+@@ -39,5 +44,9 @@ export function provideWebPlayerView(
+             provide: WEB_PLAYER_EMBEDDED_MPV_MOVE,
+             useFactory: () => host().embeddedMpvMove,
+         },
++        {
++            provide: ZENIT_ANDROID_SOUND,
++            useFactory: () => host().zenitAndroidSound,
++        },
+     ];
+ }
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
@@ -4552,10 +4711,34 @@ index c62ed94..7424379 100644
  
      public void setNativePlayback(boolean enabled) {
 diff --git a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-index daa7735..6a9e303 100644
+index daa7735..4131b96 100644
 --- a/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
 +++ b/tv-shell/android/app/src/main/java/org/tvshell/iptvnator/ui/MainActivity.java
-@@ -116,6 +116,9 @@ public class MainActivity extends ComponentActivity {
+@@ -3,6 +3,7 @@ package org.tvshell.iptvnator.ui;
+ import android.annotation.SuppressLint;
+ import android.app.Activity;
+ import android.app.AlertDialog;
++import android.content.ActivityNotFoundException;
+ import android.content.DialogInterface;
+ import android.content.Intent;
+ import android.graphics.Bitmap;
+@@ -54,6 +55,7 @@ import org.tvshell.iptvnator.server.TvShellServer;
+ 
+ import java.util.Collections;
+ import java.util.List;
++import java.util.Map;
+ 
+ /**
+  * Full-screen WebView showing the bundled IPTVnator PWA from the embedded
+@@ -63,6 +65,7 @@ import java.util.List;
+ public class MainActivity extends ComponentActivity {
+ 
+     private static final int NATIVE_PLAYBACK_REQUEST = 7103;
++    private static final int ZENIT_EXTERNAL_REQUEST = 7104; // Zenit Play: VLC o MX Player
+     private static final long LONG_PRESS_MS = 650;
+     /**
+      * How long the web app may take to report readiness before the error panel explains the
+@@ -116,6 +119,9 @@ public class MainActivity extends ComponentActivity {
      private final PairingAttempts connectionAttempts = new PairingAttempts();
      private AlertDialog connectionDialog;
      private FrameLayout root;
@@ -4565,7 +4748,7 @@ index daa7735..6a9e303 100644
      private TouchWindowInsets touchWindowInsets;
      private boolean tvDevice;
      private View splash;
-@@ -194,6 +197,7 @@ public class MainActivity extends ComponentActivity {
+@@ -194,6 +200,7 @@ public class MainActivity extends ComponentActivity {
          if (Intent.ACTION_VIEW.equals(getIntent().getAction())) acceptAccessCallback(getIntent());
          root = findViewById(R.id.root);
          tvDevice = Prefs.isTvDevice(this);
@@ -4573,7 +4756,7 @@ index daa7735..6a9e303 100644
          touchWindowInsets = new TouchWindowInsets(this, root);
          splash = findViewById(R.id.splash);
          errorPanel = findViewById(R.id.error_panel);
-@@ -245,6 +249,12 @@ public class MainActivity extends ComponentActivity {
+@@ -245,6 +252,12 @@ public class MainActivity extends ComponentActivity {
          s.setJavaScriptCanOpenWindowsAutomatically(false);
          s.setUserAgentString(s.getUserAgentString() + " IPTVnator/" + versionName());
          webView.setBackgroundColor(Color.BLACK);
@@ -4586,7 +4769,7 @@ index daa7735..6a9e303 100644
          webView.setFocusable(true);
          webView.setFocusableInTouchMode(true);
          webView.setWebViewClient(new WebViewClient() {
-@@ -444,6 +454,7 @@ public class MainActivity extends ComponentActivity {
+@@ -444,6 +457,7 @@ public class MainActivity extends ComponentActivity {
      }
  
      private void load() {
@@ -4594,7 +4777,7 @@ index daa7735..6a9e303 100644
          if (webView == null) {
              recreate();
              return;
-@@ -969,6 +980,53 @@ public class MainActivity extends ComponentActivity {
+@@ -969,6 +983,53 @@ public class MainActivity extends ComponentActivity {
              + ";window.iptvnatorAndroidScopedCheckpoints=true;window.dispatchEvent(new Event('iptvnator:android-playback-availability'))");
      }
  
@@ -4648,7 +4831,62 @@ index daa7735..6a9e303 100644
      void playNative(String id, Object payload) {
          lastNativePlaybackRequestId = id;
          Intent intent = prefs.nativePlayback() && resumed && pageReady && nativePlaybackId == null
-@@ -1357,6 +1415,8 @@ public class MainActivity extends ComponentActivity {
+@@ -983,10 +1044,54 @@ public class MainActivity extends ComponentActivity {
+         nativePlaybackDocumentCurrent = true;
+         if (externalDialog != null) externalDialog.dismiss();
+         hideCustomView();
++        if (zenitOpenExternal(intent, payload)) return;
+         startActivityForResult(intent.putExtra("requestId", id)
+             .putExtra("checkpointContent", nativePlaybackContent), NATIVE_PLAYBACK_REQUEST);
+     }
+ 
++    /**
++     * Zenit Play: el vídeo no suena en la página (Dolby, DTS…). Si hay VLC o MX Player se abre
++     * ahí por donde iba y, al volver, dicen hasta dónde se ha visto; si no, sigue el nativo.
++     */
++    private boolean zenitOpenExternal(Intent request, Object payload) {
++        Map<?, ?> data = (Map<?, ?>) payload;
++        if (!Boolean.TRUE.equals(data.get("zenitExternal"))) return false;
++        String title = data.get("title") instanceof String ? (String) data.get("title") : "";
++        for (String[] app : ZenitVideo.EXTERNAL) {
++            Intent intent = ZenitVideo.externalIntent(app[0], request.getStringExtra("url"),
++                request.getLongExtra("position", 0));
++            if (!title.isEmpty()) intent.putExtra("title", title);
++            if (app[0].startsWith("com.mxtech")) intent.putExtra("return_result", true);
++            try {
++                startActivityForResult(intent, ZENIT_EXTERNAL_REQUEST);
++                toast("Este vídeo no suena aquí. Se abre en " + app[1] + ".");
++                return true;
++            } catch (ActivityNotFoundException | SecurityException ignored) {
++                // No está instalado: se prueba el siguiente.
++            }
++        }
++        return false;
++    }
++
++    /** Lo que cuentan VLC (extra_position) y MX Player (position) al cerrar, como el reproductor nativo. */
++    private static Intent zenitExternalResult(Intent data) {
++        long position = zenitMillis(data, "extra_position", "position");
++        long duration = zenitMillis(data, "extra_duration", "duration");
++        boolean known = position > 0 && duration >= position;
++        return new Intent().putExtra("savedAt", System.currentTimeMillis())
++            .putExtra("position", known ? position : 0L)
++            .putExtra("duration", known ? duration : 0L)
++            .putExtra("started", known)
++            .putExtra("ended", known && duration - position < 3_000);
++    }
++
++    private static long zenitMillis(Intent data, String vlc, String mx) {
++        Bundle extras = data == null ? null : data.getExtras();
++        if (extras == null) return 0;
++        Object value = extras.containsKey(vlc) ? extras.get(vlc) : extras.get(mx);
++        return value instanceof Number ? ((Number) value).longValue() : 0;
++    }
++
+     private void replyToNativePlayback(String id, Intent result) {
+         String data = result == null ? "null" : "{positionMs:" + result.getLongExtra("position", 0)
+             + ",durationMs:" + result.getLongExtra("duration", 0)
+@@ -1357,6 +1462,8 @@ public class MainActivity extends ComponentActivity {
          }
          webView.onResume();
          js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
@@ -4657,7 +4895,7 @@ index daa7735..6a9e303 100644
          updateNativePlaybackAvailability();
          deliverNativePlaybackResult();
          deliverNativePlaybackCheckpoint();
-@@ -1390,13 +1450,21 @@ public class MainActivity extends ComponentActivity {
+@@ -1390,13 +1497,21 @@ public class MainActivity extends ComponentActivity {
          resumed = false;
          if (serverInspection != null) serverInspection.cancel();
          handler.removeCallbacks(readyWatchdog); // startup time in the background does not count
@@ -4681,7 +4919,7 @@ index daa7735..6a9e303 100644
      }
  
      @Override
-@@ -1414,6 +1482,8 @@ public class MainActivity extends ComponentActivity {
+@@ -1414,6 +1529,8 @@ public class MainActivity extends ComponentActivity {
      @Override
      public void onConfigurationChanged(android.content.res.Configuration newConfig) {
          super.onConfigurationChanged(newConfig);
@@ -4690,7 +4928,27 @@ index daa7735..6a9e303 100644
          tvDevice = Prefs.isTvDevice(this);
          updatePresentation();
          int width = screenCssWidth(this);
-@@ -1459,6 +1529,9 @@ public class MainActivity extends ComponentActivity {
+@@ -1433,14 +1550,16 @@ public class MainActivity extends ComponentActivity {
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+-        if (requestCode == NATIVE_PLAYBACK_REQUEST) {
++        boolean external = requestCode == ZENIT_EXTERNAL_REQUEST;
++        if (requestCode == NATIVE_PLAYBACK_REQUEST || external) {
+             String id = nativePlaybackId;
+             Bundle content = nativePlaybackContent;
+             nativePlaybackId = null;
+             nativePlaybackContent = null;
+             Intent fallback = id == null ? null : NativePlayerActivity.takeCheckpoint(id);
+-            Intent result = resultCode == RESULT_OK && data != null ? data : fallback;
+-            if (result == fallback) nativePlaybackCheckpoints.saveResult(content, id, result);
++            Intent result = external ? zenitExternalResult(data)
++                : resultCode == RESULT_OK && data != null ? data : fallback;
++            if (external || result == fallback) nativePlaybackCheckpoints.saveResult(content, id, result);
+             if (id != null && nativePlaybackDocumentCurrent) {
+                 // Autoplay can start from the result handler as soon as it runs.
+                 pendingNativePlaybackResult = () -> replyToNativePlayback(id, result);
+@@ -1459,6 +1578,9 @@ public class MainActivity extends ComponentActivity {
  
      @Override
      protected void onStop() {
@@ -4700,7 +4958,7 @@ index daa7735..6a9e303 100644
          cancelConnection();
          libraryQrScanner.cancel();
          pairing.cancel();
-@@ -1474,6 +1547,13 @@ public class MainActivity extends ComponentActivity {
+@@ -1474,6 +1596,13 @@ public class MainActivity extends ComponentActivity {
          if (accessBridge != null) accessBridge.close();
          handler.removeCallbacks(readyWatchdog);
          handler.removeCallbacks(loadRetry);

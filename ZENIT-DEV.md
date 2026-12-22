@@ -187,6 +187,12 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   5001) o ninguna pista de audio es reproducible, se abre en VLC / MX Player / Just Player si están
   instalados (Intent con `setPackage`, sin `<queries>`), por donde iba. Si no hay ninguno, la página
   avisa de que instalen VLC. Ojo: el otro reproductor ve la dirección del proveedor (su historial).
+- Móvil/tablet Android (22-12-2026; antes solo estaba en la tele): reproduce el WebView, que no trae Dolby ni DTS. Si a los
+  ~4 s de verse no hay audio (`audio-decode-notice.directive.ts` de IPTVnator), `zenit-android-sound.ts` manda `playNative`
+  con `zenitExternal` y `MainActivity.zenitOpenExternal` lo abre en VLC / MX Player (`ZenitVideo.EXTERNAL`) o, si no hay
+  ninguno, en `NativePlayerActivity` (lleva los decodificadores del APK). Películas y series solas, una vez por vídeo; en
+  directo o en la ventana flotante, aviso con botón «Abrir con sonido». Al volver, VLC (`extra_position`) y MX
+  (`position`) dicen por dónde iba y se guarda. Si el vídeo no arranca (códec de vídeo), sigue saliendo el panel con botones.
 
 ## Pendiente
 
