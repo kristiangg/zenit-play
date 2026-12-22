@@ -192,7 +192,11 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   con `zenitExternal` y `MainActivity.zenitOpenExternal` lo abre en VLC / MX Player (`ZenitVideo.EXTERNAL`) o, si no hay
   ninguno, en `NativePlayerActivity` (lleva los decodificadores del APK). Películas y series solas, una vez por vídeo; en
   directo o en la ventana flotante, aviso con botón «Abrir con sonido». Al volver, VLC (`extra_position`) y MX
-  (`position`) dicen por dónde iba y se guarda. Si el vídeo no arranca (códec de vídeo), sigue saliendo el panel con botones.
+  (`position`) dicen por dónde iba y se guarda.
+  También (pedido el 22-12) lo que no arranca (`failed`, diagnósticos que no son de red) y lo que suena sin imagen
+  (`watchNoPicture`, `videoWidth` 0; así deja el WebView un HEVC que no puede). En lo que no arranca va `zenitCheck`: Android
+  pide antes los primeros bytes (`ZenitVideo.served`) y, si el servidor no lo da, contesta null y queda el panel con botones.
+  La prueba «keeps web recovery after Media3…» de IPTVnator falla a propósito: ese caso ahora pasa solo.
 
 ## Pendiente
 

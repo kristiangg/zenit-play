@@ -18,7 +18,7 @@ describe('Zenit Play: vídeo sin sonido en el móvil Android', () => {
         streamUrl: 'http://media.example/movie/1.mkv',
         title: 'Película',
     } as ResolvedPortalPlayback;
-    const state = { live: false, key: 'a', shell: true, audio: 0 };
+    const state = { live: false, key: 'a', shell: true, audio: 0, width: 1920 };
     let time = 0;
     let open: jest.Mock;
     let info: jest.Mock;
@@ -34,6 +34,7 @@ describe('Zenit Play: vídeo sin sonido en el móvil Android', () => {
             currentTime: { get: () => time },
             paused: { get: () => false },
             seeking: { get: () => false },
+            videoWidth: { get: () => state.width },
             webkitAudioDecodedByteCount: { get: () => state.audio },
             webkitVideoDecodedByteCount: { get: () => 64_000 },
         });
@@ -46,7 +47,7 @@ describe('Zenit Play: vídeo sin sonido en el móvil Android', () => {
 
     beforeEach(() => {
         jest.useFakeTimers();
-        Object.assign(state, { live: false, key: 'a', shell: true, audio: 0 });
+        Object.assign(state, { live: false, key: 'a', shell: true, audio: 0, width: 1920 });
         time = 600;
         open = jest.fn();
         info = jest.fn();
@@ -89,7 +90,7 @@ describe('Zenit Play: vídeo sin sonido en el móvil Android', () => {
         expect(sent).toBe(playback);
         expect(live).toBe(false);
         expect(start).toBeGreaterThan(600);
-        expect(external).toBe(true);
+        expect(external).toBe('direct');
         expect(info).not.toHaveBeenCalled();
     });
 
@@ -136,5 +137,27 @@ describe('Zenit Play: vídeo sin sonido en el móvil Android', () => {
         expect(info.mock.calls[0][0]).toBe(
             'PLAYBACK_DIAGNOSTICS.AUDIO_NOT_DECODED.TRY_EXTERNAL'
         );
+    });
+
+    it('con sonido pero sin imagen también pasa sola, salvo en directo', async () => {
+        Object.assign(state, { audio: 2048, width: 0, live: true });
+        await play();
+        expect(open).not.toHaveBeenCalled();
+        expect(info).not.toHaveBeenCalled();
+        fixture.destroy();
+        state.live = false;
+        await play();
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(open.mock.calls[0][6]).toBe('direct');
+    });
+
+    it('lo que no arranca pasa una vez, comprobando antes el servidor', () => {
+        sound.failed('network-error', 30);
+        expect(open).not.toHaveBeenCalled();
+        sound.failed('unsupported-container', 30);
+        sound.failed('unsupported-container', 30);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(open.mock.calls[0][2]).toBe(30);
+        expect(open.mock.calls[0][6]).toBe('check');
     });
 });

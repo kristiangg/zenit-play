@@ -340,6 +340,25 @@ final class ZenitVideo {
         }
     }
 
+    /** ¿El servidor da este vídeo? Pide solo el principio. No llamar desde el hilo principal. */
+    static boolean served(String target) {
+        okhttp3.OkHttpClient http = new okhttp3.OkHttpClient.Builder()
+            .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build();
+        try (okhttp3.Response response = http.newCall(new okhttp3.Request.Builder().url(target)
+                .header("Range", "bytes=0-1023").build()).execute()) {
+            okhttp3.ResponseBody body = response.body();
+            if (!response.isSuccessful() || body == null) return false;
+            okhttp3.MediaType type = body.contentType();
+            // Un error del proveedor puede llegar como página o JSON con código 200.
+            if (type != null && ("text".equals(type.type()) || "json".equals(type.subtype()))) return false;
+            return body.byteStream().read() >= 0;
+        } catch (java.io.IOException | RuntimeException e) {
+            return false;
+        } finally {
+            http.connectionPool().evictAll(); // la cuenta suele tener una sola conexión
+        }
+    }
+
     /** Abrir un vídeo en otro reproductor, por donde iba (también lo usa el móvil, MainActivity). */
     static Intent externalIntent(String pkg, String target, long atMs) {
         Intent intent = new Intent(Intent.ACTION_VIEW);

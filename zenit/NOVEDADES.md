@@ -6,7 +6,7 @@ Lo que hay bajo «## Próxima versión
 
 - 👥 Arreglado: después de usar el perfil de peques, la app entraba siempre sola en él. Ahora vuelve a preguntar «¿Quién está viendo?» al abrir. Si a ti te pasaba, elige tu perfil y pon el PIN una vez.
 - [ordenador] 👥 Arreglado: con «Entrar siempre como…» puesto, no se podía cambiar a otro perfil.
-- 📱 En el móvil y la tablet Android, si una película o serie se ve pero no suena, se abre sola en VLC por donde ibas (si no tienes VLC, en otro reproductor de la app).
+- 📱 En el móvil y la tablet Android, si una película o serie no arranca, no se ve o no suena, se abre sola en VLC por donde ibas (si no tienes VLC, en otro reproductor de la app).
 
 ## Compilación 50
 
