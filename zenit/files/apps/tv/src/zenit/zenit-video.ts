@@ -37,6 +37,8 @@ interface NativeState {
     audio?: AudioTrack[];
     subs?: SubTrack[];
     message?: string;
+    /** Código del fallo en Media3 (5002, 4003…): se enseña para saber qué pasó. */
+    code?: number;
     /** 'external': otro reproductor instalado (VLC, MX Player…) que lo ha abierto. */
     app?: string;
     /** El aparato no puede con este vídeo: 'codec' (no arranca) o 'audio' (sin sonido). */
@@ -340,6 +342,9 @@ function adopt(el: HTMLVideoElement): void {
     });
 }
 
+/** « (código 5002)» al final de un aviso, para saber qué ha fallado. */
+const codeText = (code?: number) => (code ? ` (código ${code})` : '');
+
 /** Lo que cuenta el reproductor de Android. */
 function onNative(state: NativeState): void {
     if (!element || !st.loadedUrl) return;
@@ -426,6 +431,11 @@ function onNative(state: NativeState): void {
         case 'timeupdate':
             if (state.playing) fire('timeupdate');
             break;
+        case 'safe':
+            // Ha fallado y Android lo vuelve a abrir solo en modo compatible.
+            clearStall();
+            console.warn('[zenit] Segundo intento en modo compatible');
+            break;
         case 'external':
             // Este aparato no podía con el vídeo y se ha abierto en VLC / MX Player.
             clearStall();
@@ -450,7 +460,7 @@ function onNative(state: NativeState): void {
                 // Es el aparato, no el servidor: reintentar o cambiar de servidor no sirve.
                 clearStall();
                 netToast(
-                    'Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.',
+                    `Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.${codeText(state.code)}`,
                     12000
                 );
                 st.error = { code: 4, message: state.message ?? 'error' };
@@ -458,7 +468,7 @@ function onNative(state: NativeState): void {
                 break;
             }
             if (canRecover()) {
-                void recover('error');
+                void recover('error', state.code);
                 break;
             }
             st.error = { code: 4, message: state.message ?? 'error' };
@@ -515,7 +525,7 @@ function canRecover(): boolean {
     );
 }
 
-async function recover(reason: 'error' | 'ended' | 'stall'): Promise<void> {
+async function recover(reason: 'error' | 'ended' | 'stall', code?: number): Promise<void> {
     const loaded = st.loadedUrl;
     const failed = expected;
     const live = isLive(loaded);
@@ -530,7 +540,7 @@ async function recover(reason: 'error' | 'ended' | 'stall'): Promise<void> {
     if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
     if (!next && reason === 'error' && attempts > 1) {
         // El servidor responde: es este canal o película. Se avisa como siempre.
-        netToast('No se puede ver ahora mismo', 3000);
+        netToast(`No se puede ver ahora mismo${codeText(code)}`, code ? 8000 : 3000);
         st.error = { code: 4, message: 'error' };
         fire('error');
         return;

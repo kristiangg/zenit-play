@@ -4,6 +4,9 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+- [tele] 🎬 Si una película o serie falla en algún aparato (por ejemplo, en algunos TV Box), Zenit Play lo intenta otra vez sola en un modo más compatible y, si tampoco puede, la abre en VLC si lo tienes instalado.
+- [tele] ℹ️ Cuando algo no se puede ver, el aviso enseña un código. Si nos lo mandas, sabremos qué ha pasado.
+
 ## Compilación 51
 
 - 👥 Arreglado: después de usar el perfil de peques, la app entraba siempre sola en él. Ahora vuelve a preguntar «¿Quién está viendo?» al abrir. Si a ti te pasaba, elige tu perfil y pon el PIN una vez.

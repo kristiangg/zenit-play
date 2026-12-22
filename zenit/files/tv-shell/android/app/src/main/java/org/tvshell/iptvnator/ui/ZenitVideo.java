@@ -2,6 +2,7 @@ package org.tvshell.iptvnator.ui;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
@@ -29,6 +31,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.audio.AudioOffloadSupport;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
@@ -108,6 +113,7 @@ final class ZenitVideo {
         switch (op) {
             case "load":
                 readPrefs(data == null ? null : data.get("prefs"));
+                externalTried = null; // abrirlo otra vez vuelve a pasar a VLC
                 load(string(data, "url"), bool(data, "live"), number(data, "startMs"));
                 break;
             case "subStyle":
@@ -167,21 +173,27 @@ final class ZenitVideo {
         live = isLive;
         startMs = Math.max(0, start);
         started = false;
+        lastCode = 0;
         audioChecked = false;
+        // Lo que ya falló así en este aparato se vuelve a abrir en modo compatible.
+        final boolean safe = target.equals(safeTried);
         Log.setLogLevel(Log.LOG_LEVEL_OFF); // los registros de Media3 pueden llevar la URL
         DataSource.Factory dataSource = local
             ? new DefaultDataSource.Factory(activity)
             : new DefaultDataSource.Factory(activity,
                 new OkHttpDataSource.Factory(NativePlaybackRequest.client(parsed, null, null)));
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        DefaultRenderersFactory renderers = (safe ? new SafeRenderers(activity)
+                : new DefaultRenderersFactory(activity))
+            .setExtensionRendererMode(safe
+                ? DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+                : DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true);
         // Más colchón que el de serie (50 s) para películas y series: si el
         // proveedor va a tirones un momento, se tira de lo ya descargado en vez
         // de pararse. Con tope de memoria para no ahogar teles con poca RAM.
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 120_000, 2_500, 5_000)
-            .setTargetBufferBytes(160 * 1024 * 1024)
+            .setBufferDurationsMs(safe ? 20_000 : 50_000, safe ? 40_000 : 120_000, 2_500, 5_000)
+            .setTargetBufferBytes((safe ? 48 : 160) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build();
         player = new ExoPlayer.Builder(activity, renderers)
@@ -230,7 +242,9 @@ final class ZenitVideo {
 
             @Override
             public void onPlayerError(PlaybackException error) {
-                if (isCodecProblem(error.errorCode)) unplayable("codec", error.getErrorCodeName());
+                lastCode = error.errorCode;
+                if (!live && isDoubtful(error.errorCode)) doubtful(error);
+                else if (isCodecProblem(error.errorCode)) unplayable("codec", error.getErrorCodeName());
                 else sendError(error.getErrorCodeName());
             }
         });
@@ -295,6 +309,100 @@ final class ZenitVideo {
             || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED;
     }
 
+    /** Película o serie que falló y se ha abierto (o se abre ya) en modo compatible. */
+    private String safeTried;
+    /** Código del último fallo de Media3 (la página lo enseña para saber qué pasó). */
+    private int lastCode;
+
+    /**
+     * Fallos que no son claramente del servidor ni del decodificador: la salida
+     * de audio (hay TV Box que dicen admitir Dolby directo por HDMI y luego
+     * fallan), falta de memoria, errores internos… En ellos se prueba una vez
+     * más en modo compatible y, si tampoco, en VLC / MX Player.
+     */
+    private static boolean isDoubtful(int code) {
+        return isAudioOutput(code)
+            || code == PlaybackException.ERROR_CODE_UNSPECIFIED
+            || code == PlaybackException.ERROR_CODE_TIMEOUT
+            || code == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK
+            || code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            || code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED;
+    }
+
+    private static boolean isAudioOutput(int code) {
+        return code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED;
+    }
+
+    private void doubtful(PlaybackException error) {
+        final String target = url;
+        final ExoPlayer failed = player;
+        if (target == null || failed == null) {
+            sendError(error.getErrorCodeName());
+            return;
+        }
+        if (!target.equals(safeTried)) {
+            safeTried = target;
+            final long at = Math.max(0, failed.getCurrentPosition());
+            final boolean play = failed.getPlayWhenReady();
+            send("safe");
+            // Fuera de la llamada de ExoPlayer: soltarlo aquí dentro no es seguro.
+            handler.post(() -> {
+                if (released || player != failed) return; // ya se ve otra cosa
+                load(target, false, at > 0 ? at : startMs);
+                if (!play && player != null) player.pause();
+            });
+            return;
+        }
+        if (isAudioOutput(error.errorCode) || target.startsWith("file://")) {
+            unplayable("codec", error.getErrorCodeName());
+            return;
+        }
+        // Puede ser el servidor: a VLC solo si de verdad está dando el vídeo.
+        new Thread(() -> {
+            final boolean ok = served(target);
+            handler.post(() -> {
+                if (released || player != failed) return;
+                if (ok) unplayable("codec", error.getErrorCodeName());
+                else sendError(error.getErrorCodeName());
+            });
+        }, "zenit-served").start();
+    }
+
+    /** Modo compatible: el sonido lo decodifica la app y sale como PCM, nunca Dolby/DTS directo. */
+    private static final class SafeRenderers extends DefaultRenderersFactory {
+        SafeRenderers(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected AudioSink buildAudioSink(Context context, boolean floatOutput, boolean playbackParams) {
+            AudioSink sink = super.buildAudioSink(context, floatOutput, playbackParams);
+            return sink == null ? null : new ForwardingAudioSink(sink) {
+                @Override
+                public boolean supportsFormat(Format format) {
+                    return isPcm(format) && super.supportsFormat(format);
+                }
+
+                @Override
+                public int getFormatSupport(Format format) {
+                    return isPcm(format) ? super.getFormatSupport(format) : SINK_FORMAT_UNSUPPORTED;
+                }
+
+                @Override
+                public AudioOffloadSupport getFormatOffloadSupport(Format format) {
+                    return AudioOffloadSupport.DEFAULT_UNSUPPORTED;
+                }
+            };
+        }
+
+        private static boolean isPcm(Format format) {
+            return MimeTypes.AUDIO_RAW.equals(format.sampleMimeType);
+        }
+    }
+
     /**
      * Este aparato no puede con el vídeo: películas y series se abren en VLC o
      * MX Player si están instalados (por donde ibas). Si no hay ninguno, se
@@ -327,6 +435,7 @@ final class ZenitVideo {
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("message", code);
         extra.put("unplayable", why);
+        if (lastCode != 0) extra.put("code", lastCode);
         if ("audio".equals(why)) send("noaudio", extra); // el vídeo sigue, sin sonido
         else send("error", extra);
     }
@@ -605,6 +714,7 @@ final class ZenitVideo {
     private void sendError(String message) {
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("message", message == null ? "error" : message);
+        if (lastCode != 0) extra.put("code", lastCode);
         send("error", extra);
     }
 

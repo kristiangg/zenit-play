@@ -187,6 +187,12 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   5001) o ninguna pista de audio es reproducible, se abre en VLC / MX Player / Just Player si están
   instalados (Intent con `setPackage`, sin `<queries>`), por donde iba. Si no hay ninguno, la página
   avisa de que instalen VLC. Ojo: el otro reproductor ve la dirección del proveedor (su historial).
+- Modo compatible (22-12-2026; un TV Box «6K» en el que fallaban Zenit y MaxPlayer pero no Ibérica, con «No se puede ver ahora
+  mismo» y sin pasar a VLC): los fallos que no son claramente del servidor ni del decodificador (`isDoubtful`: 5001-5004 salida de
+  audio, 1000, 1003, 1004, 2000, 3001) de películas y series se reabren UNA vez con `SafeRenderers` (audio por FFmpeg, solo PCM, sin
+  Dolby/DTS directo por HDMI) y menos colchón (evento `safe`). Si también falla: los de audio van a VLC; en los demás, solo si el
+  servidor da el vídeo (`served`), y si no, sigue el «Reconectando…» de siempre. Lo que arranca bien y el directo no cambian. El
+  aviso lleva el código de Media3 («(código 5002)»). La causa en ese TV Box es una sospecha (Dolby por HDMI): sin probar en aparato.
 - Móvil/tablet Android (22-12-2026; antes solo estaba en la tele): reproduce el WebView, que no trae Dolby ni DTS. Si a los
   ~4 s de verse no hay audio (`audio-decode-notice.directive.ts` de IPTVnator), `zenit-android-sound.ts` manda `playNative`
   con `zenitExternal` y `MainActivity.zenitOpenExternal` lo abre en VLC / MX Player (`ZenitVideo.EXTERNAL`) o, si no hay
