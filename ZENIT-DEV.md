@@ -152,6 +152,10 @@ favoritos, tombs, Mis equipos, recordatorios, tiempo de peques). Por aparato: `z
 `zenit.kids:<usuario>` lo pone `applyKidsFlag()` según si el perfil activo es `kids` (todo lo que miraba esa marca sigue
 igual). Al actualizar, un aparato que tenía el modo peques puesto crea (o usa) el perfil `peques` y entra siempre con
 él (`migrateOldKidsMode`). Salir de un perfil de peques, gestionar perfiles desde él o cambiar «Al abrir» pide el PIN.
+Arreglado el 22-12: `oldKidsModeOn()` confundía la marca `zenit.kids` de un perfil de peques nuevo con el modo peques de antes, y al
+reabrir la app ponía sola «Entrar siempre como» peques. Los aparatos afectados no se distinguen de los que lo eligieron: `autoDoubtful()`
+(sin la marca `zenit.profile.autook:<usuario>`) vuelve a preguntar al abrir hasta que alguien entra con otro perfil (con PIN) o elige otra vez
+«Al abrir». Además, en Mac/Windows «Entrar siempre como…» deshacía cualquier cambio de perfil al recargar la ventana.
 Ajustes de audio y subtítulos por perfil (18-12): la tele guarda `zenit.subs` y Mac/Windows `zenit.language` (idioma de audio
 y subtítulos forzados del MPV integrado) en la clave de siempre para el principal y en `…:usuario~perfil` para los demás
 (helper `profileKey` copiado en `zenit-video.ts`, `zenit-subtitle-settings.tsx`, `zenit-language-settings.component.ts` y el

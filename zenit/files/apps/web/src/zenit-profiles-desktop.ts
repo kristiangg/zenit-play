@@ -24,9 +24,9 @@ import {
     markIntroDone,
     MAX_PROFILES,
     migrateOldKidsMode,
-    needsPicker,
     oldKidsModeOn,
     pickProfile,
+    profileAtStart,
     profiles,
     renameProfile,
     setActiveProfile,
@@ -39,6 +39,7 @@ import {
     confirmPinDesktop,
     kidsReadyDesktop,
     lockParentalDesktop,
+    waitParentalDesktop,
 } from './zenit-kids-desktop';
 import { flushDesktopSync, loadDesktopProfile, syncDesktop } from './zenit-sync-desktop';
 
@@ -302,10 +303,14 @@ export function installProfilesDesktop(): void {
             /* sin conexión: lo guardado en el ordenador */
         }
         if (oldKids) migrateOldKidsMode();
-        const auto = autoProfile();
-        let id = activeProfileId();
-        if (needsPicker() && !sessionStorage.getItem(PICKED)) id = await pickProfile();
-        else if (auto !== null) id = auto;
+        // Tras una recarga (p. ej. al cambiar de perfil) se sigue con el que está
+        // puesto: «Entrar siempre como…» solo vale al abrir la app.
+        const id = sessionStorage.getItem(PICKED)
+            ? activeProfileId()
+            : await profileAtStart(async () => {
+                  await waitParentalDesktop();
+                  return confirmPinDesktop('Salir del perfil de peques');
+              }, 'Ajustes → Acerca de → Perfiles');
         sessionStorage.setItem(PICKED, '1');
         if (id === before) {
             applyKidsFlag();

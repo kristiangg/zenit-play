@@ -80,6 +80,11 @@ export async function kidsReadyDesktop(): Promise<KidsResult> {
     return 'ok';
 }
 
+/** Recién abierta la app, espera a que esté listo el control parental (sin él no se pediría el PIN). */
+export async function waitParentalDesktop(): Promise<void> {
+    for (let i = 0; i < 40 && !parental(); i++) await new Promise((r) => setTimeout(r, 250));
+}
+
 /** Pide el PIN del control parental (si no hay PIN, vale sin pedir nada). */
 export async function confirmPinDesktop(title: string): Promise<boolean> {
     const p = parental();

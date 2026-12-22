@@ -22,9 +22,9 @@ import {
     markIntroDone,
     MAX_PROFILES,
     migrateOldKidsMode,
-    needsPicker,
     oldKidsModeOn,
     pickProfile,
+    profileAtStart,
     profiles,
     renameProfile,
     setActiveProfile,
@@ -249,10 +249,10 @@ export function installProfilesTv(): void {
             /* sin conexión: se usa lo guardado en la tele */
         }
         if (oldKids) migrateOldKidsMode();
-        const auto = autoProfile();
-        let id = activeProfileId();
-        if (needsPicker()) id = await pickProfile();
-        else if (auto !== null) id = auto;
+        const id = await profileAtStart(
+            () => askPin('Introduce el PIN para salir del perfil de peques'),
+            'Mi cuenta → Perfil'
+        );
         if (id !== before) {
             // Antes de cambiar, sube lo último del perfil de antes.
             await waitRepo();

@@ -4,6 +4,9 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+- 👥 Arreglado: después de usar el perfil de peques, la app entraba siempre sola en él. Ahora vuelve a preguntar «¿Quién está viendo?» al abrir. Si a ti te pasaba, elige tu perfil y pon el PIN una vez.
+- [ordenador] 👥 Arreglado: con «Entrar siempre como…» puesto, no se podía cambiar a otro perfil.
+
 ## Compilación 50
 
 - 🆕 Si tenías una serie al día y sale un capítulo nuevo (o una temporada nueva), vuelve sola a «Seguir viendo» con ese capítulo.

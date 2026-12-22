@@ -57,6 +57,8 @@ const user = () => read('family.user') ?? '';
 const listKey = () => `zenit.profiles:${user()}`;
 const activeKey = () => `zenit.profile:${user()}`;
 const autoKey = () => `zenit.profile.auto:${user()}`;
+/** «Entrar siempre como…» elegido a propósito (ver autoDoubtful). */
+const autoSureKey = () => `zenit.profile.autook:${user()}`;
 /** La marca que ya miraba el modo peques (tele, escritorio y listas). */
 const kidsKey = () => `zenit.kids:${user()}`;
 
@@ -207,9 +209,16 @@ export async function deleteProfile(id: string): Promise<void> {
 
 // ---------------------------------------------------------------- modo peques de antes
 
-/** ¿Este aparato tenía encendido el modo peques de antes (sin perfiles)? */
+const kidsDoneKey = () => `zenit.profiles.kidsdone:${user()}`;
+
+/**
+ * ¿Este aparato tenía encendido el modo peques de antes (sin perfiles)?
+ * Con un perfil de peques activo la marca la ha puesto applyKidsFlag(): eso no
+ * es el modo de antes (hasta el 22-12-2026 se confundían, y al reabrir la app
+ * el aparato se quedaba en «entrar siempre como» el perfil de peques).
+ */
 export function oldKidsModeOn(): boolean {
-    return read(kidsKey()) === '1' && read(`zenit.profiles.kidsdone:${user()}`) === null;
+    return read(kidsKey()) === '1' && read(kidsDoneKey()) === null && !activeProfile().kids;
 }
 
 /**
@@ -218,7 +227,7 @@ export function oldKidsModeOn(): boolean {
  * niños no vean de repente todo lo demás. Devuelve su id.
  */
 export function migrateOldKidsMode(): string {
-    write(`zenit.profiles.kidsdone:${user()}`, '1');
+    write(kidsDoneKey(), '1');
     const list = profiles();
     let kids = list.find((p) => p.kids);
     if (!kids) {
@@ -227,6 +236,7 @@ export function migrateOldKidsMode(): string {
         saveProfiles([...list.slice(0, MAX_PROFILES - 1), kids]);
     }
     write(autoKey(), kids.id);
+    write(autoSureKey(), '1');
     return kids.id;
 }
 
@@ -248,11 +258,47 @@ export function autoProfile(): string | null {
 
 export function setAutoProfile(id: string | null): void {
     write(autoKey(), id);
+    write(autoSureKey(), '1');
     notify('zenit-profiles-changed');
 }
 
 /** Al abrir la app: ¿hay que preguntar quién está viendo? */
 export const needsPicker = (): boolean => hasProfiles() && autoProfile() === null;
+
+/**
+ * Aparatos que pudieron quedarse en «entrar siempre como» el perfil de peques
+ * sin que nadie lo eligiera (el fallo de oldKidsModeOn). No se distinguen de los
+ * que lo eligieron, así que se vuelve a preguntar al abrir hasta que alguien
+ * entre con otro perfil (con el PIN: puede ser la tele de los niños) o elija
+ * otra vez qué hacer al abrir.
+ */
+export function autoDoubtful(): boolean {
+    const auto = autoProfile();
+    return (
+        auto !== null &&
+        read(kidsDoneKey()) === '1' &&
+        read(autoSureKey()) === null &&
+        !!profiles().find((p) => p.id === auto)?.kids
+    );
+}
+
+/**
+ * Con qué perfil se entra al abrir la app: pregunta «¿Quién está viendo?» si
+ * hace falta. `pin` pide el PIN para salir del perfil de peques.
+ */
+export async function profileAtStart(pin: () => Promise<boolean>, where: string): Promise<string> {
+    if (needsPicker()) return pickProfile();
+    const auto = autoProfile();
+    if (auto === null) return activeProfileId();
+    if (!autoDoubtful()) return auto;
+    const id = await pickProfile({
+        hint: `Para entrar siempre con el mismo perfil, sin preguntar: ${where} → Al abrir la app…`,
+    });
+    if (profiles().find((p) => p.id === id)?.kids) return id;
+    if (!(await pin())) return auto;
+    setAutoProfile(null);
+    return id;
+}
 
 // ---------------------------------------------------------------- aviso de la novedad
 
