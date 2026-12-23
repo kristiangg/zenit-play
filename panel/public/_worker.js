@@ -1214,6 +1214,7 @@ const menuRows = [
   [["🔴 Caducan pronto", "l:s:0"], ["⚫ Caducados", "l:x:0"]],
   [["🎁 Pruebas", "l:p:0"], ["💳 Saldo", "bal"]],
   [["📣 Avisos a clientes", "avs"], ["🧩 Mensajes P2PTV", "p2"]],
+  [["🔗 Enviar ayuda a un cliente", "ay"]],
 ];
 const MENU_TEXT = "👋 ¿Qué hacemos?";
 
@@ -2039,6 +2040,114 @@ async function doDelete(env, chat, msg, id) {
   return edit(env, chat, msg, `🗑 Borrado: <b>${esc(l.username)}</b>\n${results(out)}`, [[["👥 Clientes", "l:a:0"], ["🏠 Menú", "menu"]]]);
 }
 
+// --- enviar ayuda: enlaces que abren el bot de ayuda justo en lo que ha pedido el cliente ---
+// t.me/<bot de ayuda>?start=<clave>: el cliente pulsa «Iniciar» y el bot recibe «/start <clave>» (ver handleAyuda).
+// HELP: clave → { btn: botón en Zenit Control, icon y what: «Aquí tienes…» del mensaje, to: pantalla del bot de ayuda }.
+// Las claves quedan en mensajes ya enviados: no cambiarlas ni quitarlas; si algo cambia de sitio, se cambia su «to».
+// Solo a-z, 0-9 y guion (Telegram admite 64 caracteres como mucho).
+const HELP = {
+  instalar: { btn: "🤷 No sé qué aparato tiene", icon: "📲", what: "cómo instalar la app en tu aparato", to: "in" },
+  comprar: { btn: "🛒 Qué TV Box comprar", icon: "🛒", what: "el aparato que te recomendamos comprar", to: "co" },
+  partido: { btn: "⚽ Dónde echan un partido", icon: "⚽", what: "la hora y el canal de todos los partidos", to: "dep" },
+  // Problemas
+  "se-corta": { btn: "📺 Se corta o no se ve nada", icon: "📺", what: "qué hacer si se corta, va a saltos o no se ve", to: "pr:c" },
+  "peli-zenit": { btn: "🎬 Peli o serie no va: Zenit Play", icon: "🎬", what: "qué hacer si una película o serie no se ve o no se oye en Zenit Play", to: "g:zvlc:0" },
+  "peli-iberica": { btn: "🎬 Peli o serie no va: Ibérica", icon: "🎬", what: "qué hacer si una película o serie no se ve en Ibérica", to: "g:vlc:0" },
+  "peli-otra": { btn: "🎬 Peli o serie no va: no sé qué app usa", icon: "🎬", what: "qué hacer si una película o serie no se ve", to: "pr:p" },
+  entrar: { btn: "🔑 No le deja entrar", icon: "🔑", what: "qué mirar si la app no te deja entrar", to: "pr:e" },
+  "no-instala": { btn: "📥 No se instala (Error de análisis)", icon: "📥", what: "qué hacer si la app no se instala", to: "pr:i" },
+  actualizar: { btn: "🔄 Actualizar Zenit Play", icon: "🔄", what: "cómo actualizar Zenit Play", to: "g:zupd:0" },
+  "zenit-tele-falla": { btn: "📺 Zenit Play falla en Samsung o LG", icon: "📺", what: "qué hacer si Zenit Play no te va en tu tele Samsung o LG", to: "msx:p" },
+  "zenit-iphone-falla": { btn: "🍎 Zenit Play falla en iPhone o iPad", icon: "🍎", what: "qué hacer si Zenit Play no te va en tu iPhone o iPad", to: "iph:p" },
+  problemas: { btn: "😕 No sé qué le pasa: que elija", icon: "😕", what: "qué hacer si algo no te funciona", to: "pr" },
+  // Más cosas
+  "audio-subtitulos-tele": { btn: "💬 Audio y subtítulos en Samsung o LG", icon: "💬", what: "cómo cambiar el audio y poner subtítulos en Zenit Play en tu tele Samsung o LG", to: "msx:s" },
+  "descargas-iphone": { btn: "📥 Guardar pelis en iPhone o iPad", icon: "📥", what: "cómo guardar pelis y series en tu iPhone o iPad", to: "iph:d" },
+  "video-maxplayer": { btn: "🎬 Vídeo: cómo funciona MaxPlayer", icon: "🎬", what: "un vídeo que enseña cómo funciona MaxPlayer", to: "vid" },
+  guia: { btn: "📖 Guía de Zenit Play", icon: "📖", what: "la guía de Zenit Play, con todo lo que puedes hacer", to: "https://zenit-play-app.pages.dev/guia" },
+  avisos: { btn: "🚨 Si hay alguna incidencia ahora", icon: "🚨", what: "el estado del servicio ahora mismo, por si hay alguna incidencia", to: "av" },
+  ideas: { btn: "💡 Mandar una idea para Zenit Play", icon: "💡", what: "el sitio para mandarnos tus ideas para Zenit Play", to: "fb" },
+  menu: { btn: "🤖 El asistente entero", icon: "🤖", what: "nuestro asistente, para instalar las apps y resolver cualquier problema", to: "m" },
+};
+// Grupos de botones: [título, filas de claves de HELP]. Los de cada aparato se rellenan abajo.
+const HELP_GROUPS = {
+  problemas: ["😕 <b>¿Qué le pasa?</b>", [["se-corta"], ["peli-zenit"], ["peli-iberica"], ["peli-otra"], ["entrar"], ["no-instala"], ["actualizar"], ["zenit-tele-falla"], ["zenit-iphone-falla"], ["problemas"]]],
+  mas: ["➕ <b>Más cosas</b>", [["guia"], ["video-maxplayer"], ["audio-subtitulos-tele"], ["descargas-iphone"], ["avisos"], ["ideas"], ["menu"]]],
+};
+// Cada aparato con las apps que le valen: aparato → [botón, icono, «en tu…», { app: pantalla }].
+const HELP_APPS = {
+  zenit: "Zenit Play", iberica: "Ibérica", maxplayer: "MaxPlayer", iptv: "📡 Todas las de IPTV: que elija",
+  ott: "🧩 OTT P2PTV", neweden: "🧩 NEWEDEN", p2pv8: "🧩 P2P V8", newedenvod: "🧩 NEWEDEN VOD", edtvod: "🧩 EDT VOD", p2ptv: "🧩 Todas las de P2PTV: que elija",
+};
+const HELP_DL = { zenit: "zen", iberica: "ibe", ott: "ott", neweden: "nwd", p2pv8: "p2p", newedenvod: "nvd", edtvod: "edt" }; // app → clave de DL_APPS
+const helpDl = (to) => Object.fromEntries(Object.entries(HELP_DL).map(([app, key]) => [app, to(key)]));
+// Con Downloader: la guía de ese aparato, que empieza por el modo desarrollador (d = letra de DEV_MODE).
+const helpTv = (d) => ({ ...helpDl((key) => `g:d-${key}-${d}:0`), maxplayer: "g:max:0", iptv: "ap:i:tv", p2ptv: "ap:p" });
+const HELP_DEVICES = {
+  firetv: ["🔥 Fire TV Stick", "🔥", "tu Fire TV", helpTv("f")],
+  xiaomi: ["📦 Xiaomi TV Box", "📦", "tu Xiaomi TV Box", helpTv("x")],
+  googletv: ["🌈 Google TV / Chromecast", "📺", "tu Google TV", helpTv("g")],
+  androidtv: ["📺 Android TV u otro Box", "📺", "tu Android TV o TV Box", helpTv("a")],
+  samsung: ["📺 Tele Samsung", "📺", "tu tele Samsung", { maxplayer: "g:max:0", zenit: "g:msx:0", iptv: "ap:i:sl" }, [["audio-subtitulos-tele"], ["zenit-tele-falla"], ["comprar"]]],
+  lg: ["📺 Tele LG", "📺", "tu tele LG", { maxplayer: "g:max:0", zenit: "g:msx:0", iptv: "ap:i:sl" }, [["audio-subtitulos-tele"], ["zenit-tele-falla"], ["comprar"]]],
+  iphone: ["🍎 iPhone o iPad", "🍎", "tu iPhone o iPad", { maxplayer: "g:max:0", zenit: "g:iph:0", iptv: "ap:i:ap" }, [["descargas-iphone"], ["zenit-iphone-falla"]]],
+  appletv: ["🍎 Apple TV", "🍎", "tu Apple TV", { maxplayer: "g:max:0" }],
+  movil: ["📱 Móvil o tablet Android", "📱", "tu móvil o tablet Android", { ...helpDl((key) => `an:${key}`), maxplayer: "g:max:0", iptv: "ap:i:an", p2ptv: "ap:p" }],
+  mac: ["💻 Mac", "💻", "tu Mac", { zenit: "zpc", maxplayer: "g:max:0", iptv: "ap:i:pc" }],
+  windows: ["🪟 Windows", "💻", "tu ordenador con Windows", { zenit: "zpc", maxplayer: "g:max:0", iptv: "ap:i:pc" }],
+};
+for (const [dev, [btn, icon, where, apps, more = []]] of Object.entries(HELP_DEVICES)) {
+  const star = ["samsung", "lg", "iphone", "appletv"].includes(dev) ? "maxplayer" : "zenit"; // la recomendada, como en el bot de ayuda
+  for (const [app, to] of Object.entries(apps)) {
+    const all = app === "iptv" || app === "p2ptv";
+    const name = HELP_APPS[app].replace(/^🧩\s*/u, "");
+    HELP[`${app}-${dev}`] = { btn: (app === star ? "⭐ " : "") + HELP_APPS[app], icon, to, what: all ? `las apps de ${app.toUpperCase()} para ${where} y cómo instalarlas` : `cómo instalar ${name} en ${where}` };
+  }
+  const row = (...list) => list.filter((app) => apps[app]).map((app) => `${app}-${dev}`);
+  HELP_GROUPS[dev] = [`${btn}\n\n<b>¿Qué app le mandas?</b>`, [
+    row(star), row(...["zenit", "iberica", "maxplayer"].filter((app) => app !== star)), row("iptv"), row("ott", "neweden"), row("newedenvod", "edtvod"), row("p2pv8"), row("p2ptv"), ...more,
+  ].filter((r) => r.length)];
+}
+function helpMessage(slug) {
+  const h = HELP[slug];
+  const web = /^https:/.test(h.to);
+  const steps = /^g:/.test(h.to) ? ", paso a paso y con fotos" : "";
+  return [
+    `${h.icon} Aquí tienes <b>${h.what}</b>${steps}.`,
+    "",
+    web ? "Toca el enlace:" : "Toca el enlace y pulsa <b>Iniciar</b>:",
+    `👉 ${web ? h.to : `https://t.me/${CLIENT_AYUDA.slice(1)}?start=${slug}`}`,
+    ...(web || h.to === "m" ? [] : ["", "Ahí mismo tienes ayuda para todo lo demás, a cualquier hora. 😊"]),
+  ].join("\n");
+}
+function showHelp(env, chat, msg, group) {
+  const show = (text, rows) => (msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows));
+  const btn = (slug) => [HELP[slug].btn, `ays:${slug}`];
+  if (Object.hasOwn(HELP_GROUPS, group || "")) {
+    const [title, rows] = HELP_GROUPS[group];
+    return show(title, [...rows.map((r) => r.map(btn)), [["⬅ Atrás", "ay"], ["🏠 Menú", "menu"]]]);
+  }
+  const dev = (id) => [HELP_DEVICES[id][0], `ay:${id}`];
+  return show("🔗 <b>Enviar ayuda a un cliente</b>\nElige qué te ha pedido y te preparo el mensaje, con un enlace que le abre el asistente justo ahí.\n\n📲 Para <b>instalar</b> una app, elige su aparato:", [
+    [dev("firetv"), dev("xiaomi")],
+    [dev("googletv")], [dev("androidtv")],
+    [dev("samsung"), dev("lg")],
+    [dev("iphone"), dev("appletv")],
+    [dev("movil")],
+    [dev("mac"), dev("windows")],
+    [btn("instalar")],
+    [["😕 Algo no le funciona", "ay:problemas"]],
+    [btn("comprar")], [btn("partido")],
+    [["➕ Más cosas", "ay:mas"], ["🏠 Menú", "menu"]],
+  ]);
+}
+// El mensaje del cliente va sin botones, para poder reenviarlo tal cual.
+async function sendHelp(env, chat, msg, slug) {
+  if (!Object.hasOwn(HELP, slug || "")) return showHelp(env, chat, msg);
+  await edit(env, chat, msg, "👇 <b>Mensaje para el cliente</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».", [[["🔗 Enviar otra ayuda", "ayn"], ["🏠 Menú", "menu"]]]);
+  return say(env, chat, helpMessage(slug));
+}
+
 // --- botones ---
 // Avisos del bot de ayuda para clientes (salen como «🚨 Avisos ahora (N)» en su menú).
 async function showAvisosAdmin(env, chat, msg, note) {
@@ -2063,6 +2172,11 @@ async function onButton(env, chat, msg, data) {
     return showMenu(env, chat, null);
   }
   if (a === "avs") return showAvisosAdmin(env, chat, msg);
+  if (a === "ay" || a === "ayn") {
+    await botState(env, chat, {});
+    return showHelp(env, chat, a === "ay" ? msg : null, b);
+  }
+  if (a === "ays") return sendHelp(env, chat, msg, b);
   if (a === "avn") {
     await botState(env, chat, { step: "aviso" });
     return say(env, chat, "📣 Escribe el aviso tal cual lo verán tus clientes en el bot de ayuda.\nEj.: <i>Algunos canales de deportes se cortan. Ya lo estamos arreglando.</i>", [[["✖️ Cancelar", "avs"]]]);
@@ -2272,6 +2386,7 @@ async function onText(env, chat, text) {
     if (cmd === "/caducan") return showList(env, chat, null, "s", 0);
     if (cmd === "/estado") return showStatus(env, chat, null);
     if (cmd === "/avisos") return showAvisosAdmin(env, chat, null);
+    if (cmd === "/ayuda") { await botState(env, chat, {}); return showHelp(env, chat, null); }
     if (cmd === "/extender") { await botState(env, chat, { step: "ext" }); return say(env, chat, "⏩ <b>Extender</b>\nEscribe el usuario o parte de la nota del cliente:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/buscar") { await botState(env, chat, { step: "search" }); return say(env, chat, "🔎 Escribe el <b>usuario</b> o parte de la <b>nota</b>:", [[["✖️ Cancelar", "menu"]]]); }
     if (cmd === "/diag") return showDiag(env, chat, t.split(/\s+/)[1] || "");
@@ -2379,7 +2494,7 @@ async function onText(env, chat, text) {
 
 const BOT_COMMANDS = [
   ["crear", "Nuevo cliente"], ["demo", "Nueva demo"], ["clientes", "Tus clientes"],
-  ["caducan", "Los que caducan pronto"], ["extender", "Extender un cliente"], ["estado", "Resumen de tus clientes"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["avisos", "Avisos a clientes"], ["menu", "Menú"],
+  ["caducan", "Los que caducan pronto"], ["extender", "Extender un cliente"], ["estado", "Resumen de tus clientes"], ["buscar", "Buscar un cliente"], ["saldo", "Créditos de Ibérica"], ["avisos", "Avisos a clientes"], ["ayuda", "Enviar ayuda a un cliente"], ["menu", "Menú"],
 ];
 
 // Dirección del panel (para que Telegram coja las fotos de public/ayuda/); se apunta en cada petición al bot.
@@ -2440,6 +2555,7 @@ const AYUDA_APPLE_MAX = "https://apps.apple.com/es/app/max-player/id1660982028";
 const AYUDA_APPLE_VLC = "https://apps.apple.com/app/id650377962";
 const AYUDA_IPHONE = "https://iphone.verzenit.com";
 const AYUDA_PLAY_MAX = "https://play.google.com/store/apps/details?id=tv.maxplayer.android";
+const AYUDA_IBE_APK = "https://aftv.news/8910420";
 const CONTACT_BTN = ["💬 Hablar con Digital TV Premium", AYUDA_CONTACTO];
 const HOME_BTN = ["🏠 Menú", "m"];
 
@@ -2620,7 +2736,30 @@ function askDevice(key) {
   };
 }
 
+// Una app en el móvil o la tablet Android: se descarga directamente, sin Downloader (se llega desde «Enviar ayuda»).
+async function phoneApp(env, key, origin) {
+  const app = DL_APPS[key];
+  if (app.p2 && !(await p2Apks(env)).includes(key)) return askDevice(key); // esa APK no está subida: con Downloader
+  const url = key === "zen" ? `${origin}/tv` : key === "ibe" ? AYUDA_IBE_APK : `${origin}/descargar/${app.apk}`;
+  return {
+    text:
+      `📱 <b>Instalar ${app.name} en tu móvil o tablet Android</b>\n${app.p2 ? "🧩 <i>App de <b>P2PTV</b>: solo funciona con una cuenta de P2PTV.</i>" : "📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>"}\n\n` +
+      `<b>1.</b> Pulsa el botón <b>«📲 Descargar ${app.name}»</b> de aquí debajo: se descarga el archivo.\n\n` +
+      "<b>2.</b> Abre la descarga y pulsa <b>Instalar</b>.\n\n" +
+      "<b>3.</b> Si el móvil dice que no permite instalar apps de esta fuente, pulsa <b>Ajustes</b>, activa <b>Permitir de esta fuente</b> y vuelve atrás.\n\n" +
+      "<b>4.</b> Si sale «App no segura», pulsa <b>Más detalles → Instalar de todas formas</b>.\n\n" +
+      "<b>5.</b> Ábrela y entra con tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas). ¡Listo! 🎉",
+    rows: [
+      [[`📲 Descargar ${app.name}`, url]],
+      ...(key === "zen" ? [[["📖 Guía de Zenit Play", AYUDA_GUIA]]] : []),
+      [[app.p2 ? "🧩 Ver todas las de P2PTV" : "📡 Ver todas las de IPTV", app.p2 ? "ap:p" : "ap:i:an"]],
+      [HOME_BTN],
+    ],
+  };
+}
+
 async function screen(env, id, origin) {
+  if (id.startsWith("an:") && Object.hasOwn(DL_APPS, id.slice(3))) return phoneApp(env, id.slice(3), origin);
   if (id.startsWith("dm:") && Object.hasOwn(DL_APPS, id.slice(3))) return askDevice(id.slice(3));
   switch (id) {
     case "m": {
@@ -2806,7 +2945,7 @@ async function screen(env, id, origin) {
           "5. Ábrela y entra con tu usuario y contraseña.",
         rows: [
           [["📲 Descargar Zenit Play (IPTV)", `${origin}/tv`]],
-          [["📲 Descargar Ibérica (IPTV)", "https://aftv.news/8910420"]],
+          [["📲 Descargar Ibérica (IPTV)", AYUDA_IBE_APK]],
           [["🤖 MaxPlayer en Google Play (IPTV)", AYUDA_PLAY_MAX]],
           [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
           [["⬅ Atrás", "in"], HOME_BTN],
@@ -3142,6 +3281,12 @@ async function handleAyuda(request, env, url, ctx) {
         await ayudaShow(env, chat, { id: m.message_id, photo: !!(m.photo || m.video) }, String(u.callback_query.data || "m"), url.origin);
       } else if (u.message) {
         const cmd = String(u.message.text || "").trim().split(/[\s@]/)[0].toLowerCase();
+        // «/start zenit-iphone»: viene de un enlace de «🔗 Enviar ayuda» y va directo a esa pantalla, sin borrar lo que ya tenía.
+        const slug = /^\/start(?:@\w+)?\s+([\w-]+)\s*$/i.exec(String(u.message.text || ""))?.[1].toLowerCase();
+        if (slug && Object.hasOwn(HELP, slug) && !/^https:/.test(HELP[slug].to)) {
+          await noteDel(env, `ayuda:fb:${chat}`);
+          return void (await ayudaShow(env, chat, null, HELP[slug].to, url.origin));
+        }
         const target = AYUDA_CMD[cmd];
         if (!target && (await feedbackReceive(env, chat, u.message))) return;
         if (target === "m") await clearChat((m, b) => ht(env, m, b), chat, u.message.message_id);

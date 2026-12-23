@@ -180,6 +180,11 @@ lo mismo que manda el bot de altas en las pruebas) y se sigue con «Siguiente �
 En el bot de ayuda el botón pasa a «🚨 Avisos ahora (1)». Cuando se arregle, pulsa «✅ Resuelto» y vuelve a
 «✅ Avisos: todo funciona».
 
+**Enviar ayuda a un cliente**: en el bot de altas, botón **🔗 Enviar ayuda a un cliente** (o `/ayuda`). Eliges el aparato y la
+app (o el problema, qué TV Box comprar, un partido…) y te da el mensaje listo para reenviar, con un enlace que abre el bot de
+ayuda justo en esa pantalla: `https://t.me/DigitalTVAyudaBot?start=zenit-iphone`. Están en `HELP` y `HELP_DEVICES`
+(`_worker.js`). No cambies las claves (lo que va detrás de `start=`): dejarían de valer los enlaces ya mandados.
+
 Ponerlo en marcha (una vez):
 
 1. En Telegram, **@BotFather** → `/newbot` → nombre (p. ej. «Ayuda Digital TV Premium») y usuario (acabado en

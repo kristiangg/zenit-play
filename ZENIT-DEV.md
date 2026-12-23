@@ -25,7 +25,8 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 - Bot de ayuda para clientes (`handleAyuda` en `_worker.js`, ruta /api/ayuda, secreto `AYUDA_TOKEN`, fotos en
   `panel/public/ayuda/`): público, solo menús y avisos (KV `ayuda:avisos`, se ponen desde el bot de altas «📣 Avisos a
   clientes»). No habla con proveedores ni guarda nada de quien lo usa. Si cambian apps o códigos de Downloader, cambiarlos
-  ahí (`DL_APPS` y pantallas `ap:*`).
+  ahí (`DL_APPS` y pantallas `ap:*`). Una app, un aparato o una pantalla nuevos se añaden también a `HELP`/`HELP_DEVICES`
+  («🔗 Enviar ayuda» del bot de altas: enlaces `?start=<clave>` que abren esa pantalla; las claves ya mandadas no se cambian).
 - No tocar los otros Workers de Cloudflare del dueño sin que lo pida.
 - No subir claves: `family-key.ts` va vacío; los secretos están en GitHub (ZENIT_KEY, TMDB, R2/Dropbox,
   contraseña del panel). Nunca pedirlos por chat.
