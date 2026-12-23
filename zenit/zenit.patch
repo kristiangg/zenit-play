@@ -4655,19 +4655,108 @@ index 6282f97..6279ddd 100644
      private switchToEmbeddedMpv(): void {
          const position = this.host.querySelector('video')?.currentTime ?? 0;
          this.embeddedMpvMove?.move(position);
+diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-live-auto-format.ts b/libs/ui/playback/src/lib/web-player-view/web-player-live-auto-format.ts
+index 9f70bfc..18821c3 100644
+--- a/libs/ui/playback/src/lib/web-player-view/web-player-live-auto-format.ts
++++ b/libs/ui/playback/src/lib/web-player-view/web-player-live-auto-format.ts
+@@ -14,6 +14,7 @@ import {
+     type ResolvedPortalPlayback,
+     VideoPlayer,
+ } from '@iptvnator/shared/interfaces';
++import { isZenitNotStarting, zenitLiveTsUrl } from './zenit-live-ts';
+ 
+ /** One source-format attempt per mounted logical live session, never an engine switch. */
+ export class WebPlayerLiveAutoFormat {
+@@ -64,10 +65,11 @@ export class WebPlayerLiveAutoFormat {
+     private readonly useTs = computed(() => this.state().useTs);
+     readonly playback = computed(() => {
+         const playback = this.deps.playback();
+-        return this.useTs() && playback?.liveAutoTsUrl
++        const tsUrl = this.tsUrl(playback);
++        return this.useTs() && playback && tsUrl
+             ? {
+                   ...playback,
+-                  streamUrl: playback.liveAutoTsUrl,
++                  streamUrl: tsUrl,
+                   liveAutoTsUrl: undefined,
+               }
+             : playback;
+@@ -81,9 +83,19 @@ export class WebPlayerLiveAutoFormat {
+             intent: () => unknown;
+             autoEnabled: () => boolean;
+             injector: Injector;
++            /** Zenit Play: app instalada (móvil Android, Mac o Windows). */
++            zenitApp?: () => boolean;
+         }
+     ) {}
+ 
++    /** Zenit Play: el .ts del mismo canal si IPTVnator no lo da. */
++    private tsUrl(source: ResolvedPortalPlayback | null): string | undefined {
++        return (
++            source?.liveAutoTsUrl ??
++            (this.deps.zenitApp?.() ? zenitLiveTsUrl(source) : undefined)
++        );
++    }
++
+     started(): void {
+         this.state.update((state) => ({ ...state, started: true }));
+     }
+@@ -92,23 +104,27 @@ export class WebPlayerLiveAutoFormat {
+         const source = this.deps.playback();
+         const state = this.state();
+         const status = issue.httpStatus;
++        const tsUrl = this.tsUrl(source);
+         if (
+             this.destroyed ||
+             !this.deps.autoEnabled() ||
+             state.attempted ||
+             state.started ||
+             !this.deps.sessionKey() ||
+-            !source?.liveAutoTsUrl ||
++            !source ||
++            !tsUrl ||
+             source.isLive !== true ||
+             source.contentInfo ||
+             source.drm ||
+             this.deps.player() === VideoPlayer.EmbeddedMpv ||
+             resolvePlaybackUrlSourceKind(source.streamUrl) !== 'hls' ||
+-            resolvePlaybackUrlSourceKind(source.liveAutoTsUrl) !== 'mpegts' ||
+-            issue.code !== 'network-error' ||
+-            status === undefined ||
+-            status < 400 ||
+-            status > 599 ||
++            resolvePlaybackUrlSourceKind(tsUrl) !== 'mpegts' ||
++            // Zenit Play: Chromium no dice por qué, solo que el HLS no arranca.
++            (!(this.deps.zenitApp?.() && isZenitNotStarting(issue)) &&
++                (issue.code !== 'network-error' ||
++                    status === undefined ||
++                    status < 400 ||
++                    status > 599)) ||
+             // Key/license requests must never cause a format downgrade.
+             (issue.hls &&
+                 !['manifest', 'level', 'segment'].includes(issue.hls.stage))
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-index 8a4c1ed..50c69ce 100644
+index 8a4c1ed..2b0b1f7 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-@@ -74,6 +74,7 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
+@@ -74,6 +74,8 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
  import { WebPlayerSavedEngine } from './web-player-saved-engine';
  import { provideWebPlayerView } from './web-player-view.providers';
  import { WebPlayerEmbeddedMpvMove } from './web-player-embedded-mpv-move';
++import { isZenitApp } from './zenit-live-ts';
 +import { ZenitAndroidSound } from './zenit-android-sound';
  
  @Component({
      selector: 'app-web-player-view',
-@@ -291,6 +292,15 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -236,6 +238,7 @@ export class WebPlayerViewComponent implements OnDestroy {
+         autoEnabled: () =>
+             (this.settingsStore.streamFormat?.() ?? 'auto') === 'auto',
+         injector: inject(Injector),
++        zenitApp: isZenitApp,
+     });
+     readonly recoveryActions: WebPlayerRecoveryActions =
+         new WebPlayerRecoveryActions({
+@@ -291,6 +294,15 @@ export class WebPlayerViewComponent implements OnDestroy {
              returnToWeb: this.recoveryActions.returnToWeb,
          }
      );
@@ -4683,7 +4772,7 @@ index 8a4c1ed..50c69ce 100644
      readonly playbackSourceRevisionToken = this.applicationState.sourceRevision;
      readonly playbackApplicationToken = this.applicationState.token;
      private readonly historyTarget = () => ({
-@@ -398,6 +408,17 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -398,6 +410,17 @@ export class WebPlayerViewComponent implements OnDestroy {
  
      constructor() {
          effect(() => this.activity.begin(this.playback()));
