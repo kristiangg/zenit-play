@@ -1481,11 +1481,11 @@ const TWO_APPS_CLIENT =
   "Si un día tu app falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
   "\n" +
   "📺 <b>Fire TV, TV Box o tele Android</b>\nInstala otra app más en el mismo aparato.\n\n" +
-  "📺 <b>Tele Samsung o LG</b>\nAhí solo va una app, pero puedes tenerla de reserva en el <b>móvil o la tablet</b> (o conectar un TV Box).\n\n" +
+  "📺 <b>Tele Samsung o LG</b>\nUsa <b>MaxPlayer</b> como principal y ten también <b>Zenit Play</b>, nuestra app más completa. Prueba las dos y quédate con la que más te guste.\n\n" +
   "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.\n" +
   "━━━━━━━━━━━━━━━";
 
-// Va primero en las pruebas «solo MaxPlayer» (tele Samsung o LG): puede empezar ya; el TV Box es solo una recomendación.
+// Va primero en las pruebas de tele Samsung o LG: puede empezar ya; el TV Box es solo una recomendación.
 const TV_SAMSUNG_LG = [
   "¡Perfecto! 😊",
   "",
@@ -1498,12 +1498,13 @@ const TV_SAMSUNG_LG = [
   "Pero no te preocupes, no hace falta que lo compres ahora. Es solo una recomendación por si algún día quieres dar el salto.",
 ].join("\n");
 
-// Primero se pregunta para qué app es la prueba: con Zenit Play van los pasos de Zenit y los de MaxPlayer
-// (si no le va Zenit, prueba con MaxPlayer); «solo MaxPlayer» es para teles donde Zenit no se instala (LG, Samsung…).
+// En la prueba va una sola app, para que lo vea funcionando cuanto antes: Zenit Play donde se instala con Downloader
+// y MaxPlayer en el resto. En Samsung y LG también está Zenit Play, pero se ofrece después, al contratar.
 function askTrialApp(env, chat, id) {
-  return say(env, chat, "🧪 ¿Para qué app es la prueba?", [
-    [["📺 Zenit Play (+ MaxPlayer)", `wp:${id}:z`]],
-    [["📱 Solo MaxPlayer (LG, Samsung…)", `wp:${id}:m`]],
+  return say(env, chat, "🧪 ¿Dónde lo va a probar?", [
+    [["🔥 Fire TV, TV Box o Google TV → Zenit Play", `wp:${id}:z`]],
+    [["📺 Tele Samsung o LG → MaxPlayer", `wp:${id}:m`]],
+    [["📱 Móvil, iPhone o aparato antiguo → MaxPlayer", `wp:${id}:i`]],
   ]);
 }
 // Pasos que se mandan al cliente en la prueba: [foto de public/ayuda, texto]. "@login" lleva debajo su usuario y contraseña.
@@ -1528,7 +1529,7 @@ function trialSteps(app) {
     ["maxplayer-nombre", "Escribe el nombre que quieras y pulsa <b>Guardar</b>. <b>Luego pulsa en tu nombre y ya estás dentro.</b> 🎉"],
     ["@video", "🎬 Así funciona <b>MaxPlayer</b>"],
   ];
-  return app === "m" ? max : [...zen, ...max];
+  return app === "z" ? zen : max;
 }
 // Manda a este chat (sin botones, para poder reenviarlo) foto/vídeo con texto; si Telegram no puede, solo el texto.
 async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
@@ -1554,7 +1555,7 @@ async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
   } else if (botOrigin) r = await send("sendPhoto", { chat_id: chat, photo: `${botOrigin}/ayuda/${img}.jpg`, caption, parse_mode: "HTML" });
   if (!r.ok) await send("sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", disable_web_page_preview: true });
 }
-// app: "z" (Zenit Play y luego MaxPlayer) o "m" (solo MaxPlayer). Manda los pasos y al final el mensaje de bienvenida a la prueba.
+// app: "z" (Zenit Play), "m" (MaxPlayer en Samsung o LG) o "i" (MaxPlayer en lo demás, o si no le ha ido Zenit Play). Manda los pasos y al final el mensaje de bienvenida a la prueba.
 // El de las 24 h no se manda aún: se avisa al cliente de que diga cuándo ha entrado y tú pulsas el botón cuando lo diga.
 async function sendTrialMessage(env, chat, id, user, pass, app) {
   const steps = trialSteps(app);
@@ -1563,7 +1564,10 @@ async function sendTrialMessage(env, chat, id, user, pass, app) {
   if (app === "m") await say(env, chat, TV_SAMSUNG_LG);
   for (const step of steps) await sendTrialStep(env, chat, step, user, pass);
   await say(env, chat, "📲 Cuando lo tengas puesto y hayas entrado, <b>avísame por aquí</b>. Y si te atascas en algún paso, dime en cuál y te ayudo. 😊");
-  await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:", [[["✅ Ya ha entrado: mensaje de 24 h", `wq:${id}`]]]);
+  await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:", [
+    [["✅ Ya ha entrado: mensaje de 24 h", `wq:${id}`]],
+    ...(app === "z" ? [[["😕 No le va Zenit Play: pasos de MaxPlayer", `wp:${id}:i`]]] : []),
+  ]);
 }
 async function sendTrialWelcome(env, chat) {
   const text = [
@@ -1920,7 +1924,7 @@ async function onButton(env, chat, msg, data) {
     return showLine(env, chat, null, b);
   }
   if (a === "wp") {
-    if (c !== "z" && c !== "m") return askTrialApp(env, chat, b);
+    if (!["z", "m", "i"].includes(c)) return askTrialApp(env, chat, b);
     const l = await xmLine(env, b);
     return sendTrialMessage(env, chat, b, l.username, l.password, c);
   }
@@ -2487,13 +2491,13 @@ async function screen(env, id, origin) {
     case "ap:i:sl":
       return {
         text:
-          "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "").replace("\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.", "") +
+          "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "") + LEGEND +
+          "⭐ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele" + D_MAX + "\n\n" +
           "✅ <b>Zenit Play</b> · se abre desde <b>Media Station X</b>, una app gratis de la tienda de la tele" + D_ZEN_TV + "\n\n" +
-          "✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele" + D_MAX + "\n\n" +
           "💡 Para tener <b>Ibérica</b> y <b>P2PTV</b>, o descargar y grabar con Zenit Play, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
         rows: [
-          [["⬇ Cómo instalar Zenit Play (IPTV)", "g:msx:0"]],
           [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
+          [["⬇ Cómo instalar Zenit Play (IPTV)", "g:msx:0"]],
           [["💬 Audio y subtítulos en Zenit Play", "msx:s"]],
           [["😕 No me funciona Zenit Play", "msx:p"]],
           [["🛒 ¿Qué TV Box me compro?", "co"]],
