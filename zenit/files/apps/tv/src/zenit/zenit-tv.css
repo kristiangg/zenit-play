@@ -1198,6 +1198,8 @@ html.zenit-video-fs #zenit-net-toast {
 .zenit-webtv .grid-program:focus,
 .zenit-webtv .grid-empty:focus {
     -webkit-text-stroke: 0;
+}
+
 /* Inicio: que se vea lo que hay debajo de la portada (pedido el 23-12-2026). La
    portada sube al hueco vacío de la cabecera y «Seguir viendo» va en tarjetas
    bajas: así «Canales recientes» cabe entero y asoma la fila siguiente. Solo
