@@ -25,6 +25,7 @@ import {
     Output,
     UrlSource,
 } from 'mediabunny';
+import { MkvSubtitles, type MkvCue, type MkvSubtitle } from './mkv-subs';
 
 /**
  * Segundos que se tienen por delante, y los que se guardan de lo ya visto. Se carga hasta AHEAD y no se vuelve
@@ -57,6 +58,7 @@ export interface MkvInfo {
     video: string;
     videoPlayable: boolean;
     audios: MkvAudio[];
+    subtitles: MkvSubtitle[];
 }
 
 type MediaSourceClass = typeof MediaSource;
@@ -146,6 +148,10 @@ export class MkvPlayer {
     /** Un fallo que no tiene arreglo aquí: quien llama puede ofrecer VLC. */
     onError: (error: Error) => void = () => undefined;
 
+    /** Cada frase, según se va leyendo la película: puede llegar antes o después de `start`. */
+    onCue: (subtitle: number, cue: MkvCue) => void = () => undefined;
+
+    private readonly subtitles = new MkvSubtitles();
     private readonly input: Input;
     private videoTrack!: InputVideoTrack;
     private audioTracks: InputAudioTrack[] = [];
@@ -186,6 +192,8 @@ export class MkvPlayer {
     private readonly begun = performance.now();
     /** Lee solo la cabecera del fichero. */
     async open(): Promise<MkvInfo> {
+        this.subtitles.onCue = (index, cue) => this.onCue(index, cue);
+        await this.subtitles.attach(this.input).catch(() => undefined);
         const video = await this.input.getPrimaryVideoTrack();
         if (!video) throw new Error('el fichero no trae imagen');
         this.videoTrack = video;
@@ -208,6 +216,7 @@ export class MkvPlayer {
             video: (await video.getCodec()) ?? 'desconocido',
             videoPlayable: supported(videoType),
             audios,
+            subtitles: this.subtitles.list,
         };
         return this.info;
     }

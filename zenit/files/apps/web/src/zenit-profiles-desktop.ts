@@ -10,6 +10,7 @@
  * ordenador, se bajan los del perfil nuevo y se recarga la ventana.
  * La lógica común está en zenit-profiles.ts.
  */
+import { isZenitPhone, zenitSyncs } from './zenit-phone-db';
 import {
     activeProfile,
     activeProfileId,
@@ -43,7 +44,8 @@ import {
 } from './zenit-kids-desktop';
 import { flushDesktopSync, loadDesktopProfile, syncDesktop } from './zenit-sync-desktop';
 
-const w = window as unknown as { __zenitPicking?: boolean; electron?: unknown };
+const w = window as unknown as { __zenitPicking?: boolean };
+const device = () => (isZenitPhone() ? 'móvil' : 'ordenador');
 /** Ya se ha elegido perfil en esta ventana (para no volver a preguntar al recargar). */
 const PICKED = 'zenit.profile.picked';
 
@@ -58,7 +60,7 @@ const STYLE = `
 .zpd .zpd-list{display:flex;flex-direction:column;gap:8px}
 .zpd button{padding:9px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:#2a2d3a;color:#eee;font:600 14px system-ui,sans-serif;cursor:pointer;text-align:left}
 .zpd button:hover,.zpd button:focus{border-color:#f5c451;outline:none}
-.zpd button.main{background:#f5c451;color:#1b1530;border-color:#f5c451}
+.zpd button.main{background:#f5c451;color:#1b1530;border-color:#f5c451;text-align:center}
 .zpd .zpd-cancel{margin-top:12px;background:transparent;text-align:center;width:100%}
 `;
 
@@ -258,12 +260,12 @@ export async function chooseAutoDesktop(): Promise<void> {
     const list = profiles();
     const auto = autoProfile();
     const { i } = await ask(
-        'Al abrir la app en este ordenador',
+        `Al abrir la app en este ${device()}`,
         [
             `${auto === null ? '✓ ' : ''}Preguntar «¿Quién está viendo?»`,
             ...list.map((p) => `${auto === p.id ? '✓ ' : ''}Entrar siempre como ${p.name}`),
         ],
-        { text: 'Solo cambia en este ordenador.' }
+        { text: `Solo cambia en este ${device()}.` }
     );
     if (i < 0) return;
     if (i === 0) return setAutoProfile(null);
@@ -288,7 +290,7 @@ async function offerProfiles(): Promise<void> {
 
 /** Mac y Windows: al abrir, pregunta quién está viendo (si hace falta). */
 export function installProfilesDesktop(): void {
-    if (!w.electron) return;
+    if (!zenitSyncs()) return;
     w.__zenitPicking = true;
     const oldKids = oldKidsModeOn();
     if (!oldKids) applyKidsFlag();

@@ -11,8 +11,7 @@ import type { ApplicationRef, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { buildXtreamNavigationTarget } from '@iptvnator/portal/shared/util';
 import { kidsOnDesktop } from './zenit-kids-desktop';
-import { isZenitIphone } from './zenit-iphone';
-import { isAndroidPhone } from './zenit-update';
+import { zenitApi, zenitSyncs } from './zenit-phone-db';
 import {
     agendaChannelNames,
     agendaNameFor,
@@ -71,52 +70,19 @@ const playlistId = () => {
     }
 };
 
-const isElectron = () => !!(window as Window & { electron?: unknown }).electron;
 let appInjector: Injector | null = null;
-
-/** Móvil: los canales en directo del catálogo que usa la propia app (en memoria). */
-async function phoneLiveRows(pid: string): Promise<ContentRow[]> {
-    if (!appInjector || !pid) return [];
-    const [{ PlaylistsService }, { XTREAM_DATA_SOURCE }, { firstValueFrom }] =
-        await Promise.all([
-            import('@iptvnator/services'),
-            import('@iptvnator/portal/xtream/data-access'),
-            import('rxjs'),
-        ]);
-    const playlist = (await firstValueFrom(
-        appInjector.get(PlaylistsService).getPlaylistById(pid)
-    )) as { serverUrl?: string; username?: string; password?: string } | undefined;
-    if (!playlist?.serverUrl) return [];
-    const rows = await appInjector.get(XTREAM_DATA_SOURCE).getContent(
-        pid,
-        {
-            serverUrl: playlist.serverUrl,
-            username: playlist.username ?? '',
-            password: playlist.password ?? '',
-        },
-        'live'
-    );
-    return (rows as unknown as ContentRow[]).filter((r) => r && r.xtream_id != null);
-}
 
 let cached: { at: number; pid: string; list: Channel[] } | null = null;
 async function channels(): Promise<Channel[]> {
     const pid = playlistId();
     if (cached && cached.pid === pid && Date.now() - cached.at < LIST_FRESH)
         return cached.list;
-    const api = (
-        window as unknown as {
-            electron?: {
-                dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
-            };
-        }
-    ).electron;
+    const api = zenitApi<{
+        dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
+    }>();
     const rows =
         (pid &&
-            (await (api?.dbGetContent
-                ? api.dbGetContent(pid, 'live')
-                : phoneLiveRows(pid)
-            ).catch(() => []))) ||
+            (await api?.dbGetContent?.(pid, 'live').catch(() => []))) ||
         [];
     const list = rows.map((r) => ({
         key: `live:${r.xtream_id}`,
@@ -161,7 +127,7 @@ function pickChannel(
         back.className = 'zenit-sports-modal';
         back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
             <h3>Canal para «${esc(agendaName)}»</h3>
-            <p>¿Qué canal de tu lista es? ${isElectron() ? 'Se guarda en tu cuenta (también para la tele).' : 'Se guarda en este móvil.'}</p>
+            <p>¿Qué canal de tu lista es? ${zenitSyncs() ? 'Se guarda en tu cuenta (también para la tele).' : 'Se guarda en este móvil.'}</p>
             <input type="search" placeholder="Buscar canal…">
             <div class="zenit-sports-options"></div>
             <div class="zenit-sports-actions">
@@ -272,7 +238,7 @@ async function chooseEventChannel(
     back.className = 'zenit-sports-modal';
     back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
         <h3>¿Por qué canal lo quieres ver?</h3>
-        <p>${esc(event.titulo)}. ✓ = el que se pone al pulsar. El que elijas se recuerda${isElectron() ? ' (también en la tele)' : ''}.</p>
+        <p>${esc(event.titulo)}. ✓ = el que se pone al pulsar. El que elijas se recuerda${zenitSyncs() ? ' (también en la tele)' : ''}.</p>
         <input type="search" placeholder="Buscar otro canal de tu lista…">
         <div class="zenit-sports-options"></div>
         <div class="zenit-sports-actions"><button data-act="close">Cancelar</button></div></div>`;
@@ -361,13 +327,13 @@ function manageTeams(events: SportsEvent[]): void {
     back.innerHTML = `<div class="zenit-sports-dialog" role="dialog">
         <h3>⭐ Mis equipos</h3>
         <p>${
-            isElectron()
+            zenitSyncs()
                 ? 'Sus partidos salen los primeros en Deportes hoy y, si quieres, te aviso antes de que empiecen, en todos tus aparatos.'
                 : 'Sus partidos salen los primeros en Deportes hoy. Los avisos antes de empezar salen en la tele y en el ordenador.'
         }</p>
         <input type="search" placeholder="Buscar o escribir un equipo…">
         <div class="zenit-sports-options"></div>
-        <div class="zenit-sports-actions">${isElectron() ? '<button data-act="bell" title="Pulsa para cambiarlo"></button>' : ''}<button data-act="close">Cerrar</button></div></div>`;
+        <div class="zenit-sports-actions">${zenitSyncs() ? '<button data-act="bell" title="Pulsa para cambiarlo"></button>' : ''}<button data-act="close">Cerrar</button></div></div>`;
     const input = back.querySelector('input')!;
     input.addEventListener('input', () => {
         query = input.value;
@@ -572,12 +538,12 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 
 export function installSportsDesktop(appRef: ApplicationRef): void {
     // Mac/Windows, y el móvil o tablet Android (la app abre ahí esta misma interfaz).
-    if (!isElectron() && !isAndroidPhone() && !isZenitIphone()) return;
+    if (!zenitSyncs()) return;
     appInjector = appRef.injector;
     const router = appRef.injector.get(Router);
     mainRouter = router;
     // Los avisos (recordatorios) de momento solo existen en la tele y el ordenador.
-    if (isElectron()) installFavoriteReminders();
+    if (zenitSyncs()) installFavoriteReminders();
     const style = document.createElement('style');
     style.textContent = STYLE;
     document.head.append(style);

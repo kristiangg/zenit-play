@@ -3,7 +3,6 @@ import {
     type PlaybackDiagnostic,
     type PlaybackDiagnosticCode as DiagnosticCode,
 } from '@iptvnator/playback/util';
-import { isZenitIphone } from '../web-video-support/zenit-iphone';
 import type { ResolvedPortalPlayback } from '@iptvnator/shared/interfaces';
 
 /** «No arranca» sin más detalle, o un fallo de red (Chromium no da el código HTTP). */
@@ -40,7 +39,7 @@ export function zenitLiveTsUrl(
     }
 }
 
-/** Móvil/tablet Android, iPhone y Mac/Windows (en la tele, la interfaz es otra). */
+/** Móvil/tablet Android y Mac/Windows; el iPhone ya prueba los dos (zenit-live.ts). */
 export function isZenitApp(): boolean {
     const app = globalThis as {
         TvShell?: { postMessage?: unknown };
@@ -48,7 +47,6 @@ export function isZenitApp(): boolean {
     };
     return (
         typeof app.TvShell?.postMessage === 'function' ||
-        !!app.electron ||
-        isZenitIphone()
+        !!app.electron
     );
 }

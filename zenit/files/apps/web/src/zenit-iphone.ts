@@ -6,6 +6,7 @@
  * proveedor. Por http el navegador no da `crypto.subtle` ni `randomUUID`.
  */
 import { installSubtle } from '../../tv/src/zenit/zenit-subtle';
+import { installIphoneFullscreen } from './zenit-iphone-fullscreen';
 
 /** Vive en `iphone.verzenit.com` (o `iphone.<algo>` para probar). */
 export function isZenitIphone(): boolean {
@@ -17,9 +18,10 @@ export function installZenitIphone(): void {
     if (!isZenitIphone()) return;
     installSubtle();
     installRandomUuid();
-    (window as unknown as Record<string, unknown>)['__zenitIphone'] = { audioLanguage };
+    (window as unknown as Record<string, unknown>)['__zenitIphone'] = { audioLanguage, subtitles };
     document.documentElement.classList.add('zenit-iphone');
     homeScreen();
+    installIphoneFullscreen();
     allowSound();
 }
 
@@ -37,17 +39,22 @@ function installRandomUuid(): void {
     });
 }
 
-/** El idioma de Ajustes → Reproducción (zenit-language-settings.component.ts). */
-function audioLanguage(): string {
+/** Lo de Ajustes → Reproducción (zenit-language-settings.component.ts). */
+function language(): { audioLang?: string; subMode?: string; subLang?: string } {
     try {
         const user = localStorage.getItem('family.user') ?? '';
         const id = localStorage.getItem(`zenit.profile:${user}`) ?? '';
         const key = id ? `zenit.language:${user}~${id}` : 'zenit.language';
-        return JSON.parse(localStorage.getItem(key) || '{}').audioLang ?? 'es';
+        return JSON.parse(localStorage.getItem(key) || '{}');
     } catch {
-        return 'es';
+        return {};
     }
 }
+const audioLanguage = () => language().audioLang ?? 'es';
+const subtitles = () => {
+    const { subMode, subLang } = language();
+    return { mode: subMode ?? 'forced', language: subLang ?? 'es' };
+};
 
 /** Se abre sin las barras de Safari, con su nombre, y deja libre la franja de la hora. */
 function homeScreen(): void {

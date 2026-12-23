@@ -2,6 +2,8 @@
  * Zenit Play (Mac, Windows y móvil Android): Ajustes → Acerca de. Solo lo nuestro: versión
  * y buscar actualizaciones (las del panel). Sin enlaces a proyectos ajenos.
  */
+import { isZenitIphone } from '../../zenit-iphone';
+import { isZenitPhone, zenitSyncs } from '../../zenit-phone-db';
 import { ChangeDetectionStrategy, Component, OnDestroy, signal } from '@angular/core';
 import { familyApi } from '../../family-config';
 import { expiryText } from '../../zenit-expiry';
@@ -110,6 +112,7 @@ import {
         </section>
     `,
     styles: `
+        .zabout .settings-card { padding: 14px 16px; }
         .zabout dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 4px 0 14px; }
         .zabout dt { opacity: 0.7; }
         .zabout dd { margin: 0; font-weight: 600; }
@@ -128,8 +131,8 @@ import {
     `,
 })
 export class ZenitAboutComponent implements OnDestroy {
-    /** Perfiles: solo Mac y Windows (zenit-profiles-desktop.ts). */
-    readonly desktop = !!(window as unknown as { electron?: unknown }).electron;
+    /** Perfiles: Mac, Windows y móvil (zenit-profiles-desktop.ts). */
+    readonly desktop = zenitSyncs();
     readonly profile = signal(activeProfile());
     readonly count = signal(profiles().length);
     readonly autoText = signal('');
@@ -205,7 +208,9 @@ export class ZenitAboutComponent implements OnDestroy {
     }
 
     readonly build = ZENIT_BUILD;
-    readonly device = /Android/i.test(navigator.userAgent)
+    readonly device = isZenitIphone()
+        ? 'iPhone o iPad'
+        : /Android/i.test(navigator.userAgent)
         ? 'Móvil o tablet Android'
         : /Windows/i.test(navigator.userAgent)
           ? 'Windows'
@@ -225,7 +230,7 @@ export class ZenitAboutComponent implements OnDestroy {
 
     /** Como en la tele: vuelve a la pantalla de usuario y contraseña. */
     async signOut(): Promise<void> {
-        if (!confirm('¿Cerrar sesión en este ordenador? Luego entras con tu usuario y contraseña (o con otro).')) return;
+        if (!confirm(`¿Cerrar sesión en este ${isZenitPhone() ? 'móvil' : 'ordenador'}? Luego entras con tu usuario y contraseña (o con otro).`)) return;
         const { signOutFamily } = await import('../../zenit-no-source');
         signOutFamily();
     }
@@ -237,6 +242,8 @@ export class ZenitAboutComponent implements OnDestroy {
 
     async check(): Promise<void> {
         this.checking.set(true);
+        // iPhone: es una web; lo último es lo que sirve el dominio al abrirla.
+        if (isZenitIphone()) return location.reload();
         try {
             const { desktopUpdateCheck } = await import('../../zenit-update');
             await desktopUpdateCheck({ manual: true });

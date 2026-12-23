@@ -3,6 +3,7 @@
  * que aún no han empezado). Al empezar sale un aviso con «Ver ahora», que abre
  * el canal en TV en directo.
  */
+import { zenitApi, zenitSyncs } from './zenit-phone-db';
 import type { ApplicationRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { buildXtreamNavigationTarget } from '@iptvnator/portal/shared/util';
@@ -34,13 +35,9 @@ const playlistId = () => {
 };
 
 async function findChannel(title: string): Promise<ContentRow | undefined> {
-    const api = (
-        window as unknown as {
-            electron?: {
-                dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
-            };
-        }
-    ).electron;
+    const api = zenitApi<{
+        dbGetContent?(id: string, type: string): Promise<ContentRow[]>;
+    }>();
     const pid = playlistId();
     if (!pid || !api?.dbGetContent) return undefined;
     const rows = (await api.dbGetContent(pid, 'live').catch(() => [])) ?? [];
@@ -88,7 +85,7 @@ const esc = (t: string) =>
     );
 
 export function installRemindersDesktop(appRef: ApplicationRef): void {
-    if (!(window as Window & { electron?: unknown }).electron) return;
+    if (!zenitSyncs()) return;
     const router = appRef.injector.get(Router);
     const style = document.createElement('style');
     style.textContent = `.zenit-reminder-toast{position:fixed;right:24px;bottom:24px;z-index:10002;max-width:380px;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:12px;background:rgba(20,16,40,.95);color:#fff;font:14px system-ui,-apple-system,Segoe UI,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.45)}.zenit-reminder-toast div:last-child{display:flex;gap:8px;justify-content:flex-end}.zenit-reminder-toast button{padding:6px 14px;border-radius:8px;border:1px solid #6d5dfc;background:#6d5dfc;color:#fff;font:inherit;cursor:pointer}.zenit-reminder-toast button+button{background:transparent;border-color:#555}.zenit-notice-modal{position:fixed;inset:0;z-index:10003;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}.zenit-notice-modal>div{background:#1b1d26;color:#eee;border-radius:14px;padding:22px;width:min(460px,90vw);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}.zenit-notice-modal h3{margin:0 0 10px;font-size:18px}.zenit-notice-modal p{white-space:pre-wrap;margin:0 0 16px}.zenit-notice-modal button{float:right;padding:8px 18px;border-radius:8px;border:0;background:#6d5dfc;color:#fff;font:inherit;cursor:pointer}`;

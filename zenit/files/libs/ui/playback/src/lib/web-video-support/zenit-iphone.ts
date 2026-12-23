@@ -7,6 +7,8 @@ import type { PlayerTrack } from '../player-controls/player-controls.model';
 interface ZenitIphone {
     /** Idioma del audio elegido en Ajustes («es», «en»…); vacío, el del fichero. */
     audioLanguage(): string;
+    /** Ajustes → Idioma: cuándo poner subtítulos y en qué idioma. */
+    subtitles(): { mode: 'forced' | 'always' | 'off'; language: string };
 }
 
 const iphone = (): ZenitIphone | undefined =>
@@ -23,8 +25,25 @@ interface MkvAudio {
     channels: number;
     playable: boolean;
 }
+interface MkvSubtitle {
+    index: number;
+    language: string;
+    name: string;
+    forced: boolean;
+    text: boolean;
+}
+interface MkvCue {
+    start: number;
+    end: number;
+    text: string;
+}
 interface MkvPlayer {
-    readonly info: { videoPlayable: boolean; audios: MkvAudio[] };
+    readonly info: {
+        videoPlayable: boolean;
+        audios: MkvAudio[];
+        subtitles: MkvSubtitle[];
+    };
+    onCue: (subtitle: number, cue: MkvCue) => void;
     readonly audio: number;
     onError: (error: Error) => void;
     open(): Promise<unknown>;
@@ -67,13 +86,40 @@ const LANGUAGES: Record<string, [name: string, codes: RegExp]> = {
     ca: ['Catalán', /^(ca|cat)/i],
 };
 
+export const zenitLanguageName = (code: string): string | undefined =>
+    Object.values(LANGUAGES).find(([, codes]) => codes.test(code))?.[0];
+
+function subtitleLabel(subtitle: MkvSubtitle, all: MkvSubtitle[]): string {
+    const language =
+        zenitLanguageName(subtitle.language) ??
+        (subtitle.name || subtitle.language || `Pista ${subtitle.index + 1}`);
+    if (subtitle.forced) return `${language} (forzados)`;
+    const twins = all.filter((one) => one.language === subtitle.language);
+    return twins.length > 1 && subtitle.name && subtitle.name !== language
+        ? `${language} · ${subtitle.name}`
+        : language;
+}
+
+/** Una pista por <video>: las que se añaden a mano no se pueden quitar. */
+const ownTracks = new WeakMap<HTMLVideoElement, TextTrack>();
+const isOwn = new WeakSet<TextTrack>();
+/** La que usa el .mkv del iPhone: no es de las que trae el vídeo. */
+export const isZenitTextTrack = (track: TextTrack): boolean => isOwn.has(track);
+
+function ownTrack(video: HTMLVideoElement): TextTrack {
+    let track = ownTracks.get(video);
+    if (!track) {
+        track = video.addTextTrack('subtitles', 'Zenit');
+        ownTracks.set(video, track);
+        isOwn.add(track);
+    }
+    return track;
+}
+
 function audioLabel(audio: MkvAudio): string {
-    const known = Object.values(LANGUAGES).find(([, codes]) =>
-        codes.test(audio.language)
-    );
     const unknown = !audio.language || audio.language === 'und';
     const language =
-        known?.[0] ??
+        zenitLanguageName(audio.language) ??
         (unknown ? audio.name || `Pista ${audio.index + 1}` : audio.language);
     return audio.channels > 2 ? `${language} (${audio.channels - 1}.1)` : language;
 }
@@ -88,6 +134,9 @@ export class ZenitUnsupported extends Error {}
 export class ZenitMkvSession {
     private player: MkvPlayer | null = null;
     private closed = false;
+    /** Lo leído hasta ahora de cada pista de subtítulos. */
+    private readonly cues = new Map<number, MkvCue[]>();
+    private subtitle = -1;
 
     constructor(
         private readonly video: HTMLVideoElement,
@@ -107,6 +156,7 @@ export class ZenitMkvSession {
             const player = new MkvPlayer(this.video, this.url);
             this.player = player;
             player.onError = (error) => this.fail(error);
+            player.onCue = (index, cue) => this.addCue(index, cue);
             await player.open();
             if (this.closed) return;
             const { videoPlayable, audios } = player.info;
@@ -116,6 +166,7 @@ export class ZenitMkvSession {
                 throw new ZenitUnsupported('sonido');
             const wanted = LANGUAGES[iphone()?.audioLanguage() ?? 'es'];
             const audio = player.bestAudio(wanted?.[1] ?? /(?!)/);
+            this.setSubtitleTrack(this.wantedSubtitle(audio));
             await player.start(at, audio);
             if (!this.closed) this.events.ready();
         } catch (error) {
@@ -139,7 +190,71 @@ export class ZenitMkvSession {
         this.player?.setAudio(id);
     }
 
+    getSubtitleTracks(): PlayerTrack[] {
+        const all = this.textSubtitles();
+        return all.map((subtitle) => ({
+            id: subtitle.index,
+            label: subtitleLabel(subtitle, all),
+            selected: subtitle.index === this.subtitle,
+        }));
+    }
+
+    setSubtitleTrack(id: number): void {
+        this.subtitle = id;
+        if (id < 0 && !ownTracks.has(this.video)) return;
+        const track = ownTrack(this.video);
+        // Con la pista apagada no deja tocar lo que tiene dentro.
+        track.mode = 'hidden';
+        for (const cue of Array.from(track.cues ?? [])) track.removeCue(cue);
+        for (const cue of this.cues.get(id) ?? []) show(track, cue);
+        track.mode = id < 0 ? 'disabled' : 'showing';
+    }
+
+    private textSubtitles(): MkvSubtitle[] {
+        return (this.player?.info?.subtitles ?? []).filter((one) => one.text);
+    }
+
+    private addCue(index: number, cue: MkvCue): void {
+        if (this.closed) return;
+        const cues = this.cues.get(index);
+        if (cues) cues.push(cue);
+        else this.cues.set(index, [cue]);
+        if (index === this.subtitle) show(ownTrack(this.video), cue);
+    }
+
+    /**
+     * Lo mismo que en el Mac y en la tele: «forzados automáticos» pone los que
+     * vienen marcados o, si hay dos en el idioma del audio, los primeros.
+     */
+    private wantedSubtitle(audio: number): number {
+        const { mode, language } = iphone()?.subtitles() ?? {
+            mode: 'forced',
+            language: 'es',
+        };
+        const all = this.textSubtitles();
+        if (mode === 'off') return -1;
+        const inLanguage = (code: string) =>
+            all.filter((one) =>
+                (LANGUAGES[code]?.[1] ?? /(?!)/).test(one.language)
+            );
+        if (mode === 'always') {
+            const same = inLanguage(language);
+            return ([...same].reverse().find((one) => !one.forced) ?? same[0])?.index ?? -1;
+        }
+        const heard = this.player?.info.audios[audio]?.language ?? '';
+        const code =
+            Object.keys(LANGUAGES).find((key) => LANGUAGES[key][1].test(heard)) ??
+            iphone()?.audioLanguage() ??
+            'es';
+        const same = inLanguage(code || 'es');
+        return (
+            same.find((one) => one.forced) ??
+            (same.length > 1 ? same[0] : undefined)
+        )?.index ?? -1;
+    }
+
     close(): void {
+        if (!this.closed) this.setSubtitleTrack(-1);
         this.closed = true;
         this.player?.close();
         this.player = null;
@@ -152,7 +267,67 @@ export class ZenitMkvSession {
     }
 }
 
+function show(track: TextTrack, cue: MkvCue): void {
+    track.addCue(new VTTCue(cue.start, cue.end, cue.text));
+}
+
 /** Abre el vídeo en VLC, si está instalado (es gratis en la App Store). */
 export function openInVlc(url: string): void {
     location.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(url)}`;
+}
+
+/** Lo que se está viendo, para pasarlo a VLC desde la ventana flotante. */
+let playing: { url: string; stop: () => void } | null = null;
+
+export function zenitPlaying(url: string, stop: () => void): void {
+    playing = { url, stop };
+}
+
+/**
+ * Abierta desde el icono, el iPhone no deja sacar el vídeo a una ventana
+ * flotante aunque diga que sí (fallo de Apple, bugs.webkit.org 303885).
+ */
+export function zenitCannotFloat(video: HTMLVideoElement): boolean {
+    const { webkitSupportsPresentationMode } = video as HTMLVideoElement & {
+        webkitSupportsPresentationMode?: (mode: string) => boolean;
+    };
+    return (
+        isZenitIphone() &&
+        webkitSupportsPresentationMode?.call(video, 'picture-in-picture') !==
+            true
+    );
+}
+
+/** El botón de la ventana flotante: por qué no se puede y cómo hacerlo con VLC. */
+export function zenitFloatingHelp(video: HTMLVideoElement): void {
+    const host = video.closest<HTMLElement>('.web-player-view');
+    if (!host || host.querySelector('.zenit-float')) return;
+    const box = document.createElement('div');
+    box.className = 'zenit-float';
+    const card = box.appendChild(document.createElement('div'));
+    card.setAttribute('role', 'dialog');
+    card.appendChild(document.createElement('strong')).textContent =
+        'Ventana flotante';
+    card.appendChild(document.createElement('p')).textContent =
+        'El iPhone no la permite en las apps que se abren desde un icono. En VLC (gratis en la App Store) sí: ábrelo ahí y toca su botón de ventana flotante.';
+    const row = card.appendChild(document.createElement('div'));
+    const button = (text: string, run: () => void) => {
+        const node = row.appendChild(document.createElement('button'));
+        node.type = 'button';
+        node.textContent = text;
+        node.addEventListener('click', (event) => {
+            event.stopPropagation();
+            box.remove();
+            run();
+        });
+    };
+    button('Ahora no', () => undefined);
+    const current = playing;
+    if (current)
+        button('Abrir en VLC', () => {
+            // Muchas cuentas solo dejan una conexión: primero se suelta la nuestra.
+            current.stop();
+            openInVlc(current.url);
+        });
+    host.append(box);
 }

@@ -3,6 +3,7 @@
  * tiempo de hoy se cierra lo que se ve y sale un aviso que solo se quita con
  * el PIN del control parental.
  */
+import { zenitSyncs } from './zenit-phone-db';
 import type { ApplicationRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { desktopOrg } from './zenit-org-desktop';
@@ -50,7 +51,7 @@ function lock(router: Router): void {
 }
 
 export function installKidsTimeDesktop(appRef: ApplicationRef): void {
-    if (!(window as Window & { electron?: unknown }).electron) return;
+    if (!zenitSyncs()) return;
     const router = appRef.injector.get(Router);
     const style = document.createElement('style');
     style.textContent = `.zenit-kids-lock{position:fixed;inset:0;z-index:10005;background:rgba(10,8,20,.92);display:flex;align-items:center;justify-content:center}.zenit-kids-lock>div{background:#1b1d26;color:#eee;border-radius:16px;padding:28px;width:min(460px,90vw);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;text-align:center}.zenit-kids-lock h3{margin:0 0 12px;font-size:22px}.zenit-kids-lock .muted{opacity:.7}.zenit-kids-lock .row{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}.zenit-kids-lock button{padding:9px 18px;border-radius:10px;border:0;background:#f5c451;color:#1b1530;font:600 15px system-ui,sans-serif;cursor:pointer}`;
