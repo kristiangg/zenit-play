@@ -1519,7 +1519,7 @@ function askTrialApp(env, chat, id) {
 // que Downloader instale nada. btn = botón para elegirlo, text = mensaje para el cliente, perm = dónde está el permiso de
 // Downloader si el aviso no le lleva (solo se enseña en este chat).
 const DEV_END = "\n\n👉 No toques nada más ahí. <b>Avísame por aquí cuando lo tengas</b> y te paso cómo instalar la app. Si no encuentras algo, mándame una foto de la pantalla. 😊";
-const devHead = (icon, name) => `${icon} <b>Primer paso: pon ${name} en modo desarrollador</b>\n\nSuena raro, pero es un minuto y solo se hace una vez. Sirve para que te deje instalar nuestra app.\n\n`;
+const devHead = (icon, name) => `${icon} <b>Primer paso: pon ${name} en modo desarrollador</b>\n\nEs un minuto y solo se hace una vez. Sirve para que te deje instalar nuestra app.\n\n`;
 const PERM_ANDROID = "Ajustes → Aplicaciones → Seguridad y restricciones → Fuentes desconocidas → <b>Downloader</b>";
 const DEV_MODE = {
   f: {
