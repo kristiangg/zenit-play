@@ -74,6 +74,7 @@ async function touchSeen(env, id, data, url) {
   const lastSeen = now();
   const nextApps = app ? { ...apps, [app[1]]: { build: Number(app[2]), at: lastSeen } } : apps;
   if (await putSeen(env, id, lastSeen, nextApps)) return;
+  if (env.SYNC) return; // D1 falla ahora mismo: ya se apuntará; en KV gastaría una escritura en cada petición
   data.lastSeen = lastSeen;
   data.apps = nextApps;
   await putUser(env, id, data);
@@ -89,10 +90,56 @@ async function d1(env) {
     await env.SYNC.batch([
       env.SYNC.prepare("CREATE TABLE IF NOT EXISTS sync (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, blob TEXT NOT NULL, at INTEGER NOT NULL)"),
       env.SYNC.prepare("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, last_seen TEXT, apps TEXT)"),
+      env.SYNC.prepare("CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER) WITHOUT ROWID"),
     ]);
     d1Ready = true;
   }
   return env.SYNC;
+}
+
+// Apuntes que cambian mucho (intentos fallidos, a quién vio el bot viendo algo, conversaciones
+// del bot de ayuda): D1 si la hay; si no, KV. Nunca dan error: si no se puede apuntar, lo que
+// se estaba haciendo sigue. ttl en segundos (sin ttl, para siempre).
+async function noteGet(env, k) {
+  try {
+    const db = await d1(env);
+    if (db) {
+      const row = await db.prepare("SELECT v, exp FROM notes WHERE k = ?").bind(k).first();
+      return row && (!row.exp || row.exp > Date.now()) ? row.v : null;
+    }
+  } catch { /* se mira en KV */ }
+  return env.USERS.get(k).catch(() => null);
+}
+async function notePut(env, k, v, ttl) {
+  try {
+    const db = await d1(env);
+    if (db) {
+      await db
+        .prepare("INSERT INTO notes (k, v, exp) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = ?2, exp = ?3")
+        .bind(k, String(v), ttl ? Date.now() + ttl * 1000 : null)
+        .run();
+      return;
+    }
+  } catch { /* se prueba en KV */ }
+  await env.USERS.put(k, String(v), ttl ? { expirationTtl: ttl } : undefined).catch((e) => console.warn("apunte", e.message));
+}
+async function noteDel(env, k) {
+  try {
+    const db = await d1(env);
+    if (db) {
+      await db.prepare("DELETE FROM notes WHERE k = ?1 OR exp < ?2").bind(k, Date.now()).run(); // y de paso lo caducado
+      return;
+    }
+  } catch { /* se prueba en KV */ }
+  await env.USERS.delete(k).catch(() => {});
+}
+
+// El tope diario de KV se pone a cero a las 00:00 UTC.
+function errorText(e) {
+  const m = String(e?.message || "Error interno");
+  if (!/KV \w+\(\) limit exceeded/i.test(m)) return m;
+  const at = new Date(new Date().setUTCHours(24, 0, 0, 0)).toLocaleTimeString("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
+  return `Hoy ya no se puede guardar nada más (tope diario de Cloudflare). Vuelve a probar a partir de las ${at}`;
 }
 
 async function getSeen(env, id) {
@@ -136,7 +183,9 @@ async function getSync(env, id) {
 
 /** Guarda si nadie ha guardado antes (rev = base). Devuelve false si hay conflicto. */
 async function putSync(env, id, base, next) {
-  const db = await d1(env).catch(() => null);
+  // Si D1 falla, error y la app lo repite luego: guardarlo en KV gastaría sus pocas
+  // escrituras y al volver D1 no se vería.
+  const db = await d1(env);
   if (!db) {
     await env.USERS.put(`s2:${id}`, JSON.stringify(next));
     return true;
@@ -210,20 +259,54 @@ async function hashPassword(password, saltB64) {
 // ---------- intentos fallidos ----------
 const MAX_FAILS = 10;
 const failKey = (kind, ip) => `rl:${kind}:${ip}`;
-async function tooManyFails(env, kind, ip) {
-  return parseInt((await env.USERS.get(failKey(kind, ip))) || "0", 10) >= MAX_FAILS;
-}
-async function registerFail(env, kind, ip) {
-  const n = parseInt((await env.USERS.get(failKey(kind, ip))) || "0", 10) + 1;
-  await env.USERS.put(failKey(kind, ip), String(n), { expirationTtl: 900 });
-}
-const clearFails = (env, kind, ip) => env.USERS.delete(failKey(kind, ip));
+const getFails = async (env, kind, ip) => parseInt((await noteGet(env, failKey(kind, ip))) || "0", 10);
+const tooManyFails = async (env, kind, ip) => (await getFails(env, kind, ip)) >= MAX_FAILS;
+const registerFail = async (env, kind, ip) => notePut(env, failKey(kind, ip), (await getFails(env, kind, ip)) + 1, 900);
+const clearFails = (env, kind, ip) => noteDel(env, failKey(kind, ip));
 
 // ---------- almacenamiento ----------
 // v2: users "u2:<id>", providers "p2:<id>", meta "meta:keycheck". Lo anterior a v2 se
 // muestra en el panel como "antiguo" para borrarlo.
-const getUser = (env, id) => env.USERS.get(`u2:${id}`, "json");
-const putUser = (env, id, d) => env.USERS.put(`u2:${id}`, JSON.stringify(d));
+// Una cuenta nueva que no cabe en KV (tope diario) espera en D1 (`notes`, misma clave) y pasa a KV
+// sola en cuanto se puede. La copia de D1 dura un día más, porque KV tarda en verse en todas partes.
+async function getUser(env, id) {
+  const k = `u2:${id}`;
+  const d = await env.USERS.get(k, "json");
+  if (d) return d;
+  const db = await d1(env).catch(() => null);
+  const row = db && (await db.prepare("SELECT v, exp FROM notes WHERE k = ?").bind(k).first().catch(() => null));
+  if (!row || (row.exp && row.exp < Date.now())) return null;
+  if (!row.exp)
+    await env.USERS.put(k, row.v)
+      .then(() => db.prepare("UPDATE notes SET exp = ?2 WHERE k = ?1").bind(k, Date.now() + 864e5).run())
+      .catch(() => {});
+  return JSON.parse(row.v);
+}
+async function putUser(env, id, d) {
+  const k = `u2:${id}`, v = JSON.stringify(d);
+  try {
+    await env.USERS.put(k, v);
+  } catch (e) {
+    // Solo si no está en KV: ahí manda KV, y un cambio guardado en D1 no se vería.
+    const db = (await env.USERS.get(k)) ? null : await d1(env).catch(() => null);
+    if (!db) throw new Error(errorText(e));
+    await db.prepare("INSERT INTO notes (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2, exp = NULL").bind(k, v).run();
+  }
+}
+async function delUser(env, id) {
+  await env.USERS.delete(`u2:${id}`).catch((e) => { throw new Error(errorText(e)); });
+  await noteDel(env, `u2:${id}`);
+}
+/** Todas las cuentas: las de KV y las que esperan en D1. */
+async function listUsers(env) {
+  const out = await listPrefix(env, "u2:");
+  const db = await d1(env).catch(() => null);
+  if (!db) return out;
+  const have = new Set(out.map(([id]) => id));
+  const { results } = await db.prepare("SELECT k, v FROM notes WHERE k >= 'u2:' AND k < 'u2;' AND (exp IS NULL OR exp > ?)").bind(Date.now()).all();
+  for (const r of results) if (!have.has(r.k.slice(3))) out.push([r.k.slice(3), JSON.parse(r.v)]);
+  return out;
+}
 const getProvider = (env, id) => (id ? env.USERS.get(`p2:${id}`, "json") : null);
 const putProvider = (env, p) => env.USERS.put(`p2:${p.id}`, JSON.stringify(p));
 
@@ -422,7 +505,7 @@ async function getAgenda(env, ctx, refresh = false) {
     // Copia de respaldo (como mucho cada 30 min: KV gratis tiene pocas escrituras).
     const last = await env.USERS.get("agenda:last", "json").catch(() => null);
     if (!last || last.fecha !== data.fecha || Date.now() - (last.at || 0) > 30 * 60000)
-      await env.USERS.put("agenda:last", JSON.stringify(data), { expirationTtl: 2 * 86400 });
+      await env.USERS.put("agenda:last", JSON.stringify(data), { expirationTtl: 2 * 86400 }).catch(() => {});
     return { data };
   } catch (e) {
     const last = await env.USERS.get("agenda:last", "json").catch(() => null);
@@ -473,7 +556,7 @@ async function handleApi(request, env, url, ctx) {
 
   // --- Apps ---
   if (path === "/api/login" && method === "POST") {
-    const fails = parseInt((await env.USERS.get(failKey("user", ip))) || "0", 10);
+    const fails = await getFails(env, "user", ip);
     if (fails >= MAX_FAILS) return json({ error: "Demasiados intentos. Prueba en 15 minutos." }, 429);
     const hadFails = fails > 0;
     const { id, pass } = await readJson(request);
@@ -490,10 +573,10 @@ async function handleApi(request, env, url, ctx) {
     // (plan gratis: ~1.000 al día), aunque entre mucha gente el mismo día.
     const at = now();
     const seen = await getSeen(env, id).catch(() => null);
-    if (!(await putSeen(env, id, at, seen?.apps || data.apps || {}).catch(() => false))) {
+    if (!(await putSeen(env, id, at, seen?.apps || data.apps || {}).catch(() => false)) && !env.SYNC) {
       data.lastLogin = at;
       data.lastSeen = at;
-      await putUser(env, id, data);
+      await putUser(env, id, data).catch(() => {}); // apuntar la hora no puede impedir entrar
     }
     const days = parseInt(env.SESSION_DAYS || "30", 10);
     return json({ token: await signToken(env, { role: "user", u: id, v: data.tokenVersion || 0, exp: Date.now() + days * 864e5 }) });
@@ -622,7 +705,8 @@ async function handleApi(request, env, url, ctx) {
       if (current && !replace) return json({ error: "Ya hay una clave configurada" }, 409);
       if (current && replace) {
         // Clave nueva: lo cifrado con la anterior deja de servir.
-        for (const prefix of ["u2:", "p2:"]) for (const [k] of await listPrefix(env, prefix)) await env.USERS.delete(prefix + k);
+        for (const [k] of await listUsers(env)) await delUser(env, k);
+        for (const [k] of await listPrefix(env, "p2:")) await env.USERS.delete(`p2:${k}`);
       }
       await env.USERS.put("meta:keycheck", keyCheck);
       return json({ ok: true });
@@ -750,7 +834,7 @@ async function handleApi(request, env, url, ctx) {
     const p = await getProvider(env, pm[1]);
     if (!p) return json({ error: "Proveedor no encontrado" }, 404);
     if (method === "DELETE") {
-      const inUse = (await listPrefix(env, "u2:")).filter(([, d]) => d.providerId === p.id).length;
+      const inUse = (await listUsers(env)).filter(([, d]) => d.providerId === p.id).length;
       if (inUse) return json({ error: `Lo usan ${inUse} usuario(s). Pásalos antes a otro proveedor.` }, 409);
       await env.USERS.delete(`p2:${p.id}`);
       return json({ ok: true });
@@ -767,7 +851,7 @@ async function handleApi(request, env, url, ctx) {
   // Usuarios
   if (path === "/api/admin/users" && method === "GET") {
     const seen = await allSeen(env).catch(() => new Map());
-    const users = (await listPrefix(env, "u2:")).map(([id, d]) => publicUser(id, { ...d, ...(seen.get(id) || {}) }));
+    const users = (await listUsers(env)).map(([id, d]) => publicUser(id, { ...d, ...(seen.get(id) || {}) }));
     return json({ users, syncStore: env.SYNC ? "d1" : "kv" });
   }
 
@@ -817,7 +901,7 @@ async function handleApi(request, env, url, ctx) {
     const d = await getUser(env, id);
     if (!d) return json({ error: "Usuario no encontrado" }, 404);
     if (method === "DELETE") {
-      await env.USERS.delete(`u2:${id}`);
+      await delUser(env, id);
       await deleteSync(env, id);
       return json({ ok: true });
     }
@@ -1080,7 +1164,7 @@ async function zRename(env, oldName, newName, pass, clean) {
     tokenVersion: (d.tokenVersion || 0) + 1,
   });
   await putUser(env, newId, d);
-  await env.USERS.delete(`u2:${oldId}`);
+  await delUser(env, oldId);
   if (clean) {
     await deleteSync(env, oldId);
     await deleteSync(env, newId);
@@ -1150,7 +1234,7 @@ async function allLines(env) {
     const total = Number(j.total ?? j.recordsTotal ?? NaN);
     if (rows.length < 250 || (total && out.length >= total) || j.has_more === false) break;
   }
-  await Promise.all(out.filter((l) => Number(l.active_connections) > 0).map((l) => noteWatching(env, l.id, l.stream_display_name)));
+  await noteWatching(env, out.filter((l) => Number(l.active_connections) > 0).map((l) => ({ id: l.id, stream: l.stream_display_name })));
   const exp = (l) => (Number(l.exp_date) ? Number(l.exp_date) : Infinity);
   return out.sort((a, b) => exp(a) - exp(b));
 }
@@ -1307,9 +1391,31 @@ function deviceText(ua) {
 const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows", samsung: "Samsung", lg: "LG", iphone: "iPhone", ipad: "iPad" };
 // Ibérica no guarda historial: activity_logs y live_connections solo dan lo que se está viendo AHORA (comprobado con
 // /diag el 20-12: sin date_end, last_active siempre null, order_by=date_end da error). Por eso el bot apunta él mismo
-// la última vez que vio a cada cliente conectado (al abrir su ficha o una lista) en KV «bot:xmseen:<id>».
-async function noteWatching(env, id, stream) {
-  await env.USERS.put(`bot:xmseen:${id}`, JSON.stringify({ t: Math.floor(Date.now() / 1000), s: stream || "" })).catch(() => {});
+// la última vez que vio a cada cliente conectado (al abrir su ficha o una lista) en la tabla `notes` de D1, «bot:xmseen:<id>».
+// Van todos en una sola orden y solo se escribe lo que cambia: otro canal, o han pasado 5 minutos.
+async function noteWatching(env, lines) {
+  if (!lines.length) return;
+  const t = Math.floor(Date.now() / 1000);
+  try {
+    const db = await d1(env);
+    if (db)
+      return void (await db
+        .prepare(
+          "INSERT INTO notes (k, v) SELECT json_extract(value, '$.k'), json_extract(value, '$.v') FROM json_each(?1) WHERE true " +
+            "ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE json_extract(v, '$.s') IS NOT json_extract(excluded.v, '$.s') " +
+            "OR json_extract(v, '$.t') < json_extract(excluded.v, '$.t') - 300"
+        )
+        .bind(JSON.stringify(lines.map((l) => ({ k: `bot:xmseen:${l.id}`, v: JSON.stringify({ t, s: l.stream || "" }) }))))
+        .run());
+  } catch (e) { console.warn("viendo", e.message); return; }
+  // Sin D1, solo el de la ficha: una lista entera se comería las 1.000 escrituras diarias de KV.
+  if (lines.length === 1) await notePut(env, `bot:xmseen:${lines[0].id}`, JSON.stringify({ t, s: lines[0].stream || "" }));
+}
+// Lo apuntado antes del 23-12-2026 sigue en KV.
+async function lastWatching(env, id) {
+  const k = `bot:xmseen:${id}`;
+  const v = (await noteGet(env, k)) || (await env.USERS.get(k).catch(() => null));
+  return v ? JSON.parse(v) : null;
 }
 async function lineActivity(env, l) {
   const id = l.id;
@@ -1317,7 +1423,7 @@ async function lineActivity(env, l) {
     xmFindByName(env, l.username).catch(() => null),
     xm(env, "live_connections", { line: id, limit: 10 }).then(xmRows).catch(() => null),
     zId(env, l.username).then((zid) => Promise.all([getSeen(env, zid).catch(() => null), getUser(env, zid).catch(() => null)])).catch(() => [null, null]),
-    env.USERS.get(`bot:xmseen:${id}`, "json").catch(() => null),
+    lastWatching(env, id).catch(() => null),
   ]);
   // En las filas, user_id es el id de la línea.
   const mine = (r) => String(r.user_id ?? r.identifier ?? "") === String(id) || String(r.username || "").toLowerCase() === String(l.username).toLowerCase();
@@ -1334,7 +1440,7 @@ async function lineActivity(env, l) {
         out.push(`📺 Viendo: <b>${esc(streamName(c) || "—")}</b>${extra ? `\n      ${esc(extra)}` : ""}`);
       }
     else if (streamName(row)) out.push(`📺 Viendo: <b>${esc(streamName(row))}</b>`);
-    await noteWatching(env, id, streamName(conns[0]) || streamName(row));
+    await noteWatching(env, [{ id, stream: streamName(conns[0]) || streamName(row) }]);
   } else if (prev?.t) {
     out.push(`⚪ No conectado ahora · última vez que el bot lo vio viendo${prev.s ? ` <b>${esc(prev.s)}</b>` : " algo"}: ${whenText(prev.t)}`);
   } else out.push("⚪ No conectado ahora");
@@ -1373,6 +1479,7 @@ async function showLine(env, chat, msg, id) {
   const l = await xmLine(env, id);
   l.id = l.id || id;
   const activity = await lineActivity(env, l).catch(() => "");
+  const noZenit = await zId(env, l.username).then((zid) => getUser(env, zid)).then((d) => !d, () => false);
   const disabled = String(l.enabled) === "0" || String(l.admin_enabled) === "0";
   const exp = Number(l.exp_date);
   const text = [
@@ -1384,9 +1491,11 @@ async function showLine(env, chat, msg, id) {
     `📝 Nota: ${esc(l.reseller_notes || "—")}`,
     l.is_adult !== undefined ? `🔞 Canales xxx: ${String(l.is_adult) === "1" ? "sí" : "no"}` : "",
     disabled ? "⛔ Desactivada" : "",
+    noZenit ? "➖ No está en Zenit Play" : "",
     activity ? `\n${activity}` : "",
   ].filter(Boolean).join("\n");
   const rows = [
+    noZenit ? [["➕ Crear en Zenit Play", `zc:${id}`]] : [],
     [["📋 Datos de la cuenta para el cliente", `wd:${id}`]],
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
@@ -1622,7 +1731,7 @@ async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
     if (cached) r = await send("sendVideo", { ...base, video: cached });
     if (!r.ok) {
       r = await send("sendVideo", { ...base, video: `${botOrigin}/ayuda/maxplayer.mp4` });
-      if (r.ok && r.result?.video?.file_id) await env.USERS.put("bot:fid:maxvideo", r.result.video.file_id);
+      if (r.ok && r.result?.video?.file_id) await env.USERS.put("bot:fid:maxvideo", r.result.video.file_id).catch(() => {});
     }
   } else if (botOrigin) r = await send("sendPhoto", { chat_id: chat, photo: `${botOrigin}/ayuda/${img}.jpg`, caption, parse_mode: "HTML" });
   if (!r.ok) await send("sendMessage", { chat_id: chat, text: caption, parse_mode: "HTML", disable_web_page_preview: true });
@@ -1869,7 +1978,10 @@ async function changeCreds(env, chat, id, newUser, newPass) {
   }
   await say(env, chat, `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>`, newUser ? null : [[["📄 Ficha", `f:${id}`], ["🏠 Menú", "menu"]]]);
   // Usuario nuevo = normalmente otra persona: se olvida cuándo se le vio viendo algo y se ofrece cambiar la nota.
-  if (newUser) await env.USERS.delete(`bot:xmseen:${id}`).catch(() => {});
+  if (newUser) {
+    await noteDel(env, `bot:xmseen:${id}`);
+    await env.USERS.delete(`bot:xmseen:${id}`).catch(() => {});
+  }
   if (newUser)
     await say(env, chat, `📝 ¿Cambias la nota?\nAhora pone: «${esc(l.reseller_notes || "—")}»`, [
       [["✏️ Escribir nota nueva", `cn:${id}`]],
@@ -1913,7 +2025,7 @@ async function doDelete(env, chat, msg, id) {
   try {
     const zid = await zId(env, l.username);
     if (await getUser(env, zid)) {
-      await env.USERS.delete(`u2:${zid}`);
+      await delUser(env, zid);
       await deleteSync(env, zid);
       out.push(["Zenit", "hecho"]);
     } else out.push(["Zenit", "no estaba"]);
@@ -2067,6 +2179,14 @@ async function onButton(env, chat, msg, data) {
       return say(env, chat, `📦 ${pkg}. Ahora escribe la <b>fecha de caducidad</b> (ej. <code>15/12/2027</code>):`, [[["✖️ Cancelar", "menu"]]]);
     }
     return showMenu(env, chat, null);
+  }
+  if (a === "zc") {
+    // Mismo usuario, contraseña y nota que en Ibérica (p. ej. si al darla de alta falló Zenit).
+    const l = await xmLine(env, b);
+    let res;
+    try { res = await zCreate(env, l.username, l.password, l.reseller_notes); } catch (e) { res = e.message; }
+    await say(env, chat, `${results([["Zenit", res]])}\n👤 <code>${esc(l.username)}</code>`);
+    return showLine(env, chat, null, b);
   }
   if (a === "wd") return sendAccountData(env, chat, await xmLine(env, b));
   if (a === "wm" || a === "wr") {
@@ -2298,7 +2418,7 @@ async function handleBot(request, env, url, ctx) {
         await onText(env, from, u.message.text);
       }
     } catch (e) {
-      await say(env, from, `❌ Algo ha fallado: ${esc(e.message || e)}`, [[["🏠 Menú", "menu"]]]);
+      await say(env, from, `❌ Algo ha fallado: ${esc(errorText(e))}`, [[["🏠 Menú", "menu"]]]);
     }
   };
   // Telegram reintenta si tardamos: se contesta ya y el trabajo sigue en segundo plano.
@@ -2832,7 +2952,7 @@ const FB_MAX = 5; // mensajes por persona cada 24 h
 
 // Sugerencias y fallos: el cliente elige la app y escribe; te llega al bot de altas con «↩ Responder».
 async function feedbackStart(env, chat, app) {
-  await env.USERS.put(`ayuda:fb:${chat}`, app, { expirationTtl: 900 });
+  await notePut(env, `ayuda:fb:${chat}`, app, 900);
   return {
     text: app === "zen"
       ? "💡 <b>Ideas para Zenit Play</b>\n\nZenit Play la hacemos con lo que nos vais pidiendo y la mejoramos constantemente. ¿Qué te gustaría que tuviera o que funcionara de otra forma?\n\n✍️ Escríbelo aquí abajo y envíalo. Lo leemos todo. 🙌"
@@ -2841,12 +2961,12 @@ async function feedbackStart(env, chat, app) {
   };
 }
 async function feedbackReceive(env, chat, msg) {
-  const app = await env.USERS.get(`ayuda:fb:${chat}`);
+  const app = await noteGet(env, `ayuda:fb:${chat}`);
   if (!app) return false;
   const admins = String(env.BOT_CHAT_ID || "").split(/[\s,]+/).filter(Boolean);
   const done = (text, ok) => ht(env, "sendMessage", { chat_id: chat, text, parse_mode: "HTML", reply_markup: hkb(ok ? [[HOME_BTN]] : [[CONTACT_BTN], [HOME_BTN]]) });
   if (!env.BOT_TOKEN || !admins.length) {
-    await env.USERS.delete(`ayuda:fb:${chat}`);
+    await noteDel(env, `ayuda:fb:${chat}`);
     await done("Ahora mismo no puedo pasar tu mensaje. Escríbenos directamente, por favor:");
     return true;
   }
@@ -2857,9 +2977,9 @@ async function feedbackReceive(env, chat, msg) {
     return true;
   }
   const nKey = `ayuda:fbn:${chat}`;
-  const n = Number(await env.USERS.get(nKey)) || 0;
+  const n = Number(await noteGet(env, nKey)) || 0;
   if (n >= FB_MAX) {
-    await env.USERS.delete(`ayuda:fb:${chat}`);
+    await noteDel(env, `ayuda:fb:${chat}`);
     await done("Ya nos has mandado varios mensajes hoy. ¡Gracias! Si es urgente, escríbenos directamente.");
     return true;
   }
@@ -2890,12 +3010,12 @@ async function feedbackReceive(env, chat, msg) {
     if (!r?.ok) r = await tg(env, "sendMessage", { chat_id: admin, text: head + (body || "📸 (mandó una foto que no se ha podido pasar)"), parse_mode: "HTML", reply_markup: reply });
     sent = sent || !!r?.ok;
   }
-  await env.USERS.delete(`ayuda:fb:${chat}`);
+  await noteDel(env, `ayuda:fb:${chat}`);
   if (!sent) {
     await done("No he podido pasar tu mensaje. Escríbenos directamente, por favor:");
     return true;
   }
-  await env.USERS.put(nKey, String(n + 1), { expirationTtl: 86400 });
+  await notePut(env, nKey, n + 1, 86400);
   await done("✅ <b>¡Gracias!</b> Ya lo tenemos. Lo revisamos y, si hace falta, te contestamos por aquí. 🙌", true);
   return true;
 }
@@ -2941,11 +3061,11 @@ async function ayudaShow(env, chat, cur, data, origin) {
     let r = await ht(env, "sendVideo", { ...body, video: cached || `${origin}/ayuda/maxplayer.mp4` });
     if (!r.ok && cached) r = await ht(env, "sendVideo", { ...body, video: `${origin}/ayuda/maxplayer.mp4` });
     const fid = r.result?.video?.file_id;
-    if (fid && fid !== cached) await env.USERS.put("ayuda:fid:maxvideo", fid);
+    if (fid && fid !== cached) await env.USERS.put("ayuda:fid:maxvideo", fid).catch(() => {});
     return;
   }
   if ((data === "m" || data === "fbx") && cur) {
-    if (data === "fbx") await env.USERS.delete(`ayuda:fb:${chat}`);
+    if (data === "fbx") await noteDel(env, `ayuda:fb:${chat}`);
     await clearChat((m, b) => ht(env, m, b), chat, cur.id);
     cur = null;
     data = "m";
@@ -2953,7 +3073,7 @@ async function ayudaShow(env, chat, cur, data, origin) {
   let s;
   if (/^fb:\w+$/.test(data) && FB_APPS[data.slice(3)]) s = await feedbackStart(env, chat, data.slice(3));
   else if (data === "fbx") {
-    await env.USERS.delete(`ayuda:fb:${chat}`);
+    await noteDel(env, `ayuda:fb:${chat}`);
     s = await screen(env, "m", origin);
   } else s = (await screen(env, data, origin)) || (await screen(env, "m", origin));
   return ayudaText(env, chat, cur, s);
@@ -3130,14 +3250,14 @@ export default {
       try {
         return await handleAyuda(request, env, url, ctx);
       } catch (e) {
-        return json({ error: e.message || "Error interno" }, 500);
+        return json({ error: errorText(e) }, 500);
       }
     }
     if (url.pathname === "/api/telegram" || url.pathname === "/api/telegram/setup") {
       try {
         return await handleBot(request, env, url, ctx);
       } catch (e) {
-        return json({ error: e.message || "Error interno" }, 500);
+        return json({ error: errorText(e) }, 500);
       }
     }
     const cors = PUBLIC_API.has(url.pathname);
@@ -3146,7 +3266,7 @@ export default {
     try {
       res = await handleApi(request, env, url, ctx);
     } catch (e) {
-      res = json({ error: e.message || "Error interno" }, 500);
+      res = json({ error: errorText(e) }, 500);
     }
     if (!cors) return res;
     const out = new Response(res.body, res);

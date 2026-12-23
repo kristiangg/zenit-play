@@ -38,6 +38,9 @@ npx wrangler pages deploy --branch main
 ```
 
 Con D1 también va ahí la hora de cada inicio de sesión, así que entrar en la app no gasta escrituras de KV.
+También van a D1 (tabla `notes`) los intentos fallidos, a quién vio el bot viendo algo y las sugerencias del bot de ayuda.
+Si KV llega a su tope del día (se pone a cero a las 00:00 UTC), entrar sigue funcionando y las cuentas nuevas se
+guardan en D1 y pasan solas a KV cuando se puede; cambiar una cuenta que ya existe sí tiene que esperar.
 El primer comando añade solo el bloque `[[d1_databases]]` a `wrangler.toml`. Lo que ya estaba
 guardado en KV se sigue leyendo; cada usuario pasa a D1 en cuanto vuelve a sincronizar.
 

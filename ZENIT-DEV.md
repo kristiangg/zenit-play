@@ -153,6 +153,12 @@ hora; `r: null` = quitado) y el tiempo de hoy del modo peques (`kids`: `{day, us
 allowAt}`; se suma lo de todos los aparatos y el permiso del PIN gana por hora). Ese código común está en
 `apps/web/src/zenit-sync-extras.ts`. Cada aparato tiene un id al azar en `localStorage` `zenit.device`. La sincronización
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
+**Tope de KV (23-12-2026)**: el plan gratis solo deja 1.000 escrituras al día en toda la cuenta de Cloudflare. Las listas del
+bot de altas hacían una por cada cliente conectado y lo agotaron: nadie nuevo podía darse de alta. Lo que cambia a menudo va
+en D1, tabla `notes` (`noteGet`/`notePut`/`noteDel`, nunca dan error): `rl:*`, `bot:xmseen:*`, `ayuda:fb*`. No poner en KV
+nada que se escriba por cada petición o por cada cliente de una lista. Las cuentas, siempre con `getUser`/`putUser`/`delUser`/
+`listUsers`: si KV no admite una nueva, espera en `notes` (`u2:<id>`) y pasa sola a KV. La ficha del bot tiene «➕ Crear en
+Zenit Play» (`zc:id`) si la cuenta no está.
 Perfiles (16-12-2026): cada perfil tiene su documento sincronizado: el principal (id "") el de siempre (`sync` id =
 usuario) y los demás `/api/sync?p=<id>` (D1 id `usuario~id`; `DELETE` lo borra; al borrar el usuario se borran todos).
 El documento principal guarda además `profiles` ({at, list}, gana el más reciente) y `org` (PIN, bloqueos, Mis
