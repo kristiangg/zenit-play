@@ -1086,3 +1086,8 @@ html.zenit-video-fs #zenit-net-toast {
     color: #f5c451;
     margin: 8px 0;
 }
+
+/* Samsung y LG (zenit-webtv.ts): sin descargas ni grabaciones. */
+.zenit-webtv nav button[data-focus='nav:sources'] {
+    display: none;
+}

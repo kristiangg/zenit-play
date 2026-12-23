@@ -12,7 +12,9 @@ export const FAMILY_APP_NAME = 'Zenit Play';
 export function isInstalledApp(): boolean {
     if (typeof window === 'undefined') return false;
     const w = window as Window & { electron?: unknown };
-    if (w.electron || location.protocol === 'file:') return true; // Mac (Electron)
+    if (w.electron || location.protocol === 'file:') return true; // Mac (Electron), Samsung y LG
+    // Samsung y LG, también abierta por http desde Media Station X.
+    if (/Tizen|Web0S/i.test(navigator.userAgent)) return true;
     // Android TV / Fire TV: la app sirve la interfaz desde su servidor local.
     return (
         (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&

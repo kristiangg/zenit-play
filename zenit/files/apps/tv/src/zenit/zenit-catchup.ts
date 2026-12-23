@@ -8,7 +8,8 @@
  */
 import { UserDataStorage } from '@iptvnator/tv/data-access';
 import type { Source } from '@iptvnator/tv/util';
-import { runNativePlayer } from './android-shell';
+import { isAndroidShell, runNativePlayer } from './android-shell';
+import { providerRequest } from './zenit-webtv';
 import { setCatchup } from './zenit-video';
 
 interface Listing {
@@ -55,6 +56,7 @@ async function xtream(
     source: Source,
     params: Record<string, string>
 ): Promise<unknown> {
+    if (!isAndroidShell()) return providerRequest(source, params);
     const target = await fetch('/api/provider-targets', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

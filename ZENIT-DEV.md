@@ -213,10 +213,23 @@ Por hacer (cuando el dueño avise, no antes):
   `app-iphone` (modo `/app/` con la interfaz de Mac/Windows, `zenit-web.ts`; se compila con
   `nx build web --configuration=pwa --base-href /app/`). `/prueba-iphone` del panel comprueba si un proveedor
   valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
-- **Teles Samsung (Tizen) y LG (webOS)**: partiendo de la app web (rama `app-iphone`) o de la interfaz de la tele.
-  Ahí no pasa lo del iPhone: la app va instalada en la tele (no es una web https), así que puede hablar con el
-  proveedor por http. IPTVnator ya trae algo para webOS (`apps/tv-webos-service`). Tiene que ser
-  fácil de instalar para alguien sin experiencia. Pedido el 13-12-2026; tampoco empezar hasta que avise.
+- **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026, rama `teles-samsung-lg` (no está en `main`).
+  El dueño eligió que la gente entre con **Media Station X** (app gratis de las tiendas de Samsung y LG; que salga
+  en España y en cada modelo está SIN comprobar): se escribe una dirección una vez y abre nuestra página.
+  Instalar un paquete propio (.wgt/.ipk; IPTVnator ya los sabe hacer: `tv:package-tizen`, `tv:package`) pide modo
+  desarrollador, en Samsung un certificato por tele y en LG se borra a las 1000 h si no se renueva: solo para probar.
+  Condiciones: (1) el proveedor tiene que mandar CORS (`Access-Control-Allow-Origin`) en `player_api.php`: lo mira
+  `teles/prueba-tele.html` de los archivos del proyecto, abierto en Chrome; (2) la página va por **http** (el
+  proveedor es http) y `*.pages.dev`/`*.workers.dev` obligan a https: hace falta un dominio propio sin «Always Use
+  HTTPS»; (3) la página lleva `ZENIT_KEY` dentro, igual que el APK, así que cualquiera que la descargue puede sacarla.
+  Hecho: `zenit-webtv.ts` (detecta Samsung/LG, pregunta al proveedor con el «gateway» de IPTVnator), `zenit-subtle.ts`
+  (cifrado sin `crypto.subtle`, que por http no existe; mismo resultado que WebCrypto) y `zenit-polyfills.ts`
+  (Chromium 68). Sin descargas, grabaciones ni VLC; el vídeo es el `<video>` de la tele.
+  Probado en Chrome por http con el agente de una Samsung, panel falso y el servidor de pruebas: entrar, menú,
+  películas, avanzar y Atrás. SIN probar en una tele ni con un canal en directo (el de pruebas sale a internet).
+  Falta: `start.json` de Media Station X y publicarlo, «lo emitido» (usa `.ts`) y elegir audio/subtítulos en
+  la tele, `gap` en teles de antes de 2022 (`html.zenit-nogap` ya se marca, sin estilos), `samsung|lg` en `APP_RE` y
+  nombres del panel, avisos de texto que hablan de Android/VLC, y la guía.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

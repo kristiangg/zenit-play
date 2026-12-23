@@ -12,6 +12,10 @@ export function zenitAppId(): string {
         ? /AFT/i.test(ua)
             ? 'firetv'
             : 'androidtv'
+        : /Tizen/i.test(ua)
+          ? 'samsung'
+        : /Web0S|webOS/i.test(ua)
+          ? 'lg'
         : /Windows/i.test(ua)
           ? 'windows'
           : `mac-${ZENIT_ARCH === 'x64' ? 'x64' : 'arm64'}`;

@@ -48,6 +48,7 @@ import { button, dialog, line } from './zenit-downloads';
 import { installOrg } from './zenit-org';
 import { installProfilesTv } from './zenit-profiles-tv';
 import { installRemote } from './zenit-remote';
+import { installWebTv, isWebTv, providerRequest } from './zenit-webtv';
 import { installSportsTv } from './zenit-sports-tv';
 import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
 import { installKidsTimeTv } from './zenit-kids-time-tv';
@@ -126,12 +127,9 @@ async function xtreamAccepts(
             }).then((r) => r.json());
             payload = reply?.payload;
         } else {
-            // Solo para pruebas en un navegador normal.
-            const q = new URLSearchParams({ username, password });
-            payload = await fetch(
-                `${server.replace(/\/+$/, '')}/player_api.php?${q}`,
-                { signal: controller.signal }
-            ).then((r) => r.json());
+            // Samsung pregunta directamente; LG, a través del servicio que va
+            // dentro de su app (zenit-webtv.ts).
+            payload = await providerRequest({ url: server, username, password }, {}, controller.signal);
         }
         const info = (
             payload as { user_info?: { auth?: unknown; exp_date?: unknown; status?: unknown } } | null
@@ -411,6 +409,11 @@ export async function zenitStart(): Promise<void> {
         installNativeVideo();
         installDownloads();
         installRecordings();
+        installClock();
+        installRemote();
+        installCatchup();
+    } else if (isWebTv()) {
+        installWebTv();
         installClock();
         installRemote();
         installCatchup();

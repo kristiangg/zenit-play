@@ -106,6 +106,9 @@ edit('tv-shell/android/app/src/main/res/drawable/iptvnator_launcher_background.x
     { from: /android:startColor="#[0-9A-Fa-f]+"/, to: 'android:startColor="#2E1C6B"' },
     { from: /android:endColor="#[0-9A-Fa-f]+"/, to: 'android:endColor="#6D5DFC"' },
 ]);
+// Teles Samsung y LG: `globalThis` lo pone zenit-polyfills.ts, así que la comprobación
+// de IPTVnator para teles antiguas no tiene que rechazarlo.
+edit('apps/tv/build-check.mjs', [{ from: /\\bglobalThis\\b\|/, to: '' }]);
 console.log('✓ Textos y nombre cambiados');
 
 // ---------- 4. Instalador de escritorio (Mac y Windows) ----------

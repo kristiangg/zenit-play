@@ -224,10 +224,13 @@ index 2693d43..fbe0729 100644
          await module.finishStartupAfterFirstLoad();
  
 diff --git a/apps/tv/src/main.tsx b/apps/tv/src/main.tsx
-index ed10f94..cc248bf 100644
+index ed10f94..6e0e2f0 100644
 --- a/apps/tv/src/main.tsx
 +++ b/apps/tv/src/main.tsx
-@@ -3,6 +3,7 @@ import { startTvLog } from '@iptvnator/tv/data-access';
+@@ -1,8 +1,10 @@
++import './zenit/zenit-polyfills';
+ import { render } from 'preact';
+ import { startTvLog } from '@iptvnator/tv/data-access';
  import { TvApp } from '@iptvnator/tv/feature';
  import { currentTvPlatform } from '@iptvnator/tv/ui';
  import { tvPlatformLabels } from '@iptvnator/tv/util';
@@ -235,7 +238,7 @@ index ed10f94..cc248bf 100644
  import './tokens.css';
  import './theme.css';
  import './horizontal-rail.css';
-@@ -17,9 +18,13 @@ startTvLog({
+@@ -17,9 +19,13 @@ startTvLog({
      version: __TV_BUILD_INFO__.version,
      platform: tvPlatformLabels[currentTvPlatform()],
  });
@@ -1666,7 +1669,7 @@ index 5f1de9b..2c1a2bf 100644
  
  const own = Object.prototype.hasOwnProperty;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..00248a6 100644
+index b75e1bd..a95bb4e 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
 @@ -29,6 +29,10 @@ import { slimXtreamRows } from './xtream-rows';
@@ -1729,7 +1732,7 @@ index b75e1bd..00248a6 100644
 +        if (kind === 'live')
 +            categories.unshift({ id: ZENIT_ARCHIVE, name: '⏪ Con lo emitido' });
 +        const org = (
-+            globalThis as unknown as {
++            window as unknown as {
 +                __zenitOrg?: {
 +                    categories(kind: string, list: typeof categories): typeof categories;
 +                    items(kind: string, category: string, rows: Row[], all: () => Row[]): Row[];
@@ -1769,7 +1772,7 @@ index b75e1bd..00248a6 100644
 +            () => !signal.aborted
 +        ) as Row[];
 +        const org = (
-+            globalThis as unknown as {
++            window as unknown as {
 +                __zenitOrg?: { items(kind: string, category: string, rows: Row[], all: () => Row[]): Row[] };
 +            }
 +        ).__zenitOrg;
