@@ -539,6 +539,38 @@ index 7473fc3..1035b67 100644
      readonly isImportingData = signal(false);
      private readonly isChoosingFile = signal(false);
      readonly isBusy = computed(
+diff --git a/apps/web/src/app/settings/settings-dashboard-section.component.html b/apps/web/src/app/settings/settings-dashboard-section.component.html
+index 2f64e8b..e650473 100644
+--- a/apps/web/src/app/settings/settings-dashboard-section.component.html
++++ b/apps/web/src/app/settings/settings-dashboard-section.component.html
+@@ -139,27 +139,6 @@
+                 </div>
+             </div>
+ 
+-            <div class="setting-item" data-setting-id="dashboard-rail-sources">
+-                <div class="setting-item__meta">
+-                    <h4 id="dashboard-rail-sources-label">
+-                        {{ 'SETTINGS.DASHBOARD_RAIL_SOURCES' | translate }}
+-                    </h4>
+-                    <p>
+-                        {{
+-                            'SETTINGS.DASHBOARD_RAIL_SOURCES_DESCRIPTION'
+-                                | translate
+-                        }}
+-                    </p>
+-                </div>
+-                <div class="setting-item__control setting-item__toggle">
+-                    <mat-slide-toggle
+-                        formControlName="recentSources"
+-                        aria-labelledby="dashboard-rail-sources-label"
+-                        data-test-id="toggle-dashboard-rail-recent-sources"
+-                    ></mat-slide-toggle>
+-                </div>
+-            </div>
+-
+             <div class="setting-item" data-setting-id="dashboard-rail-xtream-added">
+                 <div class="setting-item__meta">
+                     <h4 id="dashboard-rail-xtream-added-label">
 diff --git a/apps/web/src/app/settings/settings-options.ts b/apps/web/src/app/settings/settings-options.ts
 index c29fb24..94ef940 100644
 --- a/apps/web/src/app/settings/settings-options.ts
@@ -689,10 +721,10 @@ index df42e92..b1b7182 100644
              "OPEN_DOWNLOADS": "Abrir descargas",
              "OPEN_CONTEXT_ACTIONS": "Abrir acciones de la sección",
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..30df8a1 100644
+index 4802425..bf48ba7 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,36 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,38 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -702,6 +734,7 @@ index 4802425..30df8a1 100644
 +import { ZENIT_TMDB } from './zenit-build';
 +import { installClipboardGuard } from './zenit-guard';
 +import { installAndroidDownloads } from './zenit-downloads-android';
++import { installIphoneDownloads } from './zenit-downloads-iphone';
 +import { installZenitIphone } from './zenit-iphone';
 +
 +// iPhone (iphone.verzenit.com): lo que falta por ir en http, antes que nada.
@@ -712,6 +745,7 @@ index 4802425..30df8a1 100644
 +
 +// Móvil/tablet Android: descargas a través de la app (antes de arrancar Angular).
 +installAndroidDownloads();
++installIphoneDownloads();
 +
 +// Acceso familiar: nada arranca hasta que hay una sesión válida.
 +// Si aún no hay lista en este dispositivo, la pantalla de carga sale ya, sin dejar
@@ -729,7 +763,7 @@ index 4802425..30df8a1 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +57,80 @@ Promise.all([
+@@ -27,9 +59,80 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -1431,6 +1465,22 @@ index 89121af..9722fc9 100644
          {
              labelKey: 'XTREAM.ACCOUNT_INFO.ACTIVE_CONNECTIONS',
              value: this.activeConnectionsLabel(),
+diff --git a/libs/portal/xtream/feature/src/lib/serial-details/serial-details-menu.service.ts b/libs/portal/xtream/feature/src/lib/serial-details/serial-details-menu.service.ts
+index 7cb64a2..729b472 100644
+--- a/libs/portal/xtream/feature/src/lib/serial-details/serial-details-menu.service.ts
++++ b/libs/portal/xtream/feature/src/lib/serial-details/serial-details-menu.service.ts
+@@ -201,7 +201,10 @@ export class SerialDetailsMenuService {
+                         : 'MPV'
+                     : null,
+             copyUrlEpisodeCode: episodeCode,
+-            downloadVisible: download?.presentationVisible() ?? false,
++            // Zenit: en el iPhone descarga VLC, de uno en uno.
++            downloadVisible:
++                (download?.presentationVisible() ?? false) &&
++                !('__zenitIphone' in window),
+             downloadCount: download?.eligibleEpisodeCount() ?? 0,
+             downloadDisabled: download?.seasonDisabled() ?? true,
+             downloadBusy: download?.batchRunning() ?? false,
 diff --git a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts b/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts
 index bbb6061..e06543f 100644
 --- a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-menu.service.ts
@@ -4837,6 +4887,63 @@ index c0090e5..eac5f50 100644
          // External subtitle loading keeps the group reachable with an empty
          // track list — the "Load subtitle file…" action is how the first
          // track appears.
+diff --git a/libs/ui/playback/src/lib/player-controls/controls-surface.ts b/libs/ui/playback/src/lib/player-controls/controls-surface.ts
+index 6ebafb6..72b7bbe 100644
+--- a/libs/ui/playback/src/lib/player-controls/controls-surface.ts
++++ b/libs/ui/playback/src/lib/player-controls/controls-surface.ts
+@@ -2,6 +2,7 @@ import {
+     blurFocusedControl,
+     clickPointerOrigin,
+ } from './pointer-focus-release';
++import { isZenitIphone } from '../web-video-support/zenit-iphone';
+ 
+ /** No `matchMedia` (tests, SSR) counts as hover-capable, the old behavior. */
+ function anyPointerCanHover(): boolean {
+@@ -133,7 +134,10 @@ export class ControlsSurface {
+         // must not reveal, or the tap's click could never see "controls were
+         // hidden" and touch reveal/hide semantics would be unreachable.
+         const reveal = (event: PointerEvent) => {
+-            if (event.pointerType === 'touch') {
++            if (
++                event.pointerType === 'touch' ||
++                (isZenitIphone() && this.wasTouchInteraction(event))
++            ) {
+                 return;
+             }
+             this.handlers.reveal();
+@@ -184,6 +188,11 @@ export class ControlsSurface {
+      * browsers still dispatching plain MouseEvent clicks and focus events.
+      */
+     wasTouchInteraction(event?: Event): boolean {
++        // Zenit: en el iPhone el `click` de un toque puede no decir que fue un
++        // dedo, y entonces el primer toque pausaba en vez de sacar los botones.
++        if (isZenitIphone() && !anyPointerCanHover()) {
++            return true;
++        }
+         const pointerType = (event as PointerEvent | undefined)?.pointerType;
+         if (typeof pointerType === 'string' && pointerType !== '') {
+             return pointerType === 'touch';
+@@ -344,12 +353,16 @@ export class ControlsSurface {
+         if (touch) {
+             // Touch viewport taps toggle the overlay instead of playback:
+             // the first tap on a hidden overlay must never pause the video.
+-            if (controlsWereVisible) {
+-                this.handlers.hideControls?.();
+-            } else {
++            if (!controlsWereVisible) {
+                 this.handlers.reveal();
++                return;
+             }
+-            return;
++            // Zenit: en el iPhone el segundo toque pausa (se van solos).
++            if (!isZenitIphone()) {
++                this.handlers.hideControls?.();
++                return;
++            }
++            this.handlers.reveal();
+         }
+         if (this.handlers.canTogglePlay?.() === false) {
+             return;
 diff --git a/libs/ui/playback/src/lib/player-controls/player-settings-panel.component.html b/libs/ui/playback/src/lib/player-controls/player-settings-panel.component.html
 index ab336aa..2a8e0d0 100644
 --- a/libs/ui/playback/src/lib/player-controls/player-settings-panel.component.html
@@ -5643,6 +5750,27 @@ index 36d2f8c..e0f2c2e 100644
          }
      }
  }
+diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
+index 1677972..553d135 100644
+--- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
++++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
+@@ -143,9 +143,13 @@ export class WorkspaceDashboardRailsComponent {
+ 
+     readonly skeletonRails = SKELETON_RAILS;
+     readonly liveRailTitleKeyForSource = liveRailTitleKeyForSource;
+-    readonly dashboardRails = computed(() =>
+-        normalizeDashboardRailsSettings(this.settingsStore.dashboardRails?.())
+-    );
++    readonly dashboardRails = computed(() => ({
++        ...normalizeDashboardRailsSettings(
++            this.settingsStore.dashboardRails?.()
++        ),
++        // Zenit: hay una sola lista; «Fuentes usadas recientemente» sobra.
++        recentSources: false,
++    }));
+ 
+     private readonly continueWatchingItems = computed(() =>
+         this.data
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
 index f833cf7..c500a70 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
@@ -5956,6 +6084,18 @@ index 539cc51..bf4f51a 100644
          links.push({
              icon: 'library_books',
              tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
+diff --git a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
+index ce1c550..7bddf6a 100644
+--- a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
++++ b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
+@@ -200,7 +200,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
+     dashboardRail('live-favorites', 'LIVE_FAVORITES', ['favorites', 'live']),
+     dashboardRail('recent-live', 'RECENT_LIVE', ['recent', 'live']),
+     dashboardRail('favorite-vod', 'FAVORITE_VOD', ['favorites', 'movies']),
+-    dashboardRail('sources', 'SOURCES', ['playlists', 'sources']),
+     dashboardRail('xtream-added', 'XTREAM_ADDED', ['xtream', 'new']),
+     dashboardRail('tmdb-trending', 'TMDB_TRENDING', ['tmdb', 'trending']),
+     dashboardRail('tmdb-recommendations', 'TMDB_RECOMMENDATIONS', [
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

@@ -283,6 +283,11 @@ export function zenitPlaying(url: string, stop: () => void): void {
     playing = { url, stop };
 }
 
+// Lo pide la descarga (apps/web/src/zenit-downloads-iphone.ts) antes de irse a
+// VLC: muchas cuentas solo dejan una conexión.
+if (typeof window !== 'undefined')
+    window.addEventListener('zenit-stop-playing', () => playing?.stop());
+
 /**
  * Abierta desde el icono, el iPhone no deja sacar el vídeo a una ventana
  * flotante aunque diga que sí (fallo de Apple, bugs.webkit.org 303885).

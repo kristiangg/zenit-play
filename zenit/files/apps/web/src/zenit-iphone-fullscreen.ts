@@ -8,7 +8,8 @@
  * enderezarlo se quita.
  *
  * Los ajustes del vídeo (audio, subtítulos…) no caben en el reproductor pequeño:
- * mientras están abiertos ocupa toda la pantalla, sin tumbarse.
+ * mientras están abiertos ocupa toda la pantalla, sin tumbarse. Ya en pantalla
+ * completa salen a la derecha, para que se siga viendo el vídeo.
  */
 const CSS = `
 .zenit-fullscreen {
@@ -23,6 +24,22 @@ const CSS = `
 .zenit-fullscreen.zenit-sheet video { object-position: 50% 8% !important; }
 .zenit-fullscreen .player-settings--sheet {
     padding-bottom: max(16px, env(safe-area-inset-bottom)) !important;
+}
+/* Tumbado, Safari agranda por su cuenta algunos textos. */
+html.zenit-iphone { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.zenit-fullscreen:not(.zenit-sheet) .player-settings--sheet {
+    inset: 8px max(12px, env(safe-area-inset-right)) 8px auto !important;
+    width: min(340px, 48%) !important; max-height: none !important;
+    padding: 12px 14px !important; border-radius: 16px !important;
+    border-bottom: 1px solid var(--pc-glass-border, rgb(255 255 255 / .09)) !important;
+    animation-name: none !important;
+}
+.zenit-fullscreen:not(.zenit-sheet) .player-settings--sheet .player-settings__group {
+    display: flex !important; flex-direction: column; align-items: stretch !important;
+}
+.zenit-fullscreen:not(.zenit-sheet) .player-settings--sheet .player-settings__grip { display: none; }
+.zenit-fullscreen .player-settings--sheet :is(.player-settings__option, .player-settings__seg-item) {
+    height: 32px !important;
 }
 /* El volumen del iPhone va con sus botones: Safari no deja cambiarlo. */
 html.zenit-iphone .player-controls__volume { display: none !important; }
