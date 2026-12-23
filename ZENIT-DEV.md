@@ -35,6 +35,12 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 - Toda mejora se hace solo si no hace que la app vaya peor, ni pierda fluidez, ni moleste al ver el contenido (regla del dueño, 20-12-2026): lo que trabaje en segundo plano, poco a poco y nunca mientras se ve algo.
 - **Cada novedad se añade también a la guía** (`panel/public/guia/index.html`) y, si toca, a la pantalla
   «Cómo funciona» de la tele (`libs/tv/feature/src/zenit-guide.tsx`).
+- **La guía se lee de un vistazo** (rediseñada el 23-12-2026: «tanta letra blanca es agobiante»). Cada parte es un cartel
+  de color con una frase y un dibujo hecho con HTML/SVG, de 2 a 4 fichas cortas y el resto plegado en `<details>`. Una
+  novedad entra como ficha de una o dos frases o como un `<details>` más, nunca como párrafo largo. Las piezas están
+  explicadas en el comentario del principio del fichero. Si se añade una parte, ponerla también en el índice.
+- Las ramas `teles-samsung-lg` e `iphone-http` llevan la guía antigua con la parte `#samsung`: al juntar `main`, quedarse
+  con la guía de `main` y volver a poner esa parte con el formato nuevo (cuando Samsung/LG sea público).
 
 ## Cómo está montado el repositorio
 
