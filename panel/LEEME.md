@@ -139,8 +139,8 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
   usuario, contraseña y caducidad, nada más.
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
-  ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app, enlaces (canal,
-  @DigitalTVAyudaBot, agenda) y la ventaja por recomendación aparte. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + recordatorio de la ventaja.
+  ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app + presentación de Zenit Play en Samsung, LG y iPhone, enlaces (canal,
+  @DigitalTVAyudaBot, agenda), un mensaje de gracias y, el último, la ventaja por recomendación. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + recordatorio de la ventaja.
 - Al crear una línea sin «prueba» en la nota sale la bienvenida directamente. El enlace de invitación del
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
