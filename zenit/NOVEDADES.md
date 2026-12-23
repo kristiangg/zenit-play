@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+- 🏠 Inicio más claro: debajo de la portada ya se ven tus canales, y «Seguir viendo» va en tarjetas más bajas para que sepas de un vistazo lo que tienes a medias.
+
 ## Compilación 56
 
 - 📺 Arreglado: con algunas cuentas no se veían los canales de televisión en el móvil y la tablet Android (las películas y series sí). El mismo arreglo está en Mac y Windows.
