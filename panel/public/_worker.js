@@ -2376,7 +2376,8 @@ const LOGIN_STEP = {
 };
 
 // Guía paso a paso: cada paso es una foto con su texto y botones ◀ ▶ (se cambia la foto del mismo mensaje).
-function dlGuide(key) {
+// dev (aparato de DEV_MODE): empieza por el modo desarrollador de ese aparato, sin foto. Los demás pasos son los mismos.
+function dlGuide(key, dev) {
   const app = DL_APPS[key];
   if (!app) return null;
   const login = LOGIN_STEP[app.login || "other"];
@@ -2387,6 +2388,11 @@ function dlGuide(key) {
     ["app-no-segura", `<b>4.</b> Si sale «Aplicación no segura» es solo porque la app se hizo para una versión de Android anterior a la tuya. Pulsa <b>Más detalles</b> → <b>Instalar de todas formas</b>. Cuando acabe, pulsa <b>Abrir</b>.`],
     [login[0], `<b>5.</b> ${login[1]}`],
   ];
+  if (Object.hasOwn(DEV_MODE, dev || "")) {
+    steps.unshift([null, [[["😕 No me sale: preguntar", AYUDA_CONTACTO]]], DEV_MODE[dev].text +
+      "\n\n👉 No toques nada más ahí. Cuando lo tengas, pulsa <b>Siguiente ▶</b>." +
+      (dev === "f" ? "\n\n<i>Los Fire TV Stick 4K Select y HD de 2026 no dejan instalar apps con Downloader.</i>" : "")]);
+  }
   const extra = [];
   if (key === "zen") extra.push([["🔄 Cómo se actualiza", "g:zupd:0"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]);
   if (app.p2 === "live") extra.push([["🎬 Ahora la de pelis y series", "ap:p"]]);
@@ -2462,7 +2468,7 @@ const GUIDES = {
     back: "m",
   },
 };
-const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id]);
+const guideFor = (id) => (id.startsWith("d-") ? dlGuide(...id.slice(2).split("-")) : GUIDES[id]);
 
 // --- pantallas de texto ---
 const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name} (IPTV)`, `dm:${key}`]];
@@ -2480,29 +2486,22 @@ const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los apar
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
-// Antes de cualquier app de Downloader: modo desarrollador. "dm:<app>" pregunta el aparato y "dm:<app>:<aparato>" da los pasos.
-// Sin app ("dm:", al escribir «desarrollador») sigue en la lista de apps.
-function devScreen(key, k) {
-  const app = Object.hasOwn(DL_APPS, key) ? DL_APPS[key] : null;
-  const next = app ? `g:d-${key}:0` : "in:a";
-  if (!Object.hasOwn(DEV_MODE, k || "")) return {
-    text: `🛠 <b>${app ? `Antes de instalar ${app.name}` : "Modo desarrollador"}</b>\n\nHay que poner el aparato en <b>modo desarrollador</b>, para que te deje instalar la app. Es un minuto y solo se hace una vez.\n\n¿Qué aparato tienes?`,
-    rows: [
-      ...Object.entries(DEV_MODE).map(([d, m]) => [[m.btn, `dm:${key}:${d}`]]),
-      [["⏭ Ya lo hice, o es un móvil o tablet", next]],
-      [["⬅ Atrás", app?.p2 ? "ap:p" : "in"], HOME_BTN],
-    ],
-  };
+// Antes de los pasos de una app de Downloader se pregunta el aparato: el primer paso es ponerlo en modo desarrollador.
+function askDevice(key) {
+  const app = DL_APPS[key];
   return {
-    text: DEV_MODE[k].text + "\n\n👉 No toques nada más ahí. Cuando lo tengas, pulsa el botón de abajo y seguimos." +
-      (k === "f" ? "\n\n<i>Los Fire TV Stick 4K Select y HD de 2026 no dejan instalar apps con Downloader.</i>" : ""),
-    rows: [[["✅ Ya soy desarrollador: seguir ▶", next]], [["😕 No me sale: preguntar", AYUDA_CONTACTO]], [["⬅ Atrás", `dm:${key}`], HOME_BTN]],
+    text: `⬇ <b>Instalar ${app.name}</b>\n\n¿Dónde la vas a instalar?`,
+    rows: [
+      ...Object.entries(DEV_MODE).map(([d, m]) => [[m.btn, `g:d-${key}-${d}:0`]]),
+      [["📱 Móvil o tablet Android", `g:d-${key}:0`]],
+      [["⏭ Ya lo tengo en modo desarrollador", `g:d-${key}:0`]],
+      [["⬅ Atrás", app.p2 ? "ap:p" : "in"], HOME_BTN],
+    ],
   };
 }
 
 async function screen(env, id, origin) {
-  const dm = /^dm:(\w*)(?::(\w+))?$/.exec(id);
-  if (dm) return devScreen(dm[1], dm[2]);
+  if (id.startsWith("dm:") && Object.hasOwn(DL_APPS, id.slice(3))) return askDevice(id.slice(3));
   switch (id) {
     case "m": {
       const n = (await getAvisos(env)).length;
@@ -2901,6 +2900,15 @@ async function feedbackReceive(env, chat, msg) {
   return true;
 }
 
+async function ayudaText(env, chat, cur, s) {
+  const body = { chat_id: chat, text: s.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: hkb(s.rows) };
+  if (cur && !cur.photo) {
+    const r = await ht(env, "editMessageText", { ...body, message_id: cur.id });
+    if (r.ok || /not modified/.test(r.description || "")) return;
+  } else if (cur) await ht(env, "deleteMessage", { chat_id: chat, message_id: cur.id });
+  return ht(env, "sendMessage", body);
+}
+
 // Enseña una pantalla de texto o un paso de guía en el mensaje del botón pulsado (o en uno nuevo).
 // Un mensaje de texto no puede pasar a foto (ni al revés): en ese caso se borra y se manda otro.
 async function ayudaShow(env, chat, cur, data, origin) {
@@ -2916,7 +2924,8 @@ async function ayudaShow(env, chat, cur, data, origin) {
     const nav = [];
     if (i > 0) nav.push(["◀ Anterior", `g:${g[1]}:${i - 1}`]);
     if (!last) nav.push([`Siguiente ▶  (${i + 1}/${guide.steps.length})`, `g:${g[1]}:${i + 1}`]);
-    const rows = [...own, nav, ...(last ? guide.extra : []), [["⬅ Volver", guide.back], HOME_BTN]];
+    const rows = [...(img ? [...own, nav] : [nav, ...own]), ...(last ? guide.extra : []), [["⬅ Volver", guide.back], HOME_BTN]];
+    if (!img) return ayudaText(env, chat, cur, { text: caption, rows });
     const photo = `${origin}/ayuda/${img}.jpg`;
     if (cur?.photo) {
       const r = await ht(env, "editMessageMedia", {
@@ -2947,12 +2956,7 @@ async function ayudaShow(env, chat, cur, data, origin) {
     await env.USERS.delete(`ayuda:fb:${chat}`);
     s = await screen(env, "m", origin);
   } else s = (await screen(env, data, origin)) || (await screen(env, "m", origin));
-  const body = { chat_id: chat, text: s.text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: hkb(s.rows) };
-  if (cur && !cur.photo) {
-    const r = await ht(env, "editMessageText", { ...body, message_id: cur.id });
-    if (r.ok || /not modified/.test(r.description || "")) return;
-  } else if (cur) await ht(env, "deleteMessage", { chat_id: chat, message_id: cur.id });
-  return ht(env, "sendMessage", body);
+  return ayudaText(env, chat, cur, s);
 }
 
 const AYUDA_COMMANDS = [
@@ -2965,7 +2969,7 @@ const AYUDA_CMD = { "/start": "m", "/menu": "m", "/avisos": "av", "/problema": "
 // El orden importa: primero si algo falla (aunque nombre el aparato), luego el aparato más
 // concreto (un «móvil Samsung» es móvil, no tele) y al final lo general («instalar», «app»).
 const AYUDA_GUESS = [
-  [/desarrollador/, "dm:"],
+  [/desarrollador/, "in:a"],
   [/analisis|analizar|paquete|no se (me )?instala|no (me )?(deja|puedo) instalar|no se puede instalar/, "pr:i"],
   [/contrasena|usuario|no me deja entrar|no puedo entrar|clave/, "pr:e"],
   [/no (me )?(va|funciona|carga|abre)|se (me )?corta|no se (ve|oye)|pantalla negra|error|falla|saltos|congela|cuelga|se para/, "pr"],
