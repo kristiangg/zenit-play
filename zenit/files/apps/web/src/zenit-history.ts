@@ -47,6 +47,21 @@ export function forgotten(t: HistoryTombs | undefined, id: string, updated: numb
     return updated <= t.cleared || updated <= (t.removed[id] ?? 0);
 }
 
+/** De un capítulo, la clave de su serie (la que se borra al quitar una serie del historial). */
+export function seriesKey(id: string): string | undefined {
+    const [app, source, kind, raw] = JSON.parse(id) as string[];
+    return kind === 'episode' ? JSON.stringify([app, source, 'series', raw.split(':')[0]]) : undefined;
+}
+
+/**
+ * Fuera del historial: borrado suelto, o quitada su serie entera. Una serie se
+ * quita solo del historial y de «Seguir viendo»: sus capítulos siguen vistos.
+ */
+export function forgottenHistory(t: HistoryTombs | undefined, id: string, updated: number): boolean {
+    const series = t && seriesKey(id);
+    return forgotten(t, id, updated) || (!!series && forgotten(t, series, updated));
+}
+
 export interface HistoryLike {
     updated: number;
     seconds?: number;

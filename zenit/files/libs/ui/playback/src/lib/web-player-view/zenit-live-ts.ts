@@ -39,11 +39,14 @@ export function zenitLiveTsUrl(
     }
 }
 
-/** Apps instaladas: móvil/tablet Android y Mac/Windows (en la tele, la interfaz es otra). */
+/** Móvil/tablet Android y Mac/Windows; el iPhone ya prueba los dos (zenit-live.ts). */
 export function isZenitApp(): boolean {
     const app = globalThis as {
         TvShell?: { postMessage?: unknown };
         electron?: unknown;
     };
-    return typeof app.TvShell?.postMessage === 'function' || !!app.electron;
+    return (
+        typeof app.TvShell?.postMessage === 'function' ||
+        !!app.electron
+    );
 }

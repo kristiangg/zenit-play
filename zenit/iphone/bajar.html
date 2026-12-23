@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<!--
+  Zenit Play en el iPhone: descargar una película o un capítulo desde Safari.
+  La abre zenit-downloads-iphone.ts con `x-safari-https:`, porque una web abierta desde el icono no enseña cómo va
+  una descarga. Lo que hay que bajar viene detrás de # (nunca llega al servidor) y se quita enseguida de la barra.
+  El iPhone lo baja directamente del proveedor, a trozos en IndexedDB, y al final sale un archivo con su nombre.
+  La descarga normal de Safari no sirve: se queda en «0 KB» (iPhone de Cristian, 23-12-2026).
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Zenit Play: descargar</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: max(28px, env(safe-area-inset-top)) 20px 40px; background: #14151d; color: #eee; font: 400 17px/1.5 system-ui, -apple-system, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 480px; margin: auto; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 32px 0 0; font-size: 18px; }
+  p { margin: 8px 0 0; }
+  ol { margin: 8px 0 0; padding-left: 24px; }
+  #name { color: #f5c451; overflow-wrap: anywhere; }
+  .b { display: block; width: 100%; min-height: 50px; margin-top: 16px; padding: 11px; border: 1px solid #f5c451; border-radius: 14px; background: none; color: #eee; font: inherit; font-weight: 600; text-align: center; text-decoration: none; }
+  .main { background: #f5c451; color: #1b1530; }
+  progress { width: 100%; height: 12px; margin-top: 16px; accent-color: #f5c451; }
+  .soft { color: #b9bccb; font-size: 15px; }
+  #awake { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Descargar</h1>
+  <p id="name"></p>
+  <section id="ways" hidden>
+    <button class="b main" id="here" type="button">Descargar</button>
+    <p>Deja esta página abierta y la pantalla encendida hasta que acabe. Lleva todos los idiomas y subtítulos del vídeo: se eligen luego en VLC.</p>
+  </section>
+  <section id="work" hidden>
+    <progress id="bar" max="1" value="0"></progress>
+    <p id="state" role="status"></p>
+    <a class="b main" id="save" hidden>Guardar en el iPhone</a>
+    <button class="b" id="stop" type="button">Cancelar</button>
+  </section>
+  <h2>Para verlo</h2>
+  <ol>
+    <li>Abre la app Archivos y entra en Descargas.</li>
+    <li>Deja el dedo puesto en el vídeo, pulsa «Compartir» y elige VLC.</li>
+  </ol>
+  <!-- Vídeo negro y sin sonido: mientras se reproduce, el iPhone no apaga la pantalla (por http no hay wakeLock). -->
+  <video id="awake" playsinline title="Zenit Play: descargando" src="data:video/mp4;base64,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MjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MyBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MTExIG1lPWhleCBzdWJtZT03IHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0xIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAAEGWIhAX///8PRQABV58nXXgAAAAGQZo4C/lgAAAABkGaVAL+WAAAAAZBmmAX8sAAAAAGQZqAF/LAAAAABkGaoBfywAAAAAZBmsAX8sAAAAAGQZrgF/LAAAAABkGbABfywAAAAAZBmyAX8sABGCAHARggBwEYIAcBGCAHAAAABkGbQBfywAEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZtgF/LAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZuAF/LAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZugF/LAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZvAF/LAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAAGQZvgF/LAARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAZBmgAX8sABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAZBmiAX8sABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAZBmkAW8sABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwAAAAZBmmAV8sABGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBw=="></video>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = 'zenit.bajar';
+const PART = 16 * 1024 * 1024;
+
+function read() {
+  const raw = location.hash.slice(1);
+  if (raw) {
+    history.replaceState(null, '', location.pathname);
+    sessionStorage.setItem(KEY, raw);
+  }
+  try {
+    const text = atob((raw || sessionStorage.getItem(KEY) || '').replace(/-/g, '+').replace(/_/g, '/'));
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(text, (c) => c.charCodeAt(0))));
+    return /^https?:\/\//i.test(data.url) && data.name ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+const done = (request) => new Promise((ok, no) => {
+  request.onsuccess = () => ok(request.result);
+  request.onerror = request.onblocked = () => no(request.error || new Error('blocked'));
+});
+async function openParts() {
+  await done(indexedDB.deleteDatabase(KEY)).catch(() => undefined);
+  const request = indexedDB.open(KEY, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore('parts');
+  const db = await done(request);
+  // Si no se cierra, no se puede borrar al empezar otra vez.
+  db.onversionchange = () => db.close();
+  return db;
+}
+const store = (db, mode) => db.transaction('parts', mode).objectStore('parts');
+
+const size = (bytes) => bytes >= 1e9
+  ? (bytes / 1e9).toFixed(2).replace('.', ',') + ' GB'
+  : Math.round(bytes / 1e6) + ' MB';
+function left(seconds) {
+  if (!Number.isFinite(seconds)) return '';
+  const min = Math.ceil(seconds / 60);
+  return min > 1 ? `, faltan unos ${min} min` : ', falta menos de 1 min';
+}
+
+/** Lo baja a trozos al disco (no a la memoria); si se corta, sigue por donde iba. */
+async function download(data, signal, tell) {
+  const db = await openParts();
+  let total = 0, got = 0, count = 0, fails = 0;
+  let pieces = [], held = 0;
+  const flush = async () => {
+    if (!held) return;
+    const blob = new Blob(pieces);
+    pieces = [];
+    held = 0;
+    await done(store(db, 'readwrite').put(blob, count++));
+  };
+  for (;;) {
+    try {
+      const res = await fetch(data.url, { signal, cache: 'no-store', headers: got ? { range: `bytes=${got}-` } : {} });
+      if (!res.ok || (got && res.status !== 206)) throw new Error('El servidor ha respondido ' + res.status);
+      if (!got) total = Number(res.headers.get('content-length')) || 0;
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        pieces.push(value);
+        held += value.length;
+        got += value.length;
+        fails = 0;
+        tell(got, total);
+        if (held >= PART) await flush();
+      }
+      if (total && got < total) throw new Error('Se ha cortado');
+      break;
+    } catch (error) {
+      if (signal.aborted || error?.name === 'QuotaExceededError' || ++fails > 5) throw error;
+      await new Promise((ok) => setTimeout(ok, 1500 * fails));
+    }
+  }
+  await flush();
+  const parts = await done(store(db, 'readonly').getAll());
+  return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+const data = read();
+if (!data) {
+  $('name').textContent = 'Vuelve a Zenit Play y pulsa otra vez el botón de descargar.';
+} else {
+  $('name').textContent = data.name;
+  $('ways').hidden = false;
+  let control;
+  const awake = $('awake');
+  // Con `loop`, Safari sí deja que la pantalla se apague.
+  awake.ontimeupdate = () => {
+    if (awake.currentTime > 10) awake.currentTime = 1;
+  };
+  const back = () => {
+    $('work').hidden = true;
+    $('ways').hidden = false;
+  };
+  $('stop').onclick = () => {
+    control?.abort();
+    awake.pause();
+    indexedDB.deleteDatabase(KEY);
+    back();
+  };
+  $('here').onclick = async () => {
+    control = new AbortController();
+    const { signal } = control;
+    awake.play().catch(() => undefined);
+    $('ways').hidden = true;
+    $('work').hidden = false;
+    $('save').hidden = true;
+    $('bar').hidden = false;
+    $('bar').value = 0;
+    $('stop').textContent = 'Cancelar';
+    $('state').textContent = 'Empezando…';
+    // La velocidad, la de los últimos segundos: el servidor empieza rápido y luego baja mucho.
+    const marks = [[Date.now(), 0]];
+    let last = 0;
+    try {
+      const file = await download(data, signal, (got, total) => {
+        if (Date.now() - last < 400) return;
+        last = Date.now();
+        if (total) $('bar').value = got / total;
+        else $('bar').removeAttribute('value');
+        marks.push([last, got]);
+        while (marks.length > 2 && last - marks[0][0] > 8000) marks.shift();
+        const speed = (got - marks[0][1]) / ((last - marks[0][0]) / 1000);
+        $('state').textContent = total
+          ? `${Math.floor((got / total) * 100)} % (${size(got)} de ${size(total)}${left((total - got) / speed)})`
+          : `${size(got)} descargados`;
+      });
+      awake.pause();
+      $('bar').hidden = true;
+      $('state').textContent = `Descargado (${size(file.size)}). Pulsa «Guardar en el iPhone» y luego «Descargar». Quedará en Archivos → Descargas.`;
+      $('save').href = URL.createObjectURL(file);
+      $('save').download = data.name;
+      $('save').hidden = false;
+      $('stop').textContent = 'Terminar';
+    } catch (error) {
+      if (signal.aborted) return;
+      awake.pause();
+      $('state').textContent = error?.name === 'QuotaExceededError'
+        ? 'No cabe: libera espacio en el iPhone y prueba otra vez.'
+        : `No se ha podido descargar (${error?.message || error}).`;
+      $('stop').textContent = 'Volver';
+    }
+  };
+}
+</script>
+</body>
+</html>

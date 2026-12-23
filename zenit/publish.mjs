@@ -265,6 +265,31 @@ if (process.argv[2] === '--teles') {
     process.exit(0);
 }
 
+// iPhone: `publish.mjs --iphone <carpeta>` sube la web a iphone/ en R2 (la sirve iphone/worker.js). No toca las apps ni el panel.
+if (process.argv[2] === '--iphone') {
+    if (!useR2) fail('La app del iPhone necesita los secretos R2_….');
+    const web = process.argv[3];
+    const kinds = {
+        html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json',
+        svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
+    };
+    const files = readdirSync(web, { recursive: true })
+        .map((f) => String(f).replace(/\\/g, '/'))
+        // Por http no hay service worker: sus ficheros sobran.
+        .filter((f) => kinds[f.split('.').pop()] && !/^(ngsw|safety-worker|worker-basic)/.test(f));
+    if (!files.includes('index.html')) fail('No está compilada la interfaz del iPhone.');
+    const send = (file) => r2Put(join(web, file), `iphone/${file}`, kinds[file.split('.').pop()]);
+    const rest = files.filter((f) => f !== 'index.html');
+    for (let i = 0; i < rest.length; i += 8) await Promise.all(rest.slice(i, i + 8).map(send));
+    // El lector de MKV (iphone/src/zenit-mkv.ts), la página de descargar y la de prueba.
+    for (const [file, kind] of [['zenit-mkv.js', kinds.js], ['bajar.html', kinds.html], ['prueba.html', kinds.html]])
+        await r2Put(fileURLToPath(new URL(`iphone/${file}`, import.meta.url)), `iphone/${file}`, kind);
+    // La página va la última: así nunca apunta a algo que aún no está subido.
+    await send('index.html');
+    notice(`Publicada la compilación ${build} para iPhone.`);
+    process.exit(0);
+}
+
 const found = readdirSync(dir).filter((f) => FILES[f]);
 if (!found.length) {
     notice('No hay apps que publicar.');

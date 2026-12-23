@@ -6,6 +6,8 @@
  * Sale arriba a la derecha del vídeo al mover el ratón y mientras está en
  * pausa ("En pausa · si sigues ahora, acabas a las…").
  */
+import { isZenitIphone } from './zenit-iphone';
+
 const BADGE = 'zenit-ends-badge';
 const SHOW_MS = 3500;
 
@@ -23,7 +25,7 @@ export function installEndTimeBadge(): void {
         passive: true,
     });
     const style = document.createElement('style');
-    style.textContent = `.${BADGE}{position:absolute;top:16px;right:16px;z-index:50;padding:8px 14px;border-radius:10px;background:rgba(13,10,24,.78);color:#fff;font:600 15px/1.2 system-ui,-apple-system,Segoe UI,sans-serif;pointer-events:none;opacity:0;transition:opacity .25s}.${BADGE}.on{opacity:1}`;
+    style.textContent = `.${BADGE}{position:absolute;top:16px;right:16px;z-index:50;padding:8px 14px;border-radius:10px;background:rgba(13,10,24,.78);color:#fff;font:600 15px/1.2 system-ui,-apple-system,Segoe UI,sans-serif;pointer-events:none;opacity:0;transition:opacity .25s}.${BADGE}.on{opacity:1}.${BADGE}.small{top:8px;right:auto;left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:8px;font-size:12px;white-space:nowrap}`;
     document.head.append(style);
 
     setInterval(() => {
@@ -48,7 +50,10 @@ export function installEndTimeBadge(): void {
             const end = hhmm(
                 new Date(Date.now() + Math.max(0, duration - video.currentTime) * 1000)
             );
-            badge.textContent = video.paused
+            // En el móvil, corto y arriba en el centro: tapaba los botones.
+            const small = video.offsetWidth < 720 || isZenitIphone();
+            badge.classList.toggle('small', small);
+            badge.textContent = video.paused && !small
                 ? `En pausa · si sigues ahora, acabas a las ${end}`
                 : `Acabas a las ${end}`;
             badge.classList.toggle(

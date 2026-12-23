@@ -9,6 +9,8 @@
  * - Canales ocultos y "Mis categorías": se guardan y se respetan aquí también
  *   (zenit-desktop-lists.ts los aplica a la lista de canales).
  */
+import { zenitApi } from './zenit-phone-db';
+
 export interface Org {
     v: 1;
     at: number;
@@ -97,7 +99,7 @@ export function desktopOrg(): Org {
 }
 
 const parental = () => (window as unknown as { __zenitParental?: Parental }).__zenitParental;
-const db = () => (window as unknown as { electron?: Db }).electron;
+const db = () => zenitApi<Db>();
 
 interface Native {
     pin?: string;

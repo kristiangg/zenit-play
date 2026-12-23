@@ -8,6 +8,7 @@
  * la app (menú de categorías y este mismo apartado de control parental), y
  * también llegan a las teles.
  */
+import { zenitApi } from '../../zenit-phone-db';
 import {
     ChangeDetectionStrategy,
     Component,
@@ -317,7 +318,7 @@ export class ZenitOrganizeSettingsComponent implements OnDestroy {
     async search(value: string): Promise<void> {
         this.query.set(value);
         if (this.channels || this.loading()) return;
-        const api = (window as unknown as { electron?: Db }).electron;
+        const api = zenitApi<Db>();
         const pid = localStorage.getItem('family.playlistId') ?? '';
         if (!api?.dbGetContent || !pid) return;
         this.loading.set(true);

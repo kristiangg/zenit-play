@@ -4,6 +4,7 @@
  * las piezas del ordenador: lo visto (de la sincronización), la ficha de la
  * serie al proveedor y volver a poner la serie arriba en los vistos.
  */
+import { zenitSyncs } from './zenit-phone-db';
 import type { ApplicationRef } from '@angular/core';
 import { PlaylistsService } from '@iptvnator/services';
 import type { Playlist } from '@iptvnator/shared/interfaces';
@@ -18,7 +19,7 @@ const playing = () =>
     );
 
 export function installNewEpisodesDesktop(appRef: ApplicationRef): void {
-    if (!(window as unknown as { electron?: unknown }).electron) return;
+    if (!zenitSyncs()) return;
     let credentials: { serverUrl: string; username: string; password: string } | undefined;
     const run = () =>
         void checkNewEpisodes({

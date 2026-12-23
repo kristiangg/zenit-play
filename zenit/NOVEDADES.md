@@ -6,7 +6,9 @@ Lo que hay bajo «## Próxima versión
 
 - 📺 Zenit Play llega a las teles Samsung y LG. Los pasos, con fotos, están en la guía, en «Tele Samsung o LG».
 - 📱 Zenit Play llega al iPhone y al iPad. Se añade a la pantalla de inicio desde Safari, sin App Store. Los pasos están en la guía, en «iPhone o iPad».
-- [ordenador] 🧹 Fuera la fila «Fuentes usadas recientemente» de Inicio: con una sola lista no servía de nada. También en el móvil y la tablet Android.
+- 🧹 Lo que quitas del historial ya no vuelve a salir, en ninguno de tus aparatos.
+- ▶️ En el ordenador y el móvil, «Seguir viendo» pasa al capítulo siguiente cuando acabas uno, y ya no sale la fila «Fuentes usadas recientemente».
+- 📱 En el móvil y la tablet Android ya tienes tus perfiles, y los mismos favoritos, historial y «Seguir viendo» que en la tele.
 
 ## Compilación 68
 

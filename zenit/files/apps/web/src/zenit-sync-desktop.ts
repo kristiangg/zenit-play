@@ -1,18 +1,28 @@
 /**
- * Zenit Play (Mac y Windows): favoritos, por dónde vas y el historial, los
+ * Zenit Play (Mac, Windows, móvil Android y iPhone): favoritos, por dónde vas y el historial, los
  * mismos que en los Android TV / Fire TV con el mismo usuario.
  *
  * Usa el mismo documento cifrado del panel que la app de la tele
  * (apps/tv/src/zenit/zenit-sync.ts) y lo traduce a la base de datos de la app
- * de escritorio. Cloudflare solo ve texto ilegible.
+ * de escritorio (en el móvil, zenit-phone-db.ts). Cloudflare solo ve texto ilegible.
  */
 import { familyApi } from './family-config';
+import {
+    isZenitPhone,
+    PHONE_RECENT_MAX,
+    type PhoneName,
+    refreshPhone,
+    zenitApi,
+    zenitSyncs,
+} from './zenit-phone-db';
 import { withAppId } from './zenit-app-id';
 import {
     emptyTombs,
     expired,
     forgotten,
+    forgottenHistory,
     mergeTombs,
+    seriesKey,
     type HistoryTombs,
 } from './zenit-history';
 import { familyOpen, familySeal } from './family-crypto';
@@ -208,11 +218,12 @@ interface DesktopDb {
     dbSavePlaybackPosition(playlistId: string, data: Record<string, unknown>): Promise<unknown>;
     dbGetContentByXtreamId(xtreamId: number, playlistId: string, type?: string): Promise<ContentRow | null>;
     dbRemoveRecentItem?(contentId: number, playlistId: string): Promise<unknown>;
+    /** Solo en el móvil: títulos y carátulas de lo que llega (allí no está el catálogo guardado). */
+    zenitNames?(list: PhoneName[]): void;
     dbClearPlaybackPosition?(playlistId: string, contentXtreamId: number, contentType: 'vod' | 'episode'): Promise<unknown>;
 }
 
-const db = (): DesktopDb | undefined =>
-    (window as unknown as { electron?: DesktopDb }).electron;
+const db = () => zenitApi<DesktopDb>();
 
 function readJson<T>(key: string, fallback: T): T {
     try {
@@ -365,8 +376,9 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
     }
     writeJson(posMetaKey, posMeta);
 
-    const recent = ((await api.dbGetRecentItems(pid, { all: true })) ?? []).filter(
-        (r) => r.type === 'movie' || r.type === 'live'
+    const recentRows = (await api.dbGetRecentItems(pid, { all: true })) ?? [];
+    const recent = recentRows.filter(
+        (r) => r.type === 'movie' || r.type === 'live' || r.type === 'series'
     );
     // Lo que había en el historial de este ordenador y ya no está: se ha
     // borrado aquí, así que se apunta para borrarlo en los demás aparatos.
@@ -376,15 +388,21 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
         seen: {},
     });
     const nowIds = new Map(recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
+    // En el móvil solo caben unos cuantos: los que se caen por el final no se han borrado.
+    const oldest =
+        api.zenitNames && recentRows.length >= PHONE_RECENT_MAX
+            ? Math.min(...recentRows.map((r) => time(r.viewed_at)))
+            : 0;
     for (const [id, at] of Object.entries(hist.seen))
-        if (!nowIds.has(id) && at > (hist.tombs.removed[id] ?? 0) && at > hist.tombs.cleared)
+        if (!nowIds.has(id) && at > oldest && at > (hist.tombs.removed[id] ?? 0) && at > hist.tombs.cleared)
             hist.tombs.removed[id] = now;
     hist.tombs = mergeTombs(hist.tombs);
     hist.seen = {};
     for (const [id, at] of nowIds) hist.seen[id] = at;
     writeJson(histKey, hist);
     if (hist.tombs.cleared || Object.keys(hist.tombs.removed).length) doc.tombs = hist.tombs;
-    for (const r of recent.slice(0, HISTORY_MAX)) {
+    // Las series van por sus capítulos («positions»), no como tales.
+    for (const r of recent.filter((one) => one.type !== 'series').slice(0, HISTORY_MAX)) {
         const id = tvId(r.type, r.xtream_id);
         const pos = doc.positions[id];
         doc.history.push({
@@ -408,6 +426,29 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
     return { doc, favorites, recent, positions };
 }
 
+/** Cómo se llama cada cosa del documento (de un capítulo, su serie). */
+function namesOf(doc: SyncDoc): PhoneName[] {
+    const media = [
+        ...Object.values(doc.favorites).map((mark) => mark.media),
+        ...Object.values(doc.positions).map((p) => p.item),
+        ...doc.history.map((p) => p.item),
+    ];
+    return media
+        .filter((item): item is Media => !!item)
+        .map((item) => {
+            const [, , kind, raw] = JSON.parse(item.id) as string[];
+            return kind === 'episode'
+                ? { key: `series:${raw.split(':')[0]}`, title: item.seriesTitle ?? '', poster: item.poster }
+                : { key: `${kind}:${raw}`, title: item.title, poster: item.poster };
+        });
+}
+
+/** Lo empezado en otros aparatos que se pone en los vistos de una vez, como mucho. */
+const STARTED_MAX = 60;
+/** Móvil: los que ya habían entrado antes de esto lo reciben todo una vez. */
+const fillKey = () => `zenit.dsync.fill:${syncUser()}`;
+const needsFill = (api: DesktopDb) => !!api.zenitNames && !localStorage.getItem(fillKey());
+
 /** Lleva al escritorio lo que llega de otros aparatos. */
 async function applyToDesktop(
     api: DesktopDb,
@@ -416,6 +457,7 @@ async function applyToDesktop(
     local: Awaited<ReturnType<typeof localDoc>>
 ): Promise<void> {
     const k = syncUser();
+    api.zenitNames?.(namesOf(merged));
     const favMeta: Record<string, { on: boolean; at: number }> = {};
     const byId = new Map(local.favorites.map((f) => [tvId(f.type, f.xtream_id), f]));
     for (const [id, mark] of Object.entries(merged.favorites)) {
@@ -444,8 +486,22 @@ async function applyToDesktop(
 
     const posMetaKey = `zenit.dsync.pos:${k}`;
     const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
+    // Lo empezado en otro aparato va también a los vistos: «Seguir viendo» sale
+    // de ahí, y el historial compartido no trae las series de Mac, Windows y móvil.
+    const started = new Map<string, { type: string; xid: number; at: number }>();
+    const fill = needsFill(api);
     for (const [id, p] of Object.entries(merged.positions)) {
-        if (!newer(p, local.doc.positions[id])) continue;
+        const news = newer(p, local.doc.positions[id]);
+        if ((news || fill) && !p.reset && !expired(p) && !forgottenHistory(merged.tombs, id, p.updated)) {
+            const [, , kind, raw] = JSON.parse(id) as string[];
+            const type = kind === 'episode' ? 'series' : kind;
+            const xid = Number(raw.split(':')[0]);
+            const done = p.watched || (p.duration > 0 && p.seconds / p.duration > 0.95);
+            const key = tvId(type, xid);
+            if ((type === 'series' || (type === 'movie' && !done)) && p.updated > (started.get(key)?.at ?? 0))
+                started.set(key, { type, xid, at: p.updated });
+        }
+        if (!news) continue;
         const [, , kind, raw] = JSON.parse(id) as string[];
         const duration = Math.round(p.duration || 0);
         const seconds = Math.round(p.reset ? 0 : p.watched && duration ? duration : p.seconds);
@@ -466,6 +522,7 @@ async function applyToDesktop(
                 };
         }
         if (!data) continue;
+        if (api.zenitNames) data['updatedAt'] = new Date(p.updated).toISOString();
         await api.dbSavePlaybackPosition(pid, data).catch(() => undefined);
         posMeta[id] = { s: seconds, u: p.updated, t: p.item.title, p: p.item.poster, st: p.item.seriesTitle };
     }
@@ -478,7 +535,7 @@ async function applyToDesktop(
         const id = tvId(r.type, r.xtream_id);
         const at = time(r.viewed_at);
         const pos = local.doc.positions[id];
-        const gone = expired({ updated: at, item: { kind: r.type }, seconds: pos?.seconds, duration: pos?.duration });
+        const gone = r.type !== 'series' && expired({ updated: at, item: { kind: r.type }, seconds: pos?.seconds, duration: pos?.duration });
         if (forgotten(tombs, id, at) || gone) {
             await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
             dropped.push(id);
@@ -500,20 +557,29 @@ async function applyToDesktop(
     for (const id of dropped) delete hist.seen[id];
     writeJson(histKey, hist);
     const recentAt = new Map(local.recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
-    for (const h of merged.history.slice(0, 40)) {
+    // Una serie quitada aquí o en otro aparato no vuelve por los capítulos que quedan en el historial de la tele.
+    const kept = merged.history.filter((h) => !forgottenHistory(tombs, h.item.id, h.updated));
+    const seen = kept.slice(0, 40).map((h) => {
         const [, , kind, raw] = JSON.parse(h.item.id) as string[];
         const type = kind === 'episode' ? 'series' : kind;
-        const xid = kind === 'episode' ? Number(raw.split(':')[0]) : Number(raw);
+        return { type, xid: Number(kind === 'episode' ? raw.split(':')[0] : raw), at: h.updated };
+    });
+    const more = [...started.values()].sort((a, b) => b.at - a.at).slice(0, STARTED_MAX);
+    for (const { type, xid, at } of [...seen, ...more]) {
         const key = tvId(type, xid);
-        if ((recentAt.get(key) ?? 0) >= h.updated) continue;
+        if ((recentAt.get(key) ?? 0) >= at) continue;
         if (!['live', 'movie', 'series'].includes(type)) continue;
         const content = await api.dbGetContentByXtreamId(xid, pid, type).catch(() => null);
+        // Lo que se pone aquí cuenta ya como visto: si se quita antes de la próxima vez, se nota.
         if (content?.id)
             await api
-                .dbAddRecentItem(content.id, pid, undefined, new Date(h.updated).toISOString())
+                .dbAddRecentItem(content.id, pid, undefined, new Date(at).toISOString())
+                .then(() => (hist.seen[key] = at))
                 .catch(() => undefined);
-        recentAt.set(key, h.updated);
+        recentAt.set(key, at);
     }
+    writeJson(histKey, hist);
+    if (fill) writeJson(fillKey(), 1);
 }
 
 // ---------------------------------------------------------------- panel
@@ -547,6 +613,12 @@ export async function bumpSeriesRecent(seriesId: string): Promise<boolean> {
     const api = db();
     const pid = playlistId();
     if (!api?.dbAddRecentItem || !pid) return false;
+    // La ha quitado del historial y no ha vuelto a verla: no se le pone otra vez.
+    const { tombs } = readJson<{ tombs?: HistoryTombs }>(`zenit.dsync.hist:${syncUser()}`, {});
+    const last = Object.entries(lastPositions ?? {})
+        .filter(([id]) => seriesKey(id) === tvId('series', seriesId))
+        .reduce((max, [, p]) => Math.max(max, p.updated), 0);
+    if (forgotten(tombs, tvId('series', seriesId), last)) return true;
     const content = await api.dbGetContentByXtreamId(Number(seriesId), pid, 'series').catch(() => null);
     if (!content?.id) return false;
     await api.dbAddRecentItem(content.id, pid, undefined, new Date().toISOString());
@@ -598,7 +670,10 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
         // Simkl (si este perfil lo ha vinculado), en segundo plano.
         simklAfterSync(merged as unknown as SimklDoc);
         lastPositions = merged.positions;
-        if (fingerprint(merged) !== fingerprint(local.doc)) await applyToDesktop(api, pid, merged, local);
+        if (fingerprint(merged) !== fingerprint(local.doc) || needsFill(api)) {
+            await applyToDesktop(api, pid, merged, local);
+            refreshPhone();
+        }
         localStorage.setItem('zenit.dsync.user', syncUser());
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
         const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
@@ -668,8 +743,7 @@ async function wipeDesktop(api: DesktopDb, pid: string): Promise<void> {
 
 /** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
 export function installDesktopSync(): void {
-    const w = window as Window & { electron?: unknown };
-    if (!w.electron) return;
+    if (!zenitSyncs()) return;
     // Espera a que se elija perfil («¿Quién está viendo?», zenit-profiles-desktop.ts).
     const first = () =>
         (window as unknown as { __zenitPicking?: boolean }).__zenitPicking
@@ -742,9 +816,27 @@ export function installDesktopSync(): void {
             }));
     });
     let lastFocus = 0;
-    window.addEventListener('focus', () => {
+    const back = () => {
         if (Date.now() - lastFocus < 10 * 60_000) return;
         lastFocus = Date.now();
+        void syncDesktop();
+    };
+    window.addEventListener('focus', back);
+    if (isZenitPhone()) syncOnLeave(back);
+}
+
+/**
+ * El móvil cierra la app en cuanto se sale de ella: lo que se acaba de ver se
+ * manda al salir (una sola vez, y solo si se ha visto algo).
+ */
+function syncOnLeave(back: () => void): void {
+    let watched = false;
+    for (const name of ['pause', 'ended', 'emptied'])
+        document.addEventListener(name, () => (watched = true), true);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) return back();
+        if (!watched) return;
+        watched = false;
         void syncDesktop();
     });
 }
