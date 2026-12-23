@@ -319,6 +319,8 @@ final class ZenitVideo {
 
     /** Película o serie que falló y se ha abierto (o se abre ya) en modo compatible. */
     private String safeTried;
+    /** Por qué falló la primera vez el vídeo de safeTried. */
+    private int deviceCode;
     /** Código del último fallo de Media3 (la página lo enseña para saber qué pasó). */
     private int lastCode;
 
@@ -353,15 +355,18 @@ final class ZenitVideo {
         }
         if (!target.equals(safeTried)) {
             safeTried = target;
+            deviceCode = error.errorCode;
             final long at = Math.max(0, failed.getCurrentPosition());
             final boolean play = failed.getPlayWhenReady();
             send("safe");
-            // Fuera de la llamada de ExoPlayer: soltarlo aquí dentro no es seguro.
-            handler.post(() -> {
+            // Con un momento de espera: al fallar se ha colgado con el servidor, pero si
+            // se vuelve a llamar enseguida hay proveedores que aún cuentan la conexión
+            // anterior y rechazan la nueva (2004), que tapaba el fallo de verdad.
+            handler.postDelayed(() -> {
                 if (released || player != failed) return; // ya se ve otra cosa
                 load(target, false, at > 0 ? at : startMs);
                 if (!play && player != null) player.pause();
-            });
+            }, target.startsWith("file://") ? 0 : REJECTED_WAIT_MS);
             return;
         }
         if (isAudioOutput(error.errorCode) || target.startsWith("file://")) {
@@ -408,6 +413,8 @@ final class ZenitVideo {
      * El servidor contesta con un error a una película o serie. Se pide otra
      * vez, tras un momento, como la pide VLC. Si tampoco y a VLC sí se la da,
      * se abre en VLC / MX Player; si no, sigue el «Reconectando…» de siempre.
+     * Si antes ya había fallado por el aparato, va a VLC sin preguntar: es donde
+     * tenía que acabar, y el rechazo suele ser por la conexión que se acaba de soltar.
      */
     private void rejected(PlaybackException error) {
         final String target = url;
@@ -428,6 +435,7 @@ final class ZenitVideo {
             }, REJECTED_WAIT_MS);
             return;
         }
+        if (target.equals(safeTried) && openedOutside(target, "codec")) return;
         new Thread(() -> {
             final boolean ok = served(target, VLC_AGENT);
             handler.post(() -> {
@@ -481,31 +489,36 @@ final class ZenitVideo {
             sendError(code);
             return;
         }
-        boolean local = target.startsWith("file://");
-        if (!local && !target.equals(externalTried)) {
-            long at = player == null ? startMs : Math.max(0, player.getCurrentPosition());
-            if (at <= 0) at = startMs;
-            for (String[] app : EXTERNAL) {
-                if (!openExternal(app[0], target, at)) continue;
-                externalTried = target;
-                Map<String, Object> extra = new LinkedHashMap<>();
-                extra.put("app", app[1]);
-                extra.put("why", why);
-                send("external", extra);
-                // Fuera de la llamada de ExoPlayer: soltarlo aquí dentro no es seguro.
-                handler.post(() -> {
-                    if (target.equals(url)) stop();
-                });
-                return;
-            }
-        }
+        if (openedOutside(target, why)) return;
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("message", code);
         extra.put("unplayable", why);
         if (lastCode != 0) extra.put("code", lastCode);
         if (lastHttp != 0) extra.put("http", lastHttp);
+        if (deviceCode != 0 && url != null && url.equals(safeTried)) extra.put("device", deviceCode);
         if ("audio".equals(why)) send("noaudio", extra); // el vídeo sigue, sin sonido
         else send("error", extra);
+    }
+
+    /** Lo abre en VLC / MX Player, por donde iba; false si no hay ninguno o ya se intentó. */
+    private boolean openedOutside(String target, String why) {
+        if (target.startsWith("file://") || target.equals(externalTried)) return false;
+        long at = player == null ? startMs : Math.max(0, player.getCurrentPosition());
+        if (at <= 0) at = startMs;
+        for (String[] app : EXTERNAL) {
+            if (!openExternal(app[0], target, at)) continue;
+            externalTried = target;
+            Map<String, Object> extra = new LinkedHashMap<>();
+            extra.put("app", app[1]);
+            extra.put("why", why);
+            send("external", extra);
+            // Fuera de la llamada de ExoPlayer: soltarlo aquí dentro no es seguro.
+            handler.post(() -> {
+                if (target.equals(url)) stop();
+            });
+            return true;
+        }
+        return false;
     }
 
     private boolean openExternal(String pkg, String target, long atMs) {
@@ -790,6 +803,7 @@ final class ZenitVideo {
         extra.put("message", message == null ? "error" : message);
         if (lastCode != 0) extra.put("code", lastCode);
         if (lastHttp != 0) extra.put("http", lastHttp);
+        if (deviceCode != 0 && url != null && url.equals(safeTried)) extra.put("device", deviceCode);
         send("error", extra);
     }
 
