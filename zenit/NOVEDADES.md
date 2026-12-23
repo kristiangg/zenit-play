@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+## Compilación 56
+
 - 📺 Arreglado: con algunas cuentas no se veían los canales de televisión en el móvil y la tablet Android (las películas y series sí). El mismo arreglo está en Mac y Windows.
 - 🔄 El aviso de versión nueva sale cada vez que abres la app hasta que actualices o pulses «Más tarde» (entonces espera un día). Antes, si cerrabas la app sin tocarlo, no volvía a salir en 24 horas.
 
