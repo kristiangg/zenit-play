@@ -1584,13 +1584,14 @@ index abf0b4c..94a1022 100644
          try {
              hls = /\.m3u8$/i.test(new URL(url).pathname);
 diff --git a/libs/tv/data-access/src/provider-gateway.ts b/libs/tv/data-access/src/provider-gateway.ts
-index f66a15a..c11035b 100644
+index f66a15a..de5f299 100644
 --- a/libs/tv/data-access/src/provider-gateway.ts
 +++ b/libs/tv/data-access/src/provider-gateway.ts
-@@ -25,6 +25,13 @@ let webOs: WebOsDeviceService | undefined;
+@@ -25,7 +25,19 @@ let webOs: WebOsDeviceService | undefined;
   * Another shell (for example Android TV) adds its locator here.
   */
  export function deviceServiceLocator(): DeviceServiceLocator | undefined {
+-    if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
 +    // Zenit Play: en Android TV / Fire TV, el backend Java de la app.
 +    const zenit =
 +        typeof window === 'undefined'
@@ -1598,9 +1599,15 @@ index f66a15a..c11035b 100644
 +            : (window as unknown as { __zenitDeviceService?: DeviceServiceLocator })
 +                  .__zenitDeviceService;
 +    if (zenit) return zenit;
-     if (hasLunaBus()) return (webOs ??= new WebOsDeviceService());
++    // Zenit Play: abierta como página (Media Station X) no hay servicio propio en
++    // la LG, aunque su bus sí esté; se pregunta al proveedor directamente.
++    const hosted =
++        typeof location !== 'undefined' && /^https?:$/.test(location.protocol);
++    if (hasLunaBus() && !hosted)
++        return (webOs ??= new WebOsDeviceService());
      return undefined;
  }
+ 
 diff --git a/libs/tv/data-access/src/storage.ts b/libs/tv/data-access/src/storage.ts
 index a741775..fa6696b 100644
 --- a/libs/tv/data-access/src/storage.ts
