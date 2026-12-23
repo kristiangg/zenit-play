@@ -53,7 +53,10 @@ function translateTextNode(node: Text): void {
             node.data = 'es';
         return;
     }
-    const next = translate(node.data);
+    let next = translate(node.data);
+    // En las tarjetas bajas de «Seguir viendo» no cabe la hora a la que acabas.
+    if (next && parent.className === 'resume-position' && parent.closest('[data-rail="continue"]'))
+        next = next.split(' · acabas ')[0];
     if (next !== null && next !== node.data) node.data = next;
 }
 
