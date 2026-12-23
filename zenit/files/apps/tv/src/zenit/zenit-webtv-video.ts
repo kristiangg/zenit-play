@@ -15,6 +15,7 @@
  *   puede no verlos todos. «Buscar otros audios» vuelve a abrir ESE canal en
  *   .ts con AVPlay; los demás canales siguen como siempre.
  */
+import { fromMsx, openInMsx } from './zenit-msx';
 import {
     isProviderUrl,
     netToast,
@@ -168,8 +169,8 @@ function probe(): string {
     const inside = window.top === window ? '' : ', dentro de otra';
     const parts = avplay()
         ? `AVPlay sí: ${avNote || 'sin usar'}`
-        : `sin AVPlay: ${Object.keys(w.webapis ?? {}).join(' ')}`;
-    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${inside}, ${parts}`;
+        : 'sin AVPlay';
+    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${inside}, ${parts}, msx ${fromMsx() ? 'sí' : 'no'}`;
 }
 
 function report(type: string, more: Record<string, unknown> = {}): void {
@@ -653,12 +654,16 @@ const file = {
     loading: false,
     failures: 0,
     note: '',
+    failed: false,
 };
+/** El servidor no deja leer los ficheros: se sabe desde la primera película. */
+let noRead = false;
 const readable = () => file.mkv?.tracks.filter((t) => t.readable) ?? [];
 
 function resetFile(url: string): void {
     file.turn += 1;
     file.real = '';
+    file.failed = false;
     Object.assign(file, {
         url,
         mkv: undefined,
@@ -780,6 +785,8 @@ async function serverSubs(url: string): Promise<ServerSubtitles | string> {
 function searchFile(): void {
     const { url, turn } = file;
     if (!url || file.note || lg.subs.length) return;
+    // Este servidor ya ha dicho que no: ni se le pregunta otra vez, ni se hace esperar.
+    if (noRead && fromMsx() && !avplay()) return;
     file.note = 'mirando el fichero…';
     let server = '';
     serverSubs(url)
@@ -798,8 +805,9 @@ function searchFile(): void {
             file.note = `${server}${mkv.kind}: ${all.join(', ') || 'sin subtítulos'}`;
         })
         .catch((error: Error) => {
-            if (turn === file.turn)
-                file.note = `${server}fichero: ${error.message || error.name}`;
+            if (turn !== file.turn) return;
+            file.note = `${server}fichero: ${error.message || error.name}`;
+            file.failed = noRead = true;
         })
         .then(() => turn === file.turn && pageTracks());
 }
@@ -1086,6 +1094,15 @@ function wantsAvPlay(kind: string, url: string): boolean {
     return kind === 'live' ? wide.has(url) : /\/(movie|series)\//i.test(url);
 }
 
+/** Lo que se está viendo, como sale en pantalla (serie y capítulo). */
+function titleNow(): string {
+    const box = document.querySelector('.native-player .player-bottom');
+    const texts = ['h1', 'h1 ~ p:not(.player-source-name):not([role])'].map(
+        (part) => box?.querySelector(part)?.textContent?.trim() || ''
+    );
+    return texts.filter(Boolean).join(' · ') || 'Zenit Play';
+}
+
 /** El vídeo de ahora va por AVPlay y no por el <video>. */
 let native = false;
 
@@ -1129,6 +1146,7 @@ export function installWebTvVideo(samsung: boolean): void {
         released: () => {
             native = false;
         },
+        withSubs: () => withSubs(),
         search: () => {
             const el = page();
             const url = live.item;
@@ -1147,6 +1165,29 @@ export function installWebTvVideo(samsung: boolean): void {
             };
         },
     });
+    const withSubs = () => {
+        const el = page();
+        const { url } = file;
+        const id = live.id;
+        if (!samsung || native || avplay() || !fromMsx() || !el || !url || !id)
+            return null;
+        if (!file.failed && !noRead) return null;
+        return () => {
+            const prefs = subsPrefs();
+            const job = {
+                url: tvRewrite(url),
+                id,
+                title: titleNow(),
+                seconds: el.currentTime || 0,
+                audio:
+                    htmlAudio(el).filter((t) => t.enabled)[0]?.language || '',
+                subs: prefs.subLang || 'es',
+            };
+            el.pause();
+            netToast('Abriendo con subtítulos…', 6000);
+            void openInMsx(job).then((left) => left || void el.play());
+        };
+    };
     tv().__zenitPlayer = {
         inline: true,
         current: (kind: string, url: string, id?: string) => {

@@ -259,6 +259,8 @@ if (process.argv[2] === '--teles') {
             )
     );
     for (const file of files) await r2Put(join(web, file), `teles/${file}`, kinds[file.split('.').pop()]);
+    // El puente con el reproductor de Media Station X (subtítulos en Samsung).
+    await r2Put(fileURLToPath(new URL('../teles/msx/puente.html', import.meta.url)), 'teles/msx/puente.html', 'text/html');
     notice(`Publicada la compilación ${build} para teles Samsung y LG.`);
     process.exit(0);
 }

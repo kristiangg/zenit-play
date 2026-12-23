@@ -50,6 +50,7 @@ import { installOrg } from './zenit-org';
 import { installProfilesTv } from './zenit-profiles-tv';
 import { installRemote } from './zenit-remote';
 import { installWebTv, isWebTv, providerRequest } from './zenit-webtv';
+import { backFromMsx } from './zenit-msx';
 import { installWebTvVideo } from './zenit-webtv-video';
 import { installSportsTv } from './zenit-sports-tv';
 import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
@@ -437,6 +438,7 @@ export async function zenitStart(): Promise<void> {
             installNoticesTv();
             installKidsTimeTv();
             showExpiryWarning();
+            if (isWebTv()) await backFromMsx();
             void reportExpiry(getFamilyToken()).catch(() => undefined);
             return;
         } catch (error) {

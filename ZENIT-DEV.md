@@ -286,7 +286,14 @@ Por hacer (cuando el dueño avise, no antes):
   el servidor no contesta). Desde la 59, antes se piden los subtítulos sueltos que sacan muchos paneles Xtream:
   `/subtitle/usuario/clave/N/ID.srt` (N = 0, 1, 2…; película o capítulo), petición normal, sin gastar conexión; el idioma
   se adivina por el texto. Si no hay, trozos del fichero y, si no, trozos en la dirección a la que salta el servidor.
-  `webapis.js` sí carga (28 cosas) pero sin AVPlay o AVPlay falla: el aviso del menú dice cuál de las dos.
+  Compilación 59 (fotos): el servidor no tiene los sueltos (404), no deja trozos ni con salto, y `webapis.js` carga sin AVPlay.
+- **«Ver con subtítulos»** (desde la 60, solo Samsung entrando por Media Station X): `zenit-msx.ts` apunta en `localStorage`
+  qué película es y por dónde va, avisa al Worker (`/msx/vuelvo`, 45 s, sin datos) y hace `history.back()`. Media Station X
+  vuelve a pedir `abrir.json`, que entonces trae `ready` → `teles/msx/puente.html` (plugin, lo sube `publish.mjs --teles`):
+  abre el vídeo con el reproductor de Media Station X (AVPlay), elige pistas (`tizen:track:text`) y al salir vuelve a Zenit
+  con la posición (`backFromMsx`). El botón sale solo si la página trae `?msx=1`, que lo pone el Worker nuevo: si no se ha
+  publicado, nada cambia. En teles de 2025+ (Chromium 115+) el plugin puede no ver ese `localStorage`: SIN comprobar.
+  Documentación de Media Station X: github.com/benzac-de/msx-knowledge-base. Probado solo con una imitación.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

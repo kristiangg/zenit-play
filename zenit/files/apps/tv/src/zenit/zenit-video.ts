@@ -713,14 +713,20 @@ interface WebTvHooks {
     released(): void;
     /** Canal que puede traer más audios de los que ve el <video>. */
     search(): (() => void) | null;
+    /** Película que se puede abrir en otro reproductor que sí pone subtítulos. */
+    withSubs(): (() => void) | null;
 }
 let hooks: WebTvHooks | undefined;
 
 export function setTracks(audio: AudioTrack[], subs: SubTrack[]): void {
     const now = JSON.stringify([audio, subs]);
     if (now === JSON.stringify([st.audio, st.subs])) {
-        const note = audioDialog?.body.querySelector('.zenit-tracks-note');
+        const box = audioDialog?.body;
+        const note = box?.querySelector('.zenit-tracks-note');
         if (note) note.textContent = tracksNote();
+        // Las pistas son las mismas, pero ya se sabe que hace falta el otro reproductor.
+        if (audioDialog?.kind === 'subs' && hooks?.withSubs() && !box?.querySelector('[data-zenit-track="msx"]'))
+            refreshAudioDialog();
         return;
     }
     st.audio = audio;
@@ -754,7 +760,23 @@ function refreshSubsDialog(body: HTMLElement, close: () => void): void {
     });
     body.append(off);
     if (keep === 'off' || (!keep && none)) off.focus();
-    if (!tracks.length) {
+    const other = tracks.length ? null : hooks?.withSubs();
+    if (other) {
+        const b = document.createElement('button');
+        b.className = 'zenit-catchup-item';
+        b.setAttribute('data-zenit-track', 'msx');
+        b.textContent = '💬 Ver con subtítulos';
+        b.addEventListener('click', () => {
+            close();
+            other();
+        });
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent =
+            'Se abre en el reproductor de Media Station X, por donde ibas. Tarda unos segundos. Pulsa Atrás para volver a Zenit Play.';
+        body.append(b, p);
+        b.focus();
+    } else if (!tracks.length) {
         const p = document.createElement('p');
         p.className = 'muted';
         p.textContent = st.subs.length

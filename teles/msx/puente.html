@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<!--
+  Puente entre Zenit Play y Media Station X (Samsung).
+
+  Samsung no da su reproductor (AVPlay, el que enseña subtítulos) a una página
+  abierta desde Media Station X, pero Media Station X sí lo tiene. Cuando
+  alguien pulsa «Ver con subtítulos», Zenit apunta aquí dentro de la tele
+  (localStorage) qué película es, vuelve atrás a Media Station X y este plugin
+  se la da a su reproductor. Al salir, apunta por dónde iba y vuelve a Zenit.
+
+  Nada de esto pasa por internet: la dirección del vídeo no sale de la tele.
+  ES5 a propósito: hay teles antiguas.
+-->
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>Zenit Play</title>
+        <script src="//msx.benzac.de/js/tvx-plugin.min.js"></script>
+        <script>
+            var JOB = 'zenit.msx.ver';
+            var DONE = 'zenit.msx.visto';
+            var MAX_AGE_MS = 3 * 60 * 1000;
+            var HOME = 'link:http://' + location.host + '/?msx=1';
+            var NAMES = {
+                es: 'Español', en: 'Inglés', fr: 'Francés', de: 'Alemán', it: 'Italiano', pt: 'Portugués',
+                ca: 'Catalán', eu: 'Euskera', gl: 'Gallego', ja: 'Japonés', ko: 'Coreano', he: 'Hebreo', ar: 'Árabe'
+            };
+            var CODES = {
+                spa: 'es', esp: 'es', esl: 'es', esa: 'es', eng: 'en', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de',
+                ita: 'it', por: 'pt', cat: 'ca', baq: 'eu', eus: 'eu', glg: 'gl', jpn: 'ja', kor: 'ko', heb: 'he', ara: 'ar'
+            };
+            var job = null;
+            var last = null;
+            var leaving = false;
+            var chosen = false;
+            var hidden = false;
+
+            function run(action, data) {
+                TVXInteractionPlugin.executeAction(action, data);
+            }
+            function lang(code) {
+                code = String(code || '').toLowerCase().split('-')[0].replace(/[^a-z]/g, '');
+                return CODES[code] || code;
+            }
+            function trackLang(track) {
+                var info = track.info || {};
+                return lang(info.track_lang || info.language);
+            }
+            function name(track, n) {
+                var code = trackLang(track);
+                return NAMES[code] || (code && code !== 'und' ? code : 'Pista ' + n);
+            }
+            function take() {
+                try {
+                    var saved = JSON.parse(localStorage.getItem(JOB) || 'null');
+                    localStorage.removeItem(JOB);
+                    return saved && saved.url && Math.abs(new Date().getTime() - saved.at) < MAX_AGE_MS ? saved : null;
+                } catch (e) {
+                    return null;
+                }
+            }
+            function note(state, ended) {
+                if (!job || !state || !(state.position > 0 || ended)) return;
+                last = { id: job.id, seconds: state.position, duration: state.duration || 0, ended: !!ended, at: new Date().getTime() };
+                try {
+                    localStorage.setItem(DONE, JSON.stringify(last));
+                } catch (e) {}
+            }
+            function position(then) {
+                TVXInteractionPlugin.requestData('video', function (data) {
+                    var video = (data && data.video) || {};
+                    note(video.data);
+                    if (then) then();
+                });
+            }
+            function leave() {
+                if (leaving) return;
+                leaving = true;
+                var gone = false;
+                var go = function () {
+                    if (gone) return;
+                    gone = true;
+                    run('quiet');
+                    // Un momento para que suelte el vídeo: la lista solo deja ver una cosa a la vez.
+                    setTimeout(function () {
+                        run(HOME);
+                    }, 300);
+                };
+                position(go);
+                setTimeout(go, 1500);
+            }
+            function tracks(then) {
+                TVXInteractionPlugin.requestPlayerResponse('tizen:info', function (data) {
+                    var tizen = data && data.response && data.response.tizen;
+                    var info = (tizen && tizen.info) || {};
+                    var all = info.tracks || {};
+                    var now = info.stream || {};
+                    then({
+                        text: all.text || [],
+                        audio: all.audio || [],
+                        textNow: now.text ? now.text.index : -1,
+                        audioNow: now.audio ? now.audio.index : -1
+                    });
+                });
+            }
+            function setText(index) {
+                hidden = false;
+                run('player:commit:message:tizen:track:text:' + index);
+            }
+            /** Al empezar: el audio que se estaba oyendo y los subtítulos de Ajustes. */
+            function choose(attempt) {
+                tracks(function (t) {
+                    // Alguna tele tarda un poco en dar todas las pistas.
+                    if (!t.text.length && attempt < 3) {
+                        setTimeout(function () {
+                            choose(attempt + 1);
+                        }, 1500);
+                        return;
+                    }
+                    var i;
+                    if (job.audio)
+                        for (i = 0; i < t.audio.length; i++)
+                            if (trackLang(t.audio[i]) === lang(job.audio)) {
+                                if (t.audio[i].index !== t.audioNow) run('player:commit:message:tizen:track:audio:' + t.audio[i].index);
+                                break;
+                            }
+                    if (!t.text.length) {
+                        run('info:Este vídeo no trae subtítulos que se puedan poner en esta tele. Pulsa Atrás para volver a Zenit Play.');
+                        return;
+                    }
+                    var fit = [];
+                    for (i = 0; i < t.text.length; i++) if (trackLang(t.text[i]) === lang(job.subs)) fit.push(t.text[i]);
+                    // Varios del mismo idioma suelen ser «forzados» y completos: que elija la persona.
+                    if (fit.length === 1) setText(fit[0].index);
+                    else if (t.text.length === 1) setText(t.text[0].index);
+                    else run('panel:request:interaction:pistas');
+                });
+            }
+            function panel(t) {
+                var items = [];
+                var add = function (label, on, icon, action) {
+                    items.push({ type: 'control', layout: '0,0,8,1', icon: icon, label: label, extensionIcon: on ? 'check' : 'blank', focus: on, action: action });
+                };
+                var i;
+                add('Sin subtítulos', hidden || t.textNow < 0, 'subtitles', '[back|interaction:commit:message:sin]');
+                for (i = 0; i < t.text.length; i++)
+                    add('Subtítulos: ' + name(t.text[i], i + 1), !hidden && t.text[i].index === t.textNow, 'subtitles',
+                        '[back|interaction:commit:message:texto-' + t.text[i].index + ']');
+                for (i = 0; i < t.audio.length; i++)
+                    add('Audio: ' + name(t.audio[i], i + 1), false, 'audiotrack',
+                        '[back|player:commit:message:tizen:track:audio:' + t.audio[i].index + ']');
+                return { headline: 'Audio y subtítulos', cache: false, template: { type: 'control', layout: '0,0,8,1' }, items: items };
+            }
+            function play() {
+                run('playlist:data', {
+                    items: [
+                        {
+                            type: 'default',
+                            layout: '0,0,3,3',
+                            title: job.title || 'Zenit Play',
+                            playerLabel: job.title || 'Zenit Play',
+                            action: 'video:' + job.url,
+                            properties: {
+                                'resume:position': job.seconds > 5 ? String(Math.floor(job.seconds)) : 'none',
+                                'button:content:icon': 'subtitles',
+                                'button:content:action': 'panel:request:interaction:pistas',
+                                'tizen:start': 'interaction:commit:message:empieza',
+                                'trigger:back': 'interaction:commit:message:salir',
+                                'trigger:end': 'interaction:commit:message:fin'
+                            }
+                        }
+                    ]
+                });
+                setInterval(function () {
+                    if (!leaving) position();
+                }, 10000);
+            }
+            function Handler() {
+                this.init = function () {};
+                this.ready = function () {
+                    job = take();
+                    if (job) play();
+                    else run(HOME);
+                };
+                this.handleEvent = function (data) {
+                    if (data.event === 'video:stop' || data.event === 'video:pause') note(data.data);
+                };
+                this.handleData = function (data) {
+                    var message = String((data && data.message) || '');
+                    if (!job) return run(HOME);
+                    if (message === 'empieza') {
+                        if (!chosen) choose(0);
+                        chosen = true;
+                    } else if (message === 'sin') {
+                        hidden = true;
+                        run('player:commit:message:tizen:subtitle:silent:true');
+                    } else if (message.indexOf('texto-') === 0) setText(message.slice(6));
+                    else if (message === 'salir') leave();
+                    else if (message === 'fin') {
+                        note({ position: last ? last.duration : 0, duration: last ? last.duration : 0 }, true);
+                        leaving = true;
+                        run(HOME);
+                    }
+                };
+                this.handleRequest = function (id, data, callback) {
+                    if (id === 'pistas')
+                        tracks(function (t) {
+                            callback(panel(t));
+                        });
+                    else callback(null);
+                };
+            }
+            TVXPluginTools.onReady(function () {
+                TVXInteractionPlugin.setupHandler(new Handler());
+                TVXInteractionPlugin.init();
+            });
+        </script>
+    </head>
+    <body></body>
+</html>

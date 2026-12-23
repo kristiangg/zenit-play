@@ -21,6 +21,10 @@ const json = (value) =>
     headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-cache" },
   });
 
+/** Apunta 45 segundos que esta casa vuelve a Media Station X. No se guarda nada más. */
+const back = (request) =>
+  new Request(`https://verzenit.com/msx/vuelvo/${encodeURIComponent(request.headers.get("cf-connecting-ip") || "")}`);
+
 export default {
   async fetch(request, env) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
@@ -31,12 +35,26 @@ export default {
       return json({ name: "Zenit Play", version: "1.0.0", parameter: `content:${protocol}//${host}/msx/abrir.json`, welcome: "none" });
     // Se abre sola; la página de debajo es lo que queda si alguien pulsa Cancelar en el aviso de Media Station X.
     if (pathname === "/msx/abrir.json") {
-      const action = `link:http://${host}/`;
+      // «Ver con subtítulos» (Samsung): Zenit acaba de avisar de que vuelve aquí a por el
+      // reproductor de la tele. El plugin lee dentro de la tele qué película es; por aquí no pasa.
+      if (await globalThis.caches?.default?.match(back(request)))
+        return json({
+          headline: "Zenit Play",
+          cache: false,
+          ready: { action: `interaction:load:http://${host}/msx/puente.html` },
+          pages: [{ items: [{ type: "button", layout: "3,2,6,1", label: "Volver a Zenit Play", action: `link:http://${host}/?msx=1` }] }],
+        });
+      // «msx=1»: así Zenit sabe que se ha entrado por Media Station X y que puede volver.
+      const action = `link:http://${host}/?msx=1`;
       const items = [
         { type: "button", layout: "3,2,6,1", label: "Abrir Zenit Play", action },
         { type: "space", layout: "1,3,10,2", text: "Para que no pregunte cada vez: en los ajustes de Media Station X (Settings), pon Validate Links en No." },
       ];
       return json({ headline: "Zenit Play", action, pages: [{ items }] });
+    }
+    if (pathname === "/msx/vuelvo") {
+      await globalThis.caches?.default?.put(back(request), new Response("1", { headers: { "cache-control": "max-age=45" } }));
+      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
     }
 
     let name;
