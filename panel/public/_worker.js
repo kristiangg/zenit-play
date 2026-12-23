@@ -1387,6 +1387,7 @@ async function showLine(env, chat, msg, id) {
     activity ? `\n${activity}` : "",
   ].filter(Boolean).join("\n");
   const rows = [
+    [["📋 Datos de la cuenta para el cliente", `wd:${id}`]],
     [["⏩ Extender", `e:${id}`], ["📝 Nota", `cn:${id}`]],
     [["✏️ Cambiar usuario", `cu:${id}`], ["🔑 Cambiar contraseña", `cp:${id}`]],
     [["✏️🔑 Cambiar usuario y contraseña", `cb:${id}`]],
@@ -1605,6 +1606,29 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
   await say(env, chat, datos);
   await say(env, chat, enlaces);
   await say(env, chat, regalo);
+}
+
+// «¿Cuál era mi usuario y contraseña?»: un solo mensaje listo para reenviar, sin nada interno (plan, nota, conexión).
+async function sendAccountData(env, chat, l) {
+  const exp = Number(l.exp_date);
+  const left = daysLeft(l);
+  const conns = Number(l.max_connections) || 1;
+  // Con menos de 2 días (pruebas) importa la hora; si no, basta el día.
+  const when = !exp ? "" : left < 2 ? fmtDate(exp) : fmtDate(exp).split(",")[0];
+  const caduca = !exp ? "📅 Sin fecha de caducidad" : left < 0 ? `📅 Caducó el: <b>${when}</b>` : `📅 Caduca el: <b>${when}</b> (te quedan ${leftText(l)})`;
+  if (String(l.enabled) === "0" || String(l.admin_enabled) === "0")
+    await say(env, chat, "⚠️ Ojo: esta cuenta está <b>desactivada</b>, con estos datos no podrá entrar hasta que la actives.");
+  await say(env, chat, [
+    "📋 <b>Estos son los datos de tu cuenta</b>",
+    "",
+    `👤 Usuario: <code>${esc(l.username)}</code>`,
+    `🔑 Contraseña: <code>${esc(l.password)}</code>`,
+    "<i>(respeta mayúsculas y minúsculas)</i>",
+    "",
+    caduca,
+    `📺 Aparatos a la vez: <b>${conns}</b>`,
+    String(l.is_adult) === "1" ? `🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>` : null,
+  ].filter((x) => x !== null).join("\n"));
 }
 
 function clientGift(renew) {
@@ -1933,6 +1957,7 @@ async function onButton(env, chat, msg, data) {
     }
     return showMenu(env, chat, null);
   }
+  if (a === "wd") return sendAccountData(env, chat, await xmLine(env, b));
   if (a === "wm" || a === "wr") {
     const l = await xmLine(env, b);
     return sendClientMessages(env, chat, l.username, l.password, Number(l.exp_date), a === "wr" ? "renew" : "new");

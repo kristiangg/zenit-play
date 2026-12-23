@@ -135,6 +135,8 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
    vuelve a publicar. Desde ese momento el bot solo te obedece a ti.
 
 **Mensajes para el cliente** (reenvíalos con «Ocultar remitente»):
+- Si te pregunta cuál era su usuario y contraseña: en su ficha, **📋 Datos de la cuenta para el cliente**. Un solo mensaje con
+  usuario, contraseña, caducidad, aparatos a la vez y, si tiene canales xxx, el PIN. No lleva el plan ni la nota.
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
   ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app, enlaces (canal,
