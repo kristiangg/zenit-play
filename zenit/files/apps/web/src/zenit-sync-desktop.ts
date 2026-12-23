@@ -440,6 +440,12 @@ function namesOf(doc: SyncDoc): PhoneName[] {
         });
 }
 
+/** Lo empezado en otros aparatos que se pone en los vistos de una vez, como mucho. */
+const STARTED_MAX = 60;
+/** Móvil: los que ya habían entrado antes de esto lo reciben todo una vez. */
+const fillKey = () => `zenit.dsync.fill:${syncUser()}`;
+const needsFill = (api: DesktopDb) => !!api.zenitNames && !localStorage.getItem(fillKey());
+
 /** Lleva al escritorio lo que llega de otros aparatos. */
 async function applyToDesktop(
     api: DesktopDb,
@@ -477,8 +483,22 @@ async function applyToDesktop(
 
     const posMetaKey = `zenit.dsync.pos:${k}`;
     const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
+    // Lo empezado en otro aparato va también a los vistos: «Seguir viendo» sale
+    // de ahí, y el historial compartido no trae las series de Mac, Windows y móvil.
+    const started = new Map<string, { type: string; xid: number; at: number }>();
+    const fill = needsFill(api);
     for (const [id, p] of Object.entries(merged.positions)) {
-        if (!newer(p, local.doc.positions[id])) continue;
+        const news = newer(p, local.doc.positions[id]);
+        if ((news || fill) && !p.reset && !expired(p)) {
+            const [, , kind, raw] = JSON.parse(id) as string[];
+            const type = kind === 'episode' ? 'series' : kind;
+            const xid = Number(raw.split(':')[0]);
+            const done = p.watched || (p.duration > 0 && p.seconds / p.duration > 0.95);
+            const key = tvId(type, xid);
+            if ((type === 'series' || (type === 'movie' && !done)) && p.updated > (started.get(key)?.at ?? 0))
+                started.set(key, { type, xid, at: p.updated });
+        }
+        if (!news) continue;
         const [, , kind, raw] = JSON.parse(id) as string[];
         const duration = Math.round(p.duration || 0);
         const seconds = Math.round(p.reset ? 0 : p.watched && duration ? duration : p.seconds);
@@ -534,20 +554,24 @@ async function applyToDesktop(
     for (const id of dropped) delete hist.seen[id];
     writeJson(histKey, hist);
     const recentAt = new Map(local.recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
-    for (const h of merged.history.slice(0, 40)) {
+    const seen = merged.history.slice(0, 40).map((h) => {
         const [, , kind, raw] = JSON.parse(h.item.id) as string[];
         const type = kind === 'episode' ? 'series' : kind;
-        const xid = kind === 'episode' ? Number(raw.split(':')[0]) : Number(raw);
+        return { type, xid: Number(kind === 'episode' ? raw.split(':')[0] : raw), at: h.updated };
+    });
+    const more = [...started.values()].sort((a, b) => b.at - a.at).slice(0, STARTED_MAX);
+    for (const { type, xid, at } of [...seen, ...more]) {
         const key = tvId(type, xid);
-        if ((recentAt.get(key) ?? 0) >= h.updated) continue;
+        if ((recentAt.get(key) ?? 0) >= at) continue;
         if (!['live', 'movie', 'series'].includes(type)) continue;
         const content = await api.dbGetContentByXtreamId(xid, pid, type).catch(() => null);
         if (content?.id)
             await api
-                .dbAddRecentItem(content.id, pid, undefined, new Date(h.updated).toISOString())
+                .dbAddRecentItem(content.id, pid, undefined, new Date(at).toISOString())
                 .catch(() => undefined);
-        recentAt.set(key, h.updated);
+        recentAt.set(key, at);
     }
+    if (fill) writeJson(fillKey(), 1);
 }
 
 // ---------------------------------------------------------------- panel
@@ -632,7 +656,7 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
         // Simkl (si este perfil lo ha vinculado), en segundo plano.
         simklAfterSync(merged as unknown as SimklDoc);
         lastPositions = merged.positions;
-        if (fingerprint(merged) !== fingerprint(local.doc)) {
+        if (fingerprint(merged) !== fingerprint(local.doc) || needsFill(api)) {
             await applyToDesktop(api, pid, merged, local);
             refreshPhone();
         }

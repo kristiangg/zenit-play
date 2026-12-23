@@ -24,7 +24,10 @@ interface StartPayload {
 export function vlcFileName(data: StartPayload): string {
     const path = (data.url ?? '').split(/[?#]/)[0];
     const ext = /\.([a-z0-9]{2,5})$/i.exec(path)?.[1] ?? 'mkv';
-    const title = (data.title || 'Vídeo').replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 120);
+    // Los proveedores repiten la serie en cada capítulo: «Serie - S01E01 - Serie - S01E01 - …».
+    const title = [...new Set((data.title || 'Vídeo').replace(/[\\/:*?"<>|\s]+/g, ' ').trim().split(' - '))]
+        .join(' - ')
+        .slice(0, 120);
     const part =
         data.contentType === 'episode' && data.seasonNumber !== undefined && !/S\d+\s?E\d+/i.test(title)
             ? ` - T${data.seasonNumber} E${data.episodeNumber ?? 1}`
@@ -60,7 +63,7 @@ function ask(name: string): Promise<boolean> {
         };
         text(name);
         text(
-            'En el iPhone la descarga la hace VLC (gratis en la App Store). La ves desde VLC, también sin Internet. No cierres VLC hasta que acabe.'
+            'En el iPhone la descarga la hace VLC (gratis en la App Store). Mientras baja, la ves en VLC → Browse → Descargas. Cuando acaba, en VLC → Vídeo, también sin Internet. No cierres VLC hasta que acabe.'
         );
         const button = (label: string, run: () => void, main = false) => {
             const node = card.appendChild(document.createElement('button'));

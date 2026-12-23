@@ -5750,6 +5750,325 @@ index 36d2f8c..e0f2c2e 100644
          }
      }
  }
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.spec.ts
+index a941f73..91bdf47 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.spec.ts
+@@ -1331,7 +1331,8 @@ describe('DashboardDataService', () => {
+         );
+ 
+         playbackPositionsMock.getSeriesPlaybackPositions.mockImplementationOnce(
+-            (playlistId: string) => playbackPositionsMock.getAllPlaybackPositions(playlistId)
++            (playlistId: string) =>
++                playbackPositionsMock.getAllPlaybackPositions(playlistId)
+         );
+ 
+         await service.reloadPlaybackPositions();
+@@ -2019,7 +2020,7 @@ describe('DashboardDataService', () => {
+                     service.getPlaybackPositionForItem(
+                         service.continueWatchingItems()[0]
+                     )
+-                ).toMatchObject({ contentXtreamId: 204 });
++                ).toBeNull();
+                 expect(seriesEpisodesMock.request).toHaveBeenLastCalledWith(
+                     [expect.objectContaining({ seriesId: 200, refresh: true })],
+                     expect.any(Number)
+@@ -2039,15 +2040,15 @@ describe('DashboardDataService', () => {
+                         CONTINUE_WATCHING_SERIES_LOOKUP_WAIT_MS
+                     );
+ 
+-                    // Still unknown: the series keeps its place and its
+-                    // newest episode.
++                    // Still unknown: the series keeps its place, without the
++                    // episode already watched.
+                     expect(service.continueWatchingSettled()).toBe(true);
+                     expect(titles()).toEqual(['The Penguin']);
+                     expect(
+                         service.getPlaybackPositionForItem(
+                             service.continueWatchingItems()[0]
+                         )
+-                    ).toMatchObject({ contentXtreamId: 204 });
++                    ).toBeNull();
+                 } finally {
+                     jest.useRealTimers();
+                 }
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
+index a608f0e..c27d82f 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
+@@ -59,6 +59,7 @@ import {
+     buildXtreamCollectionUid,
+     xtreamContentType,
+     COLLECTION_VIEW_STATE_KEY,
++    isPortalPlaybackWatched,
+     PORTAL_PLAYBACK_POSITIONS,
+     WorkspaceNavigationTarget,
+ } from '@iptvnator/portal/shared/util';
+@@ -320,9 +321,16 @@ export class DashboardDataService {
+         item: PortalActivityItem
+     ): PlaybackPositionData | null {
+         const continuation = this.continueWatching.continuationFor(item);
+-        return continuation?.kind === 'continue'
+-            ? continuation.position
+-            : this.storedPlaybackPositionForItem(item);
++        if (continuation?.kind === 'continue') {
++            return continuation.position;
++        }
++        const stored = this.storedPlaybackPositionForItem(item);
++        // Zenit: while the next episode is not known, the card names the series
++        // alone rather than an episode already finished («Quedan 0 s»).
++        return continuation?.kind === 'unknown' &&
++            isPortalPlaybackWatched(stored)
++            ? null
++            : stored;
+     }
+ 
+     private storedPlaybackPositionForItem(
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts
+index 2b7495e..fabf203 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts
+@@ -92,22 +92,40 @@ function resolveDashboardSeriesContinuation(
+ }
+ 
+ describe('resolveDashboardSeriesContinuation', () => {
+-    it.each([2, 0])(
+-        'keeps an empty main season unknown but allows empty extras (season %s)',
+-        (emptySeason) => {
++    it.each([
++        ['an empty main season', { '1': [episode(11, 1, 1)], '2': [] }, {}],
++        [
++            'a season still airing',
++            { '1': [episode(11, 1, 1)] },
++            { incomplete: true },
++        ],
++    ] as const)(
++        'leaves the rail but is not fully watched with %s',
++        (_name, seasons, flags) => {
+             const newest = row(11, WATCHED);
++            const { item, seriesXtreamId } = candidate(newest);
+             expect(
+-                resolveDashboardSeriesContinuation(
+-                    candidate(newest),
+-                    [newest],
+-                    loaded({
+-                        '1': [episode(11, 1, 1)],
+-                        [emptySeason]: [],
+-                    })
+-                )
+-            ).toEqual(
+-                emptySeason === 0 ? { kind: 'finished' } : { kind: 'unknown' }
+-            );
++                classifyDashboardSeries({
++                    request: {
++                        playlistId: item.playlist_id,
++                        seriesId: seriesXtreamId,
++                        credentials: {
++                            serverUrl: 'https://fixture.example.test',
++                            username: 'fixture',
++                            password: 'synthetic',
++                        },
++                    },
++                    newest,
++                    positions: [newest],
++                    episodes: {
++                        ...(loaded(seasons as never) as object),
++                        ...flags,
++                    } as DashboardSeriesEpisodes,
++                })
++            ).toEqual({
++                continuation: { kind: 'finished' },
++                fullyWatched: false,
++            });
+         }
+     );
+ 
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.ts
+index 621cd77..8a2d119 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.ts
+@@ -303,15 +303,16 @@ export function classifyDashboardSeries(input: {
+         return unknownSeries;
+     }
+     if (nextUp.kind === 'caught-up') {
+-        if (
++        // Zenit: with announced episodes the portal does not have yet, there is
++        // nothing to go on with, but the series is not fully watched either.
++        const announced =
++            episodes.incomplete ||
+             Object.entries(episodes.seasons).some(
+                 ([season, rows]) => Number(season) !== 0 && rows.length === 0
+-            )
+-        )
+-            return unknownSeries;
++            );
+         return {
+             continuation: { kind: 'finished' },
+-            fullyWatched: nextUp.skipped === null,
++            fullyWatched: !announced && nextUp.skipped === null,
+         };
+     }
+     const { entry } = nextUp;
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.spec.ts
+index 7339f93..547a8be 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.spec.ts
+@@ -124,7 +124,7 @@ describe('DashboardSeriesEpisodesService', () => {
+         });
+     });
+ 
+-    it('invalidates a cached Xtream list when a refresh misses advertised main-season episodes', async () => {
++    it('keeps what is listed, marked incomplete, when a refresh misses advertised main-season episodes', async () => {
+         let now = Date.now();
+         jest.spyOn(Date, 'now').mockImplementation(() => now);
+         const episodes = { '1': [{ id: '901', episode_num: 1 }] };
+@@ -146,7 +146,11 @@ describe('DashboardSeriesEpisodesService', () => {
+         service.request([request(900)], 2);
+         await new Promise((resolve) => setTimeout(resolve));
+ 
+-        expect(service.get(request(900))).toEqual({ status: 'failed' });
++        expect(service.get(request(900))).toEqual({
++            status: 'loaded',
++            seasons: { ...episodes, '2': [] },
++            incomplete: true,
++        });
+     });
+ 
+     it.each([0, '0', undefined])(
+@@ -205,7 +209,7 @@ describe('DashboardSeriesEpisodesService', () => {
+                     episodes: loaded,
+                 })
+             ).toEqual({
+-                continuation: { kind: 'unknown' },
++                continuation: { kind: 'finished' },
+                 fullyWatched: false,
+             });
+             expect(episodes).not.toHaveProperty('2');
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.ts
+index 525666a..7a91ed5 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-episodes.service.ts
+@@ -34,6 +34,12 @@ export type DashboardSeriesEpisodes =
+     | {
+           readonly status: 'loaded';
+           readonly seasons: Readonly<Record<string, XtreamSerieEpisode[]>>;
++          /**
++           * Zenit: the portal announces more episodes than it lists, as with
++           * a season still airing. What is listed can be continued with, but
++           * it never proves that the whole series is watched.
++           */
++          readonly incomplete?: true;
+       };
+ 
+ type DashboardLoadedSeasons = Extract<
+@@ -41,6 +47,11 @@ type DashboardLoadedSeasons = Extract<
+     { status: 'loaded' }
+ >['seasons'];
+ 
++type DashboardLoadedCatalog = Omit<
++    Extract<DashboardSeriesEpisodes, { status: 'loaded' }>,
++    'status'
++>;
++
+ interface SeriesLookupState {
+     readonly source: string;
+     password: string | undefined;
+@@ -266,14 +277,14 @@ export class DashboardSeriesEpisodesService {
+     private async load(attempt: SeriesLookupAttempt): Promise<void> {
+         const { key, state, controller } = attempt;
+         const { source } = state;
+-        let seasons: DashboardLoadedSeasons | null = null;
++        let loaded: DashboardLoadedCatalog | null = null;
+         let incompleteCatalog = false;
+         const skipped = this.isTripped(source);
+         if (skipped) {
+             this.logger.debug('Skipped a series lookup on a failing source');
+         } else {
+             try {
+-                seasons = await this.loadSeasons(attempt);
++                loaded = await this.loadSeasons(attempt);
+             } catch (error) {
+                 incompleteCatalog =
+                     error instanceof DashboardIncompleteCatalogError ||
+@@ -293,7 +304,7 @@ export class DashboardSeriesEpisodesService {
+ 
+         const now = Date.now();
+         state.attempt = undefined;
+-        if (seasons) {
++        if (loaded) {
+             state.loadedAt = now;
+             state.failedAt = undefined;
+             this.sourceFailures.delete(source);
+@@ -303,7 +314,7 @@ export class DashboardSeriesEpisodesService {
+                 );
+             }
+             this.entries.update((entries) =>
+-                new Map(entries).set(key, { status: 'loaded', seasons })
++                new Map(entries).set(key, { status: 'loaded', ...loaded })
+             );
+             return;
+         }
+@@ -336,7 +347,7 @@ export class DashboardSeriesEpisodesService {
+ 
+     private async loadSeasons(
+         attempt: SeriesLookupAttempt
+-    ): Promise<DashboardLoadedSeasons> {
++    ): Promise<DashboardLoadedCatalog> {
+         const {
+             request,
+             loadStalkerPlaylist,
+@@ -347,11 +358,12 @@ export class DashboardSeriesEpisodesService {
+                 throw new Error('Stalker playlist loader unavailable');
+             const playlist = await loadStalkerPlaylist(request.playlist);
+             signal.throwIfAborted();
+-            return this.injector
++            const seasons = await this.injector
+                 .get(StalkerSecondStreamService)
+                 .episodes(playlist, request.item, signal, {
+                     refreshEmbedded: true,
+                 });
++            return { seasons };
+         }
+         const details = await this.api.getSeriesInfo(
+             request.credentials,
+@@ -379,12 +391,9 @@ export class DashboardSeriesEpisodesService {
+                 episodes[number] = [];
+             }
+         }
+-        if (hasIncompleteXtreamSeasons(details?.seasons, episodes)) {
+-            throw new DashboardIncompleteCatalogError(
+-                'Incomplete Xtream series list'
+-            );
+-        }
+-        return episodes;
++        return hasIncompleteXtreamSeasons(details?.seasons, episodes)
++            ? { seasons: episodes, incomplete: true }
++            : { seasons: episodes };
+     }
+ 
+     private isTripped(source: string): boolean {
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-stalker-series.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-stalker-series.spec.ts
+index 5ccf659..d5510d2 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-stalker-series.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-stalker-series.spec.ts
+@@ -548,7 +548,7 @@ describe('Shared dashboard Stalker episode lookup', () => {
+         expect(
+             resolve(started, position(last), [position(first), position(last)])
+         ).toEqual({
+-            continuation: { kind: 'unknown' },
++            continuation: { kind: 'finished' },
+             fullyWatched: false,
+         });
+     });
+@@ -606,7 +606,7 @@ describe('Shared dashboard Stalker episode lookup', () => {
+         expect(
+             resolve(started, position(last), [position(first), position(last)])
+         ).toEqual({
+-            continuation: { kind: 'unknown' },
++            continuation: { kind: 'finished' },
+             fullyWatched: false,
+         });
+     });
 diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
 index 1677972..553d135 100644
 --- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
