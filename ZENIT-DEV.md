@@ -240,7 +240,7 @@ Por hacer (cuando el dueño avise, no antes):
   mientras carga una película y trazo en los botones enfocados. SIN probar: LG, «lo emitido» y el sonido Dolby.
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
-  Falta: dominio (en `teles/wrangler.toml`), elegir audio/subtítulos en la tele, avisos de texto que hablan de
+  Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: elegir audio/subtítulos en la tele, avisos de texto que hablan de
   Android/VLC, y publicar la guía (apartado «En una tele Samsung» ya escrito en la rama; faltan fotos de los ajustes).
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal

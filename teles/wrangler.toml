@@ -5,9 +5,9 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = false
 
-# Cambiar por el dominio de verdad (no puede acabar en .app ni .dev). En ese dominio,
+# Dominio de las teles (comprado en Cloudflare el 23-12-2026, renovación anual). En ese dominio,
 # SSL/TLS → Edge Certificates → «Always Use HTTPS» tiene que estar APAGADO.
-routes = [{ pattern = "CAMBIAR.com", custom_domain = true }]
+routes = [{ pattern = "verzenit.com", custom_domain = true }]
 
 # El mismo bucket de las descargas; la app de las teles va en la carpeta teles/.
 [[r2_buckets]]
