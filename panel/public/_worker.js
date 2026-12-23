@@ -2108,6 +2108,17 @@ for (const [dev, [btn, icon, where, apps, more = []]] of Object.entries(HELP_DEV
     row(star), row(...["zenit", "iberica", "maxplayer"].filter((app) => app !== star)), row("iptv"), row("ott", "neweden"), row("newedenvod", "edtvod"), row("p2pv8"), row("p2ptv"), ...more,
   ].filter((r) => r.length)];
 }
+// Hay Telegram (visto en el de Mac, 24-12-2026) que, si ya se había usado el bot, abren el chat pero no enseñan «Iniciar» ni
+// mandan la clave. Por eso el mensaje lleva también unas palabras para escribir: helpSlug las reconoce igual.
+const squash = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+const HELP_BY_TEXT = new Map(Object.keys(HELP).map((slug) => [squash(slug), slug]));
+const helpWords = (slug) =>
+  slug.replace(/(fire|google|android|apple)tv/, "$1 tv").replace("p2pv8", "p2p v8").replace(/(neweden|edt)vod/, "$1 vod").replace("movil", "móvil").replace("subtitulos", "subtítulos").replaceAll("-", " ");
+// «/start zenit-lg» (enlace) o «zenit lg» (escrito, con o sin espacios, tildes o mayúsculas) → clave de HELP.
+function helpSlug(text) {
+  const slug = HELP_BY_TEXT.get(squash(String(text || "").trim().replace(/^\/start(@\w+)?\s+/i, "")));
+  return slug && !/^https:/.test(HELP[slug].to) ? slug : null;
+}
 function helpMessage(slug) {
   const h = HELP[slug];
   const web = /^https:/.test(h.to);
@@ -2117,7 +2128,7 @@ function helpMessage(slug) {
     "",
     web ? "Toca el enlace:" : "Toca el enlace y pulsa <b>Iniciar</b>:",
     `👉 ${web ? h.to : `https://t.me/${CLIENT_AYUDA.slice(1)}?start=${slug}`}`,
-    ...(web || h.to === "m" ? [] : ["", "Ahí mismo tienes ayuda para todo lo demás, a cualquier hora. 😊"]),
+    ...(web || h.to === "m" ? [] : ["", `¿No te sale «Iniciar»? Escribe ahí mismo <b>${helpWords(slug)}</b> y te lo abre. 😊`]),
   ].join("\n");
 }
 function showHelp(env, chat, msg, group) {
@@ -3281,9 +3292,9 @@ async function handleAyuda(request, env, url, ctx) {
         await ayudaShow(env, chat, { id: m.message_id, photo: !!(m.photo || m.video) }, String(u.callback_query.data || "m"), url.origin);
       } else if (u.message) {
         const cmd = String(u.message.text || "").trim().split(/[\s@]/)[0].toLowerCase();
-        // «/start zenit-iphone»: viene de un enlace de «🔗 Enviar ayuda» y va directo a esa pantalla, sin borrar lo que ya tenía.
-        const slug = /^\/start(?:@\w+)?\s+([\w-]+)\s*$/i.exec(String(u.message.text || ""))?.[1].toLowerCase();
-        if (slug && Object.hasOwn(HELP, slug) && !/^https:/.test(HELP[slug].to)) {
+        // Viene de «🔗 Enviar ayuda» (enlace o palabras escritas): va directo a esa pantalla, sin borrar lo que ya tenía.
+        const slug = helpSlug(u.message.text);
+        if (slug) {
           await noteDel(env, `ayuda:fb:${chat}`);
           return void (await ayudaShow(env, chat, null, HELP[slug].to, url.origin));
         }

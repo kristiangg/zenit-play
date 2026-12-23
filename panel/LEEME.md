@@ -184,6 +184,7 @@ En el bot de ayuda el botón pasa a «🚨 Avisos ahora (1)». Cuando se arregle
 app (o el problema, qué TV Box comprar, un partido…) y te da el mensaje listo para reenviar, con un enlace que abre el bot de
 ayuda justo en esa pantalla: `https://t.me/DigitalTVAyudaBot?start=zenit-iphone`. Están en `HELP` y `HELP_DEVICES`
 (`_worker.js`). No cambies las claves (lo que va detrás de `start=`): dejarían de valer los enlaces ya mandados.
+Si a alguien no le sale «Iniciar» (pasa en Telegram para Mac cuando ya había usado el bot), el mensaje le dice qué escribir: «zenit lg».
 
 Ponerlo en marcha (una vez):
 
