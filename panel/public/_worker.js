@@ -2359,7 +2359,7 @@ const GUIDES = {
       ["iphone-5-icono", "<b>5.</b> Ya tienes <b>Zenit Play</b> con tus otras apps. Ábrela <b>siempre desde ese icono</b>: ocupa toda la pantalla y se acuerda de ti."],
       ["zenit-login", "<b>6.</b> Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\nNo hay que actualizar nada: al abrirla tienes la última versión."],
     ],
-    extra: [[["📥 Descargar para verlo sin internet", "iph:d"]], [["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
+    extra: [[["📥 Guardar pelis y series sin internet", "iph:d"]], [["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
     back: "ap:i:ap",
   },
   zupd: {
@@ -2591,7 +2591,6 @@ async function screen(env, id, origin) {
           [["🍎 MaxPlayer en el App Store", AYUDA_APPLE_MAX]],
           [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
           [["⬇ Cómo instalar Zenit Play (IPTV)", "g:iph:0"]],
-          [["📥 Descargar con Zenit Play", "iph:d"]],
           [["😕 No me funciona Zenit Play", "iph:p"]],
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
@@ -2599,7 +2598,7 @@ async function screen(env, id, origin) {
     case "iph:d":
       return {
         text:
-          "📥 <b>Descargar con Zenit Play en el iPhone o iPad</b>\n\n" +
+          "📥 <b>Guardar pelis y series en el iPhone o iPad con Zenit Play</b>\n\n" +
           "Se guarda en el iPhone y se ve con <b>VLC</b> (gratis en el App Store), también sin internet.\n\n" +
           "1. En la película, o junto al capítulo, pulsa <b>Descargar</b>. Se abre Safari.\n" +
           "2. Pulsa <b>Descargar</b> y deja esa página abierta y la pantalla encendida hasta que acabe.\n" +
@@ -2607,7 +2606,7 @@ async function screen(env, id, origin) {
           "4. Abre la app <b>Archivos → Descargas</b>, deja el dedo puesto en el vídeo, pulsa <b>Compartir</b> y elige <b>VLC</b>.\n\n" +
           "🔊 Lleva todos los idiomas y subtítulos: se eligen en VLC.\n" +
           "💾 Mira que tengas sitio: un capítulo puede ocupar más de 2 GB.",
-        rows: [[["🍎 VLC en el App Store", AYUDA_APPLE_VLC]], [["⬇ Cómo instalar Zenit Play (IPTV)", "g:iph:0"]], [["⬅ Atrás", "ap:i:ap"], HOME_BTN]],
+        rows: [[["🍎 VLC en el App Store", AYUDA_APPLE_VLC]], [["⬅ Atrás", "g:iph:5"], HOME_BTN]],
       };
     case "iph:p":
       return {
