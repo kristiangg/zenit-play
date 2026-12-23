@@ -8,7 +8,7 @@
  *   subtítulos los pinta la página, con el tamaño y color de Ajustes. Si AVPlay
  *   no está o no puede con un vídeo, se sigue con el <video> de siempre.
  * - Si AVPlay no está (entrando por Media Station X la tele puede no darlo), los
- *   subtítulos de un .mkv se leen del propio fichero (zenit-mkv-subs.ts).
+ *   subtítulos de un .mkv o .mp4 se leen del propio fichero (zenit-mkv-subs.ts).
  * - Directo y «lo emitido», y todo en LG: el <video> de siempre. El audio se
  *   elige con audioTracks y en LG también se pregunta a su servicio de vídeo.
  * - Samsung, canales con varios audios (fútbol con la radio): en .m3u8 la tele
@@ -16,8 +16,8 @@
  *   .ts con AVPlay; los demás canales siguen como siempre.
  */
 import { isProviderUrl, netToast, serverTrouble, tvRewrite } from './zenit-failover';
-import { MkvSubtitles } from './zenit-mkv-subs';
-import type { MkvTrack } from './zenit-mkv-subs';
+import { openSubtitles } from './zenit-mkv-subs';
+import type { FileSubtitles, MkvTrack } from './zenit-mkv-subs';
 import {
     adoptVideo,
     nativeEvent,
@@ -556,7 +556,7 @@ const file = {
     url: '',
     /** Cambia con cada película: lo que llegue de otra no cuenta. */
     turn: 0,
-    mkv: undefined as MkvSubtitles | undefined,
+    mkv: undefined as FileSubtitles | undefined,
     on: undefined as MkvTrack | undefined,
     shown: '',
     loading: false,
@@ -595,12 +595,12 @@ function searchFile(): void {
     const { url, turn } = file;
     if (!url || file.note || lg.subs.length) return;
     file.note = 'mirando el fichero…';
-    MkvSubtitles.open((from, length) => readPart(url, from, length))
+    openSubtitles((from, length) => readPart(url, from, length))
         .then((mkv) => {
             if (turn !== file.turn) return;
             file.mkv = mkv;
             const all = mkv.tracks.map((t) => t.codec.replace('S_', '') + (t.readable ? '' : ' no'));
-            file.note = `mkv: ${all.join(', ') || 'sin subtítulos'}`;
+            file.note = `${mkv.kind}: ${all.join(', ') || 'sin subtítulos'}`;
         })
         .catch((error: Error) => {
             if (turn === file.turn) file.note = `fichero: ${error.message || error.name}`;

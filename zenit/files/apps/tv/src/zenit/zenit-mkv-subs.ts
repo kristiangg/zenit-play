@@ -1,10 +1,11 @@
 /**
- * Subtítulos de dentro de un .mkv, leídos a trocitos (Samsung y LG).
+ * Subtítulos de dentro de un .mkv o .mp4, leídos a trocitos (Samsung y LG).
  *
  * El <video> de esas teles no enseña los subtítulos que van dentro del fichero.
  * Un .mkv lleva un índice (Cues) que dice en qué punto está cada frase, así que
  * se piden solo esos trozos (unos 2 KB por frase), sin bajar la película otra
- * vez. Aquí no hay nada de la página: solo leer el fichero.
+ * vez. En un .mp4 el índice (moov) es de todo el vídeo y está al principio o al
+ * final; lo demás es igual. Aquí no hay nada de la página: solo leer el fichero.
  */
 export type ReadBytes = (from: number, length: number) => Promise<Uint8Array>;
 
@@ -92,21 +93,31 @@ function uint(b: Uint8Array, e: Element): number {
 const bytes = (b: Uint8Array, e: Element) => b.subarray(e.data, e.data + e.size);
 const utf8 = (b: Uint8Array) => new TextDecoder('utf-8').decode(b).replace(/\0+$/, '');
 
-export class MkvSubtitles {
+/** Lo mismo para los dos formatos. */
+export interface FileSubtitles {
+    readonly kind: 'mkv' | 'mp4';
+    readonly tracks: MkvTrack[];
+    loadNext(track: MkvTrack, from: number, to: number): Promise<boolean>;
+}
+
+export async function openSubtitles(read: ReadBytes): Promise<FileSubtitles> {
+    const head = await read(0, HEAD);
+    if (name4(head, 4) === 'ftyp') return Mp4Subtitles.open(read, head);
+    return MkvSubtitles.open(read, head);
+}
+
+export class MkvSubtitles implements FileSubtitles {
+    readonly kind = 'mkv';
     readonly tracks: MkvTrack[] = [];
     /** Lo que ocupa la cabecera de cada bloque de datos: se averigua con el primero. */
     private lead = 0;
 
     private constructor(private read: ReadBytes) {}
 
-    static async open(read: ReadBytes): Promise<MkvSubtitles> {
+    static async open(read: ReadBytes, head: Uint8Array): Promise<MkvSubtitles> {
         const file = new MkvSubtitles(read);
-        const head = await read(0, HEAD);
         const ebml = element(head, 0);
-        if (ebml?.id !== ID.EBML) {
-            const kind = String.fromCharCode(...Array.from(head.subarray(4, 8)));
-            throw new Error(kind === 'ftyp' ? 'mp4' : 'no es mkv');
-        }
+        if (ebml?.id !== ID.EBML) throw new Error('ni mkv ni mp4');
         const segment = element(head, ebml.data + ebml.size);
         if (segment?.id !== ID.Segment) throw new Error('mkv raro');
         const base = segment.data;
@@ -279,6 +290,181 @@ export class MkvSubtitles {
         return 0;
     }
 }
+
+// ------------------------------------------------------------------------ mp4
+
+/** El índice de una película larga puede pasar de 6 MB; más, no merece la pena. */
+const MAX_MOOV = 16 * 1024 * 1024;
+const name4 = (b: Uint8Array, at: number) =>
+    String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
+const u32 = (b: Uint8Array, at: number) =>
+    b[at] * 0x1000000 + ((b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]);
+const u64 = (b: Uint8Array, at: number) => u32(b, at) * 0x100000000 + u32(b, at + 4);
+
+interface Box {
+    name: string;
+    data: number;
+    end: number;
+}
+function box(b: Uint8Array, at: number): Box | null {
+    if (at + 16 > b.length) return null;
+    const size = u32(b, at);
+    const long = size === 1;
+    const length = long ? u64(b, at + 8) : size;
+    if (length < 8) return size === 0 ? { name: name4(b, at + 4), data: at + 8, end: Infinity } : null;
+    return { name: name4(b, at + 4), data: at + (long ? 16 : 8), end: at + length };
+}
+/** La primera caja que hay al bajar por esos nombres («mdia», «minf»…). */
+function inside(b: Uint8Array, parent: Box, ...names: string[]): Box | null {
+    let current: Box | null = parent;
+    for (const name of names) {
+        const found: Box | null = current && boxes(b, current).filter((x) => x.name === name)[0];
+        current = found ?? null;
+    }
+    return current;
+}
+function boxes(b: Uint8Array, parent: Box): Box[] {
+    const list: Box[] = [];
+    for (let at = parent.data; at + 8 <= parent.end; ) {
+        // Las cajas del final pueden medir solo 8 bytes: se mira con margen.
+        const size = u32(b, at);
+        const one = at + 16 <= b.length ? box(b, at) : null;
+        if (!one || size < 8 || one.end > parent.end) break;
+        list.push(one);
+        at = one.end;
+    }
+    return list;
+}
+
+export class Mp4Subtitles implements FileSubtitles {
+    readonly kind = 'mp4';
+    readonly tracks: MkvTrack[] = [];
+    private sizes = new Map<MkvCue, number>();
+
+    private constructor(private read: ReadBytes) {}
+
+    static async open(read: ReadBytes, head: Uint8Array): Promise<Mp4Subtitles> {
+        const file = new Mp4Subtitles(read);
+        let at = 0;
+        // ftyp, (free), mdat enorme y moov, o moov antes: se va saltando de una a otra.
+        for (let step = 0; step < 12; step++) {
+            const part = at + 16 <= head.length ? head.subarray(at, at + 16) : await read(at, 16);
+            const one = box(part, 0);
+            if (!one) break;
+            if (one.name !== 'moov') {
+                at += one.end;
+                continue;
+            }
+            if (one.end > MAX_MOOV) throw new Error('índice mp4 demasiado grande');
+            const moov =
+                at + one.end <= head.length
+                    ? head.subarray(at, at + one.end)
+                    : await read(at, one.end);
+            for (const trak of boxes(moov, { ...one, end: moov.length }))
+                if (trak.name === 'trak') file.addTrack(moov, trak);
+            return file;
+        }
+        throw new Error('mp4 sin índice');
+    }
+
+    private addTrack(b: Uint8Array, trak: Box): void {
+        const mdia = inside(b, trak, 'mdia');
+        const handler = mdia && inside(b, mdia, 'hdlr');
+        const mdhd = mdia && inside(b, mdia, 'mdhd');
+        const stbl = mdia && inside(b, mdia, 'minf', 'stbl');
+        if (!mdia || !handler || !mdhd || !stbl) return;
+        if (!/^(sbtl|text|subt|subp|clcp)$/.test(name4(b, handler.data + 8))) return;
+        const table = (name: string) => inside(b, stbl, name);
+        const stsd = table('stsd');
+        const codec = stsd ? name4(b, stsd.data + 12) : '';
+        const wide = b[mdhd.data] === 1;
+        const scale = u32(b, mdhd.data + (wide ? 20 : 12));
+        const packed = u32(b, mdhd.data + (wide ? 32 : 20)) >>> 16;
+        const track: MkvTrack = {
+            number: this.tracks.length,
+            codec,
+            language: [10, 5, 0]
+                .map((n) => String.fromCharCode(((packed >> n) & 31) + 0x60))
+                .join(''),
+            name: '',
+            forced: false,
+            readable: false,
+            cues: [],
+            zlib: false,
+            prefix: null,
+        };
+        // tx3g: las marcas de «forzado» van en la descripción de la muestra.
+        if (codec === 'tx3g' && stsd) track.forced = (u32(b, stsd.data + 24) & 0xc0000000) !== 0;
+        this.tracks.push(track);
+
+        const stts = table('stts');
+        const stsz = table('stsz');
+        const stsc = table('stsc');
+        const chunks = table('stco') ?? table('co64');
+        if (!stts || !stsz || !stsc || !chunks || !scale) return;
+        const fixed = u32(b, stsz.data + 4);
+        const total = u32(b, stsz.data + 8);
+        const size = (i: number) => fixed || u32(b, stsz.data + 12 + i * 4);
+        const times: number[] = [];
+        let clock = 0;
+        for (let i = 0; i < u32(b, stts.data + 4) && times.length <= total; i++) {
+            const delta = u32(b, stts.data + 12 + i * 8);
+            for (let n = u32(b, stts.data + 8 + i * 8); n > 0 && times.length <= total; n--) {
+                times.push(clock);
+                clock += delta;
+            }
+        }
+        times.push(clock);
+        const runs = u32(b, stsc.data + 4);
+        const count = u32(b, chunks.data + 4);
+        let sample = 0;
+        for (let run = 0; run < runs; run++) {
+            const at = stsc.data + 8 + run * 12;
+            const until = run + 1 < runs ? u32(b, at + 12) - 1 : count;
+            for (let c = u32(b, at) - 1; c < until && c < count; c++) {
+                let offset =
+                    chunks.name === 'co64'
+                        ? u64(b, chunks.data + 8 + c * 8)
+                        : u32(b, chunks.data + 8 + c * 4);
+                for (let n = u32(b, at + 4); n > 0 && sample < total; n--, sample++) {
+                    const length = size(sample);
+                    // Entre frase y frase hay muestras vacías (2 bytes a cero).
+                    if (length > 2) {
+                        const cue: MkvCue = {
+                            start: (times[sample] / scale) * 1000,
+                            end: ((times[sample + 1] ?? times[sample]) / scale) * 1000,
+                            at: offset,
+                        };
+                        this.sizes.set(cue, length);
+                        track.cues.push(cue);
+                    }
+                    offset += length;
+                }
+            }
+        }
+        track.readable = codec === 'tx3g' && track.cues.length > 0;
+    }
+
+    async loadNext(track: MkvTrack, from: number, to: number): Promise<boolean> {
+        const cue = track.cues.filter(
+            (c) => c.text === undefined && c.start >= from && c.start <= to
+        )[0];
+        if (!cue) return false;
+        const near = track.cues.filter(
+            (c) => c.text === undefined && c.at >= cue.at && c.at < cue.at + 32 * 1024
+        );
+        const end = Math.max(...near.map((c) => c.at + (this.sizes.get(c) ?? 0)));
+        const piece = await this.read(cue.at, end - cue.at);
+        for (const c of near) {
+            const at = c.at - cue.at;
+            const length = (piece[at] << 8) | piece[at + 1];
+            c.text = utf8(piece.subarray(at + 2, at + 2 + length));
+        }
+        return true;
+    }
+}
+
+// ------------------------------------------------------------ descomprimir
 
 const LENGTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LENGTH_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];

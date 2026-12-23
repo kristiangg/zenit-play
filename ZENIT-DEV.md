@@ -268,7 +268,7 @@ Por hacer (cuando el dueño avise, no antes):
   entrando por Media Station X **no hay AVPlay**, así que no salían subtítulos. Plan B (`zenit-mkv-subs.ts`): se leen del
   propio .mkv con peticiones `Range` de ~2 KB por frase, usando el índice (Cues); también dice cuáles son forzados. Solo
   empieza al abrir el menú Subtítulos. Necesita que el servidor dé CORS y trozos (206) en `/movie/` y `/series/`, y que
-  deje pedirlos mientras se ve: SIN comprobar; el menú enseña abajo lo que ha pasado. No vale para .mp4 ni subtítulos de
+  deje pedirlos mientras se ve: SIN comprobar; el menú enseña abajo lo que ha pasado. También .mp4 (mov_text, índice `moov`). No vale para subtítulos de
   imagen. `publish.mjs --teles` pide AVPlay al cargar la página, por si así la tele sí lo da.
   **Canales que se quedan parados** (visto por el dueño en su Samsung con la compilación 55; en Android no pasa porque ya
   se vigilaba): `watchLive` en `zenit-webtv-video.ts` vuelve a abrir el canal si la hora o los fotogramas no avanzan en
