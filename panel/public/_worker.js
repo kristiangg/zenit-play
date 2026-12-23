@@ -1643,6 +1643,19 @@ function clientGift(renew) {
     "Es nuestra forma de daros las gracias por confiar en nosotros y recomendarnos. 🙌",
   ].join("\n");
 }
+// Se le amplía 1 mes porque alguien ha contratado de su parte (p2ptv: lo dice, por si también tiene IPTV).
+function clientFreeMonth(who, day, p2ptv) {
+  return [
+    "🎁 <b>¡TIENES 1 MES GRATIS!</b> 🎁",
+    "",
+    `Como <b>${esc(who)}</b>, que vino recomendado por ti, ha contratado el servicio, te hemos ampliado <b>1 mes extra</b>${p2ptv ? " en tu cuenta <b>P2PTV</b>" : ""} como agradecimiento. ✅`,
+    "",
+    ...(day ? [`📅 Tu nueva fecha de caducidad es el <b>${day}</b>.`, ""] : []),
+    "🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.",
+    "",
+    "¡Muchísimas gracias por confiar en nosotros y recomendarnos! 🙌",
+  ].join("\n");
+}
 // En la renovación: los mismos enlaces en corto, por si no está en el canal o no los tiene a mano.
 function clientReminder(env) {
   return [
@@ -1944,12 +1957,17 @@ async function onButton(env, chat, msg, data) {
       return say(env, chat, "🧩 <b>Mensajes para un cliente de P2PTV</b>\nTe pido sus datos y te preparo los mensajes para reenviárselos. ¿Qué es?", [
         [["✉️ Bienvenida (ha contratado)", "p2:n"]],
         [["✉️ Renovación", "p2:r"]],
+        [["🎁 1 mes gratis (por recomendación)", "p2:g"]],
         [["🏠 Menú", "menu"]],
       ]);
     }
     if (b === "n" || b === "r") {
       await botState(env, chat, { step: "p2u", p2: { mode: b } });
       return say(env, chat, "👤 Escribe su <b>usuario</b> de P2PTV:", [[["✖️ Cancelar", "menu"]]]);
+    }
+    if (b === "g") {
+      await botState(env, chat, { step: "p2w" });
+      return say(env, chat, "🎁 ¿Cómo se llama la persona que <b>ha contratado</b> de su parte?\n<i>(Escríbelo tal cual quieres que salga en el mensaje, p. ej. Jose Hervás)</i>", [[["✖️ Cancelar", "menu"]]]);
     }
     if (b === "k" && st.step === "p2k" && st.p2) {
       const pkg = P2_PKGS[Number(c)] || P2_PKGS[0];
@@ -2061,17 +2079,7 @@ async function onText(env, chat, text) {
     const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
     await say(env, chat, `✅ Extendida 1 mes${day ? ` hasta el ${day}` : ""} por la recomendación de <b>${esc(who)}</b>.`);
     await say(env, chat, "👇 <b>Mensaje para el cliente</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».");
-    await say(env, chat, [
-      "🎁 <b>¡TIENES 1 MES GRATIS!</b> 🎁",
-      "",
-      `Como <b>${esc(who)}</b>, que vino recomendado por ti, ha contratado el servicio, te hemos ampliado <b>1 mes extra</b> como agradecimiento. ✅`,
-      "",
-      day ? `📅 Tu nueva fecha de caducidad es el <b>${day}</b>.` : "",
-      "",
-      "🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.",
-      "",
-      "¡Muchísimas gracias por confiar en nosotros y recomendarnos! 🙌",
-    ].filter((x, i, a) => x !== "" || (a[i - 1] !== "" && a[i - 1] !== undefined)).join("\n"));
+    await say(env, chat, clientFreeMonth(who, day));
     return showLine(env, chat, null, st.id);
   }
   if (st.step === "p2u" && st.p2) {
@@ -2087,6 +2095,17 @@ async function onText(env, chat, text) {
     if (!exp) return say(env, chat, "No entiendo esa fecha. Escríbela así: <code>15/12/2027</code>", [[["✖️ Cancelar", "menu"]]]);
     await botState(env, chat, {});
     return sendP2PMessages(env, chat, { ...st.p2, exp });
+  }
+  if (st.step === "p2w") {
+    await botState(env, chat, { step: "p2d", who: cut(t, 60) });
+    return say(env, chat, "📅 Ahora la <b>nueva fecha de caducidad</b>, con el mes ya sumado (ej. <code>15/12/2027</code>):", [[["✖️ Cancelar", "menu"]]]);
+  }
+  if (st.step === "p2d" && st.who) {
+    const day = parseDay(t);
+    if (!day) return say(env, chat, "No entiendo esa fecha. Escríbela así: <code>15/12/2027</code>", [[["✖️ Cancelar", "menu"]]]);
+    await botState(env, chat, {});
+    await say(env, chat, "👇 <b>Mensaje para el cliente de P2PTV</b>\nReenvíaselo: mantén pulsado → Reenviar → su chat → «<b>Ocultar remitente</b>».\n⚠️ Yo no le amplío la cuenta: acuérdate de sumarle el mes en P2PTV.");
+    return say(env, chat, clientFreeMonth(st.who, day, true), [[["🧩 Otro de P2PTV", "p2"], ["🏠 Menú", "menu"]]]);
   }
   if (st.step === "rsp" && st.to) {
     await botState(env, chat, {});

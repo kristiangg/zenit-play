@@ -195,6 +195,8 @@ Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
 
 Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + recordatorio corto de los enlaces + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
 
+**🎁 1 mes gratis (por recomendación)**: pide el nombre de quien contrató y la nueva fecha de caducidad, y prepara el mismo mensaje «¡Tienes 1 mes gratis!» de IPTV. El mes en P2PTV lo sumas tú: el bot no toca esas cuentas.
+
 ### APK de P2PTV en el bucket (descarga directa y códigos propios)
 
 Si subes las APK al bucket R2 `zenit-descargas` con estos nombres exactos, el bot de ayuda enseña solo un botón «📲 descarga directa» para el móvil o la tablet Android en «Apps de P2PTV»:
