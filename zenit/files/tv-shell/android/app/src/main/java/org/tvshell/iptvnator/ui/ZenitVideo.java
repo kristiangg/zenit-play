@@ -390,6 +390,8 @@ final class ZenitVideo {
     private static final String VLC_AGENT = "VLC/3.0.21 LibVLC/3.0.21";
     /** Lo que se espera a que el proveedor suelte la conexión anterior (la cuenta suele tener una). */
     private static final long REJECTED_WAIT_MS = 1_500;
+    /** La segunda espera, si antes falló el aparato: que el modo compatible llegue a probarse de verdad. */
+    private static final long REJECTED_LONG_WAIT_MS = 4_000;
     /** Película o serie que el servidor rechazó y se ha vuelto a pedir como VLC. */
     private String rejectedTried;
     /** Lo que contestó el servidor en el último fallo (403, 404…); 0 si no fue eso. */
@@ -432,7 +434,7 @@ final class ZenitVideo {
                 if (released || player != failed) return; // ya se ve otra cosa
                 load(target, false, at > 0 ? at : startMs);
                 if (!play && player != null) player.pause();
-            }, REJECTED_WAIT_MS);
+            }, target.equals(safeTried) ? REJECTED_LONG_WAIT_MS : REJECTED_WAIT_MS);
             return;
         }
         if (target.equals(safeTried) && openedOutside(target, "codec")) return;

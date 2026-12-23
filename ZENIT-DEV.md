@@ -219,7 +219,7 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   Para mirar qué contesta un proveedor: `probar-pelis.mjs` (carpeta `pruebas/` de los archivos del proyecto).
   Sospecha principal (sin confirmar): los dos primeros clientes tienen TCL (uno, 65C855) y la misma película va en una Xiaomi y en el móvil. El
   primer fallo sería del aparato (`doubtful`); el modo compatible la reabría al instante, el proveedor aún contaba la conexión anterior (la
-  cuenta tiene una) y contestaba 2004, que tapaba el fallo de verdad y quitaba el paso a VLC. Ahora espera 1,5 s antes de reabrir y, si tras un
+  cuenta tiene una) y contestaba 2004, que tapaba el fallo de verdad y quitaba el paso a VLC. Ahora espera 1,5 s antes de reabrir (y 4 s la segunda vez) y, si tras un
   fallo del aparato el servidor sigue rechazando, va a VLC sin preguntar. El aviso enseña los dos: «(código 5001 y 2004-403)».
 - `zenit-servers.ts`: un servidor puesto en el panel con «:80» no se reconocía en las direcciones de vídeo de la tele (`new URL()` quita el
   :80), así que no había reintento ni cambio de servidor. `plain()` los iguala.
