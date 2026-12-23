@@ -1,0 +1,568 @@
+/**
+ * Audio y subtítulos en teles Samsung y LG (zenit-webtv.ts).
+ *
+ * - Samsung, películas y series: el <video> de la página no deja ver ni elegir
+ *   los subtítulos que van dentro del fichero, así que se usa el reproductor de
+ *   la propia tele (AVPlay) por el mismo camino que el de Android
+ *   (zenit-video.ts): la página manda órdenes y el vídeo va detrás. Los
+ *   subtítulos los pinta la página, con el tamaño y color de Ajustes. Si AVPlay
+ *   no está o no puede con un vídeo, se sigue con el <video> de siempre.
+ * - Directo y «lo emitido», y todo en LG: el <video> de siempre. El audio se
+ *   elige con audioTracks y en LG también se pregunta a su servicio de vídeo.
+ */
+import { isProviderUrl } from './zenit-failover';
+import {
+    adoptVideo,
+    nativeEvent,
+    openingVideo,
+    releaseVideo,
+    setTracks,
+    setVideoSink,
+    startNativeVideo,
+    subsPrefs,
+} from './zenit-video';
+import type { AudioTrack, SubTrack } from './zenit-video';
+
+interface AvTrack {
+    index: number;
+    type: 'VIDEO' | 'AUDIO' | 'TEXT';
+    extra_info?: string;
+}
+interface AvPlay {
+    open(url: string): void;
+    close(): void;
+    stop(): void;
+    play(): void;
+    pause(): void;
+    suspend(): void;
+    restore(): void;
+    prepareAsync(ok: () => void, fail: (error: unknown) => void): void;
+    seekTo(ms: number, ok: () => void, fail: (error: unknown) => void): void;
+    getDuration(): number;
+    getTotalTrackInfo(): AvTrack[];
+    getCurrentStreamInfo(): AvTrack[];
+    setSelectTrack(type: 'AUDIO' | 'TEXT', index: number): void;
+    setSilentSubtitle(silent: boolean): void;
+    setDisplayRect(x: number, y: number, w: number, h: number): void;
+    setDisplayMethod(mode: string): void;
+    setListener(listener: Record<string, (...args: never[]) => void>): void;
+}
+interface ScreenSaver {
+    AppCommonScreenSaverState: { SCREEN_SAVER_ON: number; SCREEN_SAVER_OFF: number };
+    setScreenSaver(state: number, ok: () => void, fail: () => void): void;
+}
+type TvWindow = Window & {
+    webapis?: { avplay?: AvPlay; appcommon?: ScreenSaver };
+    PalmServiceBridge?: new () => {
+        onservicecallback: (message: string) => void;
+        call(uri: string, payload: string): void;
+    };
+    __zenitPlayer?: unknown;
+};
+const tv = () => window as unknown as TvWindow;
+const nothing = () => undefined;
+
+/** Una orden que la tele puede rechazar según el momento: nunca rompe la página. */
+function attempt<T>(run: () => T): T | undefined {
+    try {
+        return run();
+    } catch {
+        return undefined;
+    }
+}
+
+const SHORT: Record<string, string> = {
+    spa: 'es', esp: 'es', eng: 'en', fra: 'fr', fre: 'fr', ita: 'it',
+    por: 'pt', deu: 'de', ger: 'de', cat: 'ca',
+};
+function lang(code?: string | null): string {
+    const c = (code ?? '').trim().toLowerCase();
+    return SHORT[c] ?? c.split(/[-_]/)[0];
+}
+
+// ------------------------------------------------------------ Samsung (AVPlay)
+
+/** Lo que tarda como mucho en abrir antes de pasar al <video> de siempre. */
+const OPEN_MS = 12_000;
+/** Algunas teles no avisan de que han terminado de saltar. */
+const SEEK_MS = 12_000;
+
+let screen: HTMLElement | undefined;
+let subsBox: HTMLElement | undefined;
+let subsTimer: ReturnType<typeof setTimeout> | undefined;
+let rect = { x: 0, y: 0, w: 0, h: 0, vw: 1920 };
+
+const av = {
+    /** Cambia con cada vídeo: lo que llegue de uno anterior no cuenta. */
+    turn: 0,
+    url: '',
+    ready: false,
+    started: false,
+    /** Mientras abre o salta, AVPlay no admite otra orden: espera aquí. */
+    busy: false,
+    want: true,
+    seek: undefined as number | undefined,
+    pickAudio: undefined as number | undefined,
+    /** Subtítulos elegidos; undefined = sin subtítulos. */
+    text: undefined as number | undefined,
+    lastTime: 0,
+    timer: undefined as ReturnType<typeof setTimeout> | undefined,
+};
+/** Vídeos que AVPlay no ha podido abrir: directamente al <video>. */
+const refused = new Set<string>();
+
+const avplay = () => tv().webapis?.avplay;
+
+function report(type: string, more: Record<string, unknown> = {}): void {
+    nativeEvent({ type, url: av.url, ...more });
+}
+
+function awake(on: boolean): void {
+    const saver = tv().webapis?.appcommon;
+    if (!saver) return;
+    const state = saver.AppCommonScreenSaverState;
+    attempt(() =>
+        saver.setScreenSaver(on ? state.SCREEN_SAVER_OFF : state.SCREEN_SAVER_ON, nothing, nothing)
+    );
+}
+
+function place(): void {
+    if (!screen) return;
+    screen.style.display = rect.w > 0 ? 'block' : 'none';
+    if (!(rect.w > 0)) return;
+    screen.style.left = `${rect.x}px`;
+    screen.style.top = `${rect.y}px`;
+    screen.style.width = `${rect.w}px`;
+    screen.style.height = `${rect.h}px`;
+    // AVPlay mide siempre en 1920 × 1080, sea cual sea el tamaño de la página.
+    const k = 1920 / rect.vw;
+    if (av.url)
+        attempt(() =>
+            avplay()?.setDisplayRect(
+                Math.round(rect.x * k),
+                Math.round(rect.y * k),
+                Math.round(rect.w * k),
+                Math.round(rect.h * k)
+            )
+        );
+    placeSubs();
+}
+
+function info(track: AvTrack): Record<string, string> {
+    return attempt(() => JSON.parse(track.extra_info || '{}') as Record<string, string>) ?? {};
+}
+
+function readTracks(): { audio: AudioTrack[]; subs: SubTrack[] } {
+    const all = attempt(() => avplay()?.getTotalTrackInfo()) ?? [];
+    const now = attempt(() => avplay()?.getCurrentStreamInfo()) ?? [];
+    const audioNow = now.filter((t) => t.type === 'AUDIO')[0]?.index;
+    const audio = all
+        .filter((t) => t.type === 'AUDIO')
+        .map((t, i) => {
+            const extra = info(t);
+            return {
+                group: 0,
+                track: t.index,
+                language: extra.language,
+                channels: Number(extra.channels) || undefined,
+                codec: extra.fourCC,
+                selected: audioNow === undefined ? i === 0 : t.index === audioNow,
+                supported: true,
+            };
+        });
+    const subs = all
+        .filter((t) => t.type === 'TEXT')
+        .map((t) => {
+            const extra = info(t);
+            return {
+                group: 0,
+                track: t.index,
+                language: extra.track_lang ?? extra.language,
+                codec: extra.fourCC,
+                selected: t.index === av.text,
+                supported: true,
+            };
+        });
+    return { audio, subs };
+}
+
+function selectText(index: number | undefined): void {
+    av.text = index;
+    showSub('');
+    if (index === undefined) return;
+    attempt(() => avplay()?.setSilentSubtitle(false));
+    attempt(() => avplay()?.setSelectTrack('TEXT', index));
+}
+
+/** Idioma de audio y subtítulos de Ajustes, al empezar cada vídeo. */
+function applyPrefs(): void {
+    const prefs = subsPrefs();
+    const { audio, subs } = readTracks();
+    const current = audio.filter((t) => t.selected)[0];
+    const wanted = audio.filter((t) => !!prefs.audioLang && lang(t.language) === prefs.audioLang)[0];
+    if (wanted && lang(current?.language) !== prefs.audioLang) av.pickAudio = wanted.track;
+    if (prefs.subMode === 'always') {
+        const sub = subs.filter((t) => lang(t.language) === prefs.subLang)[0];
+        if (sub) selectText(sub.track);
+    }
+}
+
+/** Lo que se pidió mientras la tele estaba ocupada, de uno en uno. */
+function flush(): void {
+    const player = avplay();
+    if (!player || !av.ready || av.busy) return;
+    if (av.seek !== undefined) {
+        const target = av.seek;
+        const turn = av.turn;
+        av.seek = undefined;
+        av.busy = true;
+        showSub('');
+        let over = false;
+        const done = () => {
+            if (over || turn !== av.turn) return;
+            over = true;
+            clearTimeout(av.timer);
+            av.busy = false;
+            // La tele salta a la imagen completa más cercana (puede variar unos
+            // segundos): se da el salto por hecho y luego llega la hora real.
+            if (av.seek === undefined) report('seeked', { positionMs: target });
+            flush();
+        };
+        av.timer = setTimeout(done, SEEK_MS);
+        try {
+            player.seekTo(target, done, done);
+        } catch {
+            done();
+        }
+        return;
+    }
+    if (av.want) {
+        attempt(() => player.play());
+        if (av.pickAudio !== undefined) {
+            const index = av.pickAudio;
+            av.pickAudio = undefined;
+            attempt(() => player.setSelectTrack('AUDIO', index));
+        }
+    } else attempt(() => player.pause());
+}
+
+/** AVPlay no puede con este vídeo: el <video> de siempre, sin que se note. */
+function fallBack(): void {
+    closeAv();
+    const opened = releaseVideo();
+    if (!opened) return;
+    refused.add(opened.src);
+    console.warn('[zenit] AVPlay no ha podido: reproductor normal');
+    opened.element.src = opened.src;
+    opened.element.load();
+    if (!opened.paused) opened.element.play().catch(nothing); // el fallo lo cuenta «error»
+}
+
+function closeAv(): void {
+    const was = av.url;
+    av.turn += 1;
+    clearTimeout(av.timer);
+    av.url = '';
+    av.ready = av.started = av.busy = false;
+    av.seek = av.pickAudio = av.text = undefined;
+    showSub('');
+    if (!was) return;
+    attempt(() => avplay()?.stop());
+    attempt(() => avplay()?.close());
+    awake(false);
+}
+
+function openAv(url: string, startMs: number): void {
+    closeAv();
+    const player = avplay();
+    const turn = av.turn;
+    av.url = url;
+    av.busy = true;
+    av.want = true;
+    const mine = () => turn === av.turn;
+    const failed = () => {
+        if (!mine()) return;
+        if (!av.started) fallBack();
+        else report('error', { message: 'avplay' });
+    };
+    if (!player) return failed();
+    av.timer = setTimeout(failed, OPEN_MS);
+    try {
+        player.open(url);
+        player.setListener({
+            onbufferingstart: () => mine() && av.started && report('waiting'),
+            onbufferingcomplete: () => mine() && av.started && av.want && report('playing'),
+            oncurrentplaytime: (ms: number) => {
+                if (!mine() || av.busy || Math.abs(ms - av.lastTime) < 250) return;
+                av.lastTime = ms;
+                if (av.text !== undefined) placeSubs();
+                report('timeupdate', { positionMs: Number(ms), playing: true });
+            },
+            onstreamcompleted: () => mine() && report('ended'),
+            onerror: failed,
+            onsubtitlechange: (duration: string, text: string) => {
+                if (mine() && av.text !== undefined) showSub(text, Number(duration));
+            },
+        });
+        place();
+        attempt(() => player.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'));
+        player.prepareAsync(() => {
+            if (!mine()) return;
+            clearTimeout(av.timer);
+            av.ready = av.started = true;
+            av.busy = false;
+            if (startMs > 0) av.seek = startMs;
+            report('ready', { durationMs: Number(player.getDuration()) || 0, seekable: true });
+            attempt(() => player.play());
+            applyPrefs();
+            flush();
+            awake(av.want);
+            report(av.want ? 'playing' : 'pause', readTracks());
+            // Alguna tele tarda un poco en dar todas las pistas.
+            setTimeout(() => mine() && report('tracks', readTracks()), 2500);
+        }, failed);
+    } catch {
+        failed();
+    }
+}
+
+function avCommand(op: string, data: Record<string, unknown>): void {
+    switch (op) {
+        case 'load':
+            openAv(String(data.url), Number(data.startMs) || 0);
+            break;
+        case 'stop':
+            closeAv();
+            break;
+        case 'play':
+        case 'pause':
+            av.want = op === 'play';
+            flush();
+            awake(av.want);
+            if (av.ready) report(av.want ? 'playing' : 'pause');
+            break;
+        case 'seek':
+            av.seek = Number(data.ms) || 0;
+            flush();
+            break;
+        case 'audio':
+            av.pickAudio = Number(data.track);
+            flush();
+            setTimeout(() => av.ready && report('tracks', readTracks()), 1000);
+            break;
+        case 'subtitles':
+            selectText(data.off ? undefined : Number(data.track));
+            report('tracks', readTracks());
+            break;
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------- subtítulos en la página
+
+/** Solo el texto: «<br>» es otra línea y las etiquetas y códigos se quitan. */
+function subLines(raw: string): string[] {
+    const plain = raw
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/\\N/gi, '\n')
+        .replace(/<[^>]*>/g, '')
+        .replace(/\{\\[^}]*\}/g, '');
+    const text = document.createElement('textarea');
+    text.innerHTML = plain; // «&amp;» y compañía; un textarea no crea elementos
+    return text.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+}
+
+function placeSubs(): void {
+    if (!subsBox) return;
+    // Con los botones a la vista, por encima de ellos.
+    const controls = document.querySelector('.native-player.fullscreen .player-controls:not(.dormant)');
+    subsBox.style.left = `${rect.x}px`;
+    subsBox.style.width = `${rect.w}px`;
+    subsBox.style.bottom = `${innerHeight - rect.y - rect.h + rect.h * (controls ? 0.42 : 0.07)}px`;
+    subsBox.style.fontSize = `${Math.round(rect.h * 0.042 * subsPrefs().scale)}px`;
+}
+
+function showSub(raw: string, ms = 0): void {
+    clearTimeout(subsTimer);
+    if (!subsBox) return;
+    subsBox.replaceChildren();
+    const lines = raw ? subLines(raw) : [];
+    if (!lines.length) return;
+    const prefs = subsPrefs();
+    placeSubs();
+    for (const line of lines) {
+        const row = document.createElement('div');
+        const span = document.createElement('span');
+        span.textContent = line;
+        span.style.color = prefs.color;
+        span.className = prefs.box ? 'box' : '';
+        row.append(span);
+        subsBox.append(row);
+    }
+    if (ms > 0) subsTimer = setTimeout(() => showSub(''), ms);
+}
+
+// --------------------------------------------------- el <video> de siempre
+
+interface HtmlAudioTrack {
+    enabled: boolean;
+    language?: string;
+    label?: string;
+}
+interface LgTrack {
+    language?: string;
+    channels?: number;
+}
+const page = () => document.querySelector<HTMLVideoElement>('.native-player video');
+const htmlAudio = (el: HTMLVideoElement | null): HtmlAudioTrack[] =>
+    Array.prototype.slice.call(
+        (el as unknown as { audioTracks?: ArrayLike<HtmlAudioTrack> } | null)?.audioTracks ?? []
+    );
+
+/** LG: lo que cuenta su servicio de vídeo de lo que se está viendo. */
+const lg = { id: '', audio: [] as LgTrack[], subs: [] as LgTrack[], audioOn: 0, subOn: -1 };
+const bridges: unknown[] = [];
+
+function luna(method: string, payload: Record<string, unknown>, answer?: (data: unknown) => void): void {
+    const Bridge = tv().PalmServiceBridge;
+    if (!Bridge) return;
+    attempt(() => {
+        const bridge = new Bridge();
+        if (answer) {
+            bridges.splice(0, bridges.length, bridge); // que no se pierda mientras avisa
+        }
+        bridge.onservicecallback = (message) => answer?.(attempt(() => JSON.parse(message)));
+        bridge.call(`luna://com.webos.media/${method}`, JSON.stringify(payload));
+    });
+}
+
+function watchLg(): void {
+    const id = (page() as unknown as { mediaId?: string } | null)?.mediaId;
+    if (!id || id === lg.id || !tv().PalmServiceBridge) return;
+    Object.assign(lg, { id, audio: [], subs: [], audioOn: 0, subOn: -1 });
+    luna('subscribe', { mediaId: id, subscribe: true }, (data) => {
+        const source = (data as { sourceInfo?: Record<string, unknown> } | undefined)?.sourceInfo;
+        if (!source || lg.id !== id) return;
+        const program = (source.programInfo as Record<string, unknown>[] | undefined)?.[0] ?? source;
+        lg.audio = (program.audioTrackInfo as LgTrack[] | undefined) ?? [];
+        lg.subs = (program.subtitleTrackInfo as LgTrack[] | undefined) ?? [];
+        // Los ajustes de idioma, igual que en las demás teles.
+        const prefs = subsPrefs();
+        const find = (list: LgTrack[], want: string) =>
+            list.map((t) => lang(t.language)).indexOf(want);
+        const audio = prefs.audioLang ? find(lg.audio, prefs.audioLang) : -1;
+        if (audio > 0 && lang(lg.audio[0].language) !== prefs.audioLang) pageAudio(audio);
+        const sub = prefs.subMode === 'always' ? find(lg.subs, prefs.subLang) : -1;
+        if (sub >= 0) pageSubs(sub);
+        pageTracks();
+    });
+}
+
+function pageAudio(index: number): void {
+    const tracks = htmlAudio(page());
+    if (lg.audio.length) {
+        lg.audioOn = index;
+        luna('selectTrack', { mediaId: lg.id, type: 'audio', index });
+    } else if (tracks[index]) {
+        tracks[index].enabled = true;
+        tracks.forEach((t, i) => i !== index && (t.enabled = false));
+    }
+}
+
+function pageSubs(index: number): void {
+    if (!lg.subs.length) return;
+    lg.subOn = index;
+    if (index >= 0) luna('selectTrack', { mediaId: lg.id, type: 'text', index });
+    luna('setSubtitleEnable', { mediaId: lg.id, enable: index >= 0 });
+}
+
+function pageTracks(): void {
+    const audio = lg.audio.length
+        ? lg.audio.map((t, i) => ({ ...t, label: '', selected: i === lg.audioOn }))
+        : htmlAudio(page()).map((t) => ({
+              language: t.language,
+              label: t.label,
+              selected: t.enabled,
+          }));
+    setTracks(
+        audio.map((t, i) => ({ supported: true, group: 0, track: i, ...t })),
+        lg.subs.map((t, i) => ({
+            group: 0,
+            track: i,
+            language: t.language,
+            selected: i === lg.subOn,
+            supported: true,
+        }))
+    );
+}
+
+// -------------------------------------------------------------------- arranque
+
+/** Películas y series en Samsung, si la tele deja usar AVPlay. */
+function wantsAvPlay(kind: string, url: string): boolean {
+    return (
+        kind !== 'live' &&
+        !!avplay() &&
+        !refused.has(url) &&
+        isProviderUrl(url) &&
+        /\/(movie|series)\//i.test(url)
+    );
+}
+
+export function installWebTvVideo(samsung: boolean): void {
+    let native = false;
+    setVideoSink((op, data) => {
+        if (op === 'rect') {
+            rect = { ...rect, x: 0, y: 0, ...(data as Partial<typeof rect>) };
+            place();
+        } else if (op === 'subStyle') placeSubs();
+        else if (native) avCommand(op, data);
+        else if (op === 'audio') pageAudio(Number(data.track));
+        else if (op === 'subtitles') pageSubs(data.off ? -1 : Number(data.track));
+    });
+    startNativeVideo({
+        tracks: () => {
+            if (!native) pageTracks();
+        },
+        note: () =>
+            native && av.url ? 'Reproductor de la tele' : `Reproductor normal${avplay() ? '' : ' (sin AVPlay)'}`,
+        released: () => {
+            native = false;
+        },
+    });
+    tv().__zenitPlayer = {
+        inline: true,
+        current: (kind: string, url: string, id?: string) => {
+            const el = page();
+            Object.assign(lg, { id: '', audio: [], subs: [], audioOn: 0, subOn: -1 });
+            if (el && wantsAvPlay(kind, url)) {
+                if (!native) adoptVideo(el);
+                native = true;
+            } else if (native) releaseVideo();
+            openingVideo(url, id);
+        },
+    };
+    document.addEventListener('playing', () => !native && watchLg(), true);
+    if (!samsung) return;
+
+    screen = document.createElement('object');
+    screen.id = 'zenit-avplay';
+    screen.setAttribute('type', 'application/avplayer');
+    subsBox = document.createElement('div');
+    subsBox.id = 'zenit-tv-subs';
+    document.body.prepend(screen);
+    document.body.append(subsBox);
+    place();
+    if (!avplay()) {
+        // Lo da la propia tele al pedir esta dirección especial; si no, error 404 y nada cambia.
+        const script = document.createElement('script');
+        script.src = '$WEBAPIS/webapis/webapis.js';
+        document.head.append(script);
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!av.ready) return;
+        attempt(() => (document.hidden ? avplay()?.suspend() : avplay()?.restore()));
+    });
+    addEventListener('pagehide', closeAv);
+}

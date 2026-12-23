@@ -14,7 +14,7 @@ import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordin
 import { askPin, channelNeedsPin } from './zenit-org';
 import { isProviderUrl, netToast, serverTrouble, setIdleCheck, tvRewrite } from './zenit-failover';
 
-interface AudioTrack {
+export interface AudioTrack {
     group: number;
     track: number;
     label?: string | null;
@@ -46,7 +46,7 @@ interface NativeState {
     why?: string;
 }
 
-interface SubTrack {
+export interface SubTrack {
     group: number;
     track: number;
     label?: string | null;
@@ -117,11 +117,19 @@ export function subsPrefs(): SubsPrefs {
     }
 }
 
+/** A quién van las órdenes: Android, o la propia tele (zenit-webtv-video.ts). */
+type VideoSink = (op: string, data: Record<string, unknown>) => void;
+let sink: VideoSink = (op, data) => shellPost('zenitVideo', op, data);
+
+export function setVideoSink(next: VideoSink): void {
+    sink = next;
+}
+
 function video(op: string, data?: Record<string, unknown>): void {
     // Cada vídeo nuevo lleva los ajustes de idioma y subtítulos.
     const payload =
         op === 'load' || op === 'loadLocal' ? { ...(data ?? {}), prefs: subsPrefs() } : (data ?? {});
-    shellPost('zenitVideo', op, payload);
+    sink(op, payload);
 }
 
 function fire(name: string): void {
@@ -189,6 +197,8 @@ function resetState(): void {
     st.subs = [];
 }
 
+const ADOPTED = new Set<string>();
+
 /** Cambia las piezas del <video> que usa la interfaz de TV. */
 function adopt(el: HTMLVideoElement): void {
     if ((el as unknown as { __zenitNative?: boolean }).__zenitNative) return;
@@ -198,8 +208,10 @@ function adopt(el: HTMLVideoElement): void {
         'poster',
         'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
     );
-    const define = (name: string, descriptor: PropertyDescriptor) =>
+    const define = (name: string, descriptor: PropertyDescriptor) => {
+        ADOPTED.add(name);
         Object.defineProperty(el, name, { configurable: true, ...descriptor });
+    };
     define('__zenitNative', { value: true });
     define('src', {
         get: () => st.src,
@@ -342,11 +354,41 @@ function adopt(el: HTMLVideoElement): void {
     });
 }
 
+/** Samsung: este vídeo lo pone el reproductor de la tele, no el <video>. */
+export function adoptVideo(el: HTMLVideoElement): void {
+    resetState();
+    st.src = st.loadedUrl = '';
+    st.sent = false;
+    adopt(el);
+    document.documentElement.classList.add('zenit-native-video');
+    mountBackground();
+}
+
+/** Deshace `adoptVideo`: el <video> vuelve a funcionar por sí mismo. */
+export function releaseVideo(): { element: HTMLVideoElement; src: string; paused: boolean } | null {
+    const el = element;
+    if (!el) return null;
+    const was = { element: el, src: st.loadedUrl, paused: st.paused };
+    resetRecovery();
+    st.src = st.loadedUrl = '';
+    st.sent = false;
+    lastRect = 'hidden';
+    video('rect', { w: 0, h: 0 });
+    // Las piezas cambiadas están en el propio elemento: al quitarlas quedan las suyas.
+    for (const name of ADOPTED) delete (el as unknown as Record<string, unknown>)[name];
+    el.removeAttribute('poster');
+    element = null;
+    document.documentElement.classList.remove('zenit-native-video', 'zenit-video', 'zenit-video-fs');
+    background.remove();
+    hooks?.released();
+    return was;
+}
+
 /** « (código 5002)» al final de un aviso, para saber qué ha fallado. */
 const codeText = (code?: number) => (code ? ` (código ${code})` : '');
 
-/** Lo que cuenta el reproductor de Android. */
-function onNative(state: NativeState): void {
+/** Lo que cuenta el reproductor de Android (o el de la tele Samsung). */
+export function nativeEvent(state: NativeState): void {
     if (!element || !st.loadedUrl) return;
     if (
         state.url &&
@@ -662,6 +704,24 @@ function audioName(t: AudioTrack, n: number): string {
     return ch ? `${name} · ${ch}` : name;
 }
 
+/** Samsung y LG (zenit-webtv-video.ts): pistas del <video> y avisos. */
+interface WebTvHooks {
+    /** Vuelve a mirar las pistas del vídeo que se está viendo. */
+    tracks(): void;
+    /** Con qué se está viendo: para saber qué pasa si faltan pistas. */
+    note(): string;
+    released(): void;
+}
+let hooks: WebTvHooks | undefined;
+
+export function setTracks(audio: AudioTrack[], subs: SubTrack[]): void {
+    const now = JSON.stringify([audio, subs]);
+    if (now === JSON.stringify([st.audio, st.subs])) return;
+    st.audio = audio;
+    st.subs = subs;
+    refreshAudioDialog();
+}
+
 let audioDialog: { body: HTMLElement; close: () => void; kind: 'audio' | 'subs' } | null = null;
 
 function subName(t: SubTrack, n: number): string {
@@ -693,7 +753,9 @@ function refreshSubsDialog(body: HTMLElement, close: () => void): void {
         p.className = 'muted';
         p.textContent = st.subs.length
             ? 'Los subtítulos de este vídeo no se pueden mostrar en esta tele.'
-            : 'Este vídeo no trae subtítulos.';
+            : hooks
+              ? 'Este vídeo no trae subtítulos que se puedan poner en esta tele.'
+              : 'Este vídeo no trae subtítulos.';
         body.append(p);
     }
     tracks.forEach((t, i) => {
@@ -713,8 +775,16 @@ function refreshSubsDialog(body: HTMLElement, close: () => void): void {
 
 function refreshAudioDialog(): void {
     if (!audioDialog) return;
-    const { body, close } = audioDialog;
-    if (audioDialog.kind === 'subs') {
+    fillAudioDialog(audioDialog);
+    if (!hooks) return;
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = `${hooks.note()} · audios: ${st.audio.length} · subtítulos: ${st.subs.length}`;
+    audioDialog.body.append(p);
+}
+
+function fillAudioDialog({ body, close, kind }: NonNullable<typeof audioDialog>): void {
+    if (kind === 'subs') {
         body.replaceChildren();
         refreshSubsDialog(body, close);
         return;
@@ -724,7 +794,9 @@ function refreshAudioDialog(): void {
     if (!tracks.length) {
         const p = document.createElement('p');
         p.className = 'muted';
-        p.textContent = 'Este canal no trae otras pistas de audio.';
+        p.textContent = hooks
+            ? 'No hay otras pistas de audio para elegir.'
+            : 'Este canal no trae otras pistas de audio.';
         body.append(p);
         return;
     }
@@ -781,7 +853,9 @@ export function openAudio(kind: 'audio' | 'subs' = 'audio'): void {
         event.stopImmediatePropagation();
         close();
     };
+    const watching = hooks && setInterval(hooks.tracks, 1000);
     const close = () => {
+        clearInterval(watching);
         document.removeEventListener('keydown', onKey, true);
         backdrop.remove();
         audioDialog = null;
@@ -790,19 +864,23 @@ export function openAudio(kind: 'audio' | 'subs' = 'audio'): void {
     document.addEventListener('keydown', onKey, true);
     closeButton.addEventListener('click', close);
     audioDialog = { body, close, kind };
+    hooks?.tracks();
     refreshAudioDialog();
     if (!body.contains(document.activeElement)) closeButton.focus();
 }
 
 // ---------------------------------------------------------------- arranque
 
+const background = document.createElement('div');
+background.id = 'zenit-bg';
+function mountBackground(): void {
+    if (!background.isConnected) document.body.prepend(background);
+}
+
 export function installNativeVideo(): boolean {
     if (!isAndroidShell()) return false;
-    const w = window as unknown as {
-        __zenitVideoEvent?: (state: NativeState) => void;
-        __zenitAudio?: { open(): void };
-    };
-    w.__zenitVideoEvent = onNative;
+    const w = window as unknown as { __zenitVideoEvent?: (state: NativeState) => void };
+    w.__zenitVideoEvent = nativeEvent;
     // Si empiezas a grabar el canal que estás viendo, la imagen pasa a salir de
     // la grabación: así no se usan dos conexiones a la vez.
     subscribeRecordings(() => {
@@ -813,29 +891,40 @@ export function installNativeVideo(): boolean {
             video('load', { url: rec.tail, live: true, startMs: 0 });
         }
     });
+    const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
+        .__zenitPlayer;
+    if (player)
+        player.current = (_kind: string, url: string, id?: string) => openingVideo(url, id);
+    document.documentElement.classList.add('zenit-native-video');
+    startNativeVideo();
+    return true;
+}
+
+/** Título que se va a abrir (lo dice player.ts antes de cada vídeo). */
+export function openingVideo(url: string, id?: string): void {
+    opening = { url, id };
+}
+
+/** Botones de audio y subtítulos y el hueco del vídeo, en Android y en Samsung/LG. */
+export function startNativeVideo(webTv?: WebTvHooks): void {
+    hooks = webTv;
+    const w = window as unknown as { __zenitAudio?: unknown; __zenitSubs?: unknown };
     w.__zenitAudio = { open: () => openAudio('audio') };
-    (window as unknown as { __zenitSubs?: unknown }).__zenitSubs = {
+    w.__zenitSubs = {
         open: openSubtitles,
         // Al cambiar el tamaño o el color en Ajustes, se aplica al momento.
         changed: () => video('subStyle', { prefs: subsPrefs() }),
     };
-    const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
-        .__zenitPlayer;
-    if (player)
-        player.current = (_kind: string, url: string, id?: string) => {
-            opening = { url, id };
-        };
-    document.documentElement.classList.add('zenit-native-video');
-    const bg = document.createElement('div');
-    bg.id = 'zenit-bg';
     const mount = () => {
-        if (!document.getElementById('zenit-bg')) document.body.prepend(bg);
+        // En Samsung solo algunos vídeos van detrás de la página: lo decide adoptVideo.
+        if (webTv) return;
+        mountBackground();
         const el = document.querySelector<HTMLVideoElement>('.native-player video');
         if (el && el !== element) adopt(el);
     };
     let queued = false;
     const queue = () => {
-        if (queued) return;
+        if (queued || (webTv && !element)) return;
         queued = true;
         requestAnimationFrame(() => {
             queued = false;
@@ -857,5 +946,4 @@ export function installNativeVideo(): boolean {
     };
     if (document.body) start();
     else document.addEventListener('DOMContentLoaded', start, { once: true });
-    return true;
 }

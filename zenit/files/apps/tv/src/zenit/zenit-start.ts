@@ -9,6 +9,7 @@
 import type { Source, UserData } from '@iptvnator/tv/util';
 import { withAppId } from '../../../web/src/zenit-app-id';
 import { UserDataStorage } from '@iptvnator/tv/data-access';
+import { currentTvPlatform } from '@iptvnator/tv/ui';
 import { ZENIT_TMDB } from '../../../web/src/zenit-build';
 import { familyApi } from '../../../web/src/family-config';
 import { familyOpen } from '../../../web/src/family-crypto';
@@ -49,6 +50,7 @@ import { installOrg } from './zenit-org';
 import { installProfilesTv } from './zenit-profiles-tv';
 import { installRemote } from './zenit-remote';
 import { installWebTv, isWebTv, providerRequest } from './zenit-webtv';
+import { installWebTvVideo } from './zenit-webtv-video';
 import { installSportsTv } from './zenit-sports-tv';
 import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
 import { installKidsTimeTv } from './zenit-kids-time-tv';
@@ -414,6 +416,7 @@ export async function zenitStart(): Promise<void> {
         installCatchup();
     } else if (isWebTv()) {
         installWebTv();
+        installWebTvVideo(currentTvPlatform() === 'tizen');
         installClock();
         installRemote();
         installCatchup();

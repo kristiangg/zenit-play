@@ -240,9 +240,18 @@ Por hacer (cuando el dueño avise, no antes):
   mientras carga una película y trazo en los botones enfocados. SIN probar: LG, «lo emitido» y el sonido Dolby.
   LG: `deviceServiceLocator` no usa el bus de webOS si la página va por http(s) (el servicio propio solo existe
   instalando el .ipk; sin esto la lista no cargaba en una LG simulada con `PalmServiceBridge`).
+  **Audio y subtítulos** (`zenit-webtv-video.ts`): el `<video>` de Samsung no enseña los subtítulos que van dentro del
+  fichero, así que películas y series van por **AVPlay** (`$WEBAPIS/webapis/webapis.js`, lo da la tele) usando el mismo
+  camino que Android (`adoptVideo`/`releaseVideo` en `zenit-video.ts`); los subtítulos los pinta la página. Si AVPlay no
+  está o falla al abrir (12 s), sigue el `<video>` de siempre. Directo y «lo emitido»: `<video>`, audio con `audioTracks`.
+  AVPlay no admite órdenes mientras abre o salta (`busy`), y no dice qué subtítulos son «forzados»: no se ponen solos.
+  Los subtítulos de imagen (PGS) no los da. LG: pistas por `luna://com.webos.media` (sin documentar por LG).
+  El menú de Audio dice abajo con qué reproductor va y cuántas pistas ve: quitarlo cuando esté confirmado.
+  Probado solo con AVPlay y LG simulados en Chrome. FALTA confirmar en la Samsung del dueño que AVPlay está disponible
+  entrando por Media Station X, y después cambiar en la guía «no se puede elegir el audio y los subtítulos».
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
-  Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: elegir audio/subtítulos en la tele, avisos de texto que hablan de
+  Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: avisos de texto que hablan de
   Android/VLC, y publicar la guía (apartado «En una tele Samsung o LG» ya escrito en la rama, con fotos sacadas del vídeo del dueño: `panel/public/ayuda/samsung-*.jpg`).
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
