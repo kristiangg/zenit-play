@@ -4,7 +4,7 @@
  * La tele no da su reproductor (AVPlay) a una página abierta desde Media Station
  * X, y el <video> no enseña los subtítulos de dentro del fichero. Media Station X
  * sí tiene ese reproductor: se apunta en la tele qué película es, se vuelve atrás
- * y allí la abre `teles/msx/puente.html`. Al salir, vuelve aquí y se apunta por
+ * y allí la abre `zenit/msx/puente.html`. Al salir, vuelve aquí y se apunta por
  * dónde iba. La dirección del vídeo no sale de la tele.
  */
 import { UserDataStorage } from '@iptvnator/tv/data-access';

@@ -289,7 +289,7 @@ Por hacer (cuando el dueño avise, no antes):
   Compilación 59 (fotos): el servidor no tiene los sueltos (404), no deja trozos ni con salto, y `webapis.js` carga sin AVPlay.
 - **«Ver con subtítulos»** (desde la 60, solo Samsung entrando por Media Station X): `zenit-msx.ts` apunta en `localStorage`
   qué película es y por dónde va, avisa al Worker (`/msx/vuelvo`, 45 s, sin datos) y hace `history.back()`. Media Station X
-  vuelve a pedir `abrir.json`, que entonces trae `ready` → `teles/msx/puente.html` (plugin, lo sube `publish.mjs --teles`):
+  vuelve a pedir `abrir.json`, que entonces trae `ready` → `zenit/msx/puente.html` (plugin, lo sube `publish.mjs --teles`):
   abre el vídeo con el reproductor de Media Station X (AVPlay), elige pistas (`tizen:track:text`) y al salir vuelve a Zenit
   con la posición (`backFromMsx`). El botón sale solo si la página trae `?msx=1`, que lo pone el Worker nuevo: si no se ha
   publicado, nada cambia. En teles de 2025+ (Chromium 115+) el plugin puede no ver ese `localStorage`: SIN comprobar.
