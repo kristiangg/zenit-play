@@ -1,0 +1,12 @@
+# Prueba de Zenit Play en el iPhone. Es un Worker aparte: no toca el de las teles (zenit-teles) ni el panel.
+# Se publica desde esta carpeta: npx wrangler deploy     Se quita con: npx wrangler delete
+name = "zenit-iphone"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "iphone.verzenit.com", custom_domain = true }]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true

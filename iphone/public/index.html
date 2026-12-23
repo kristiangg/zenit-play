@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zenit prueba">
+<title>Zenit Play · prueba para iPhone</title>
+<style>
+  :root { --bg:#0e0c1a; --card:#191530; --line:#2b2550; --text:#f3f1fb; --muted:#b3aecb; --gold:#f5c451; --ok:#4ade80; --bad:#ff6b85; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.45 system-ui,-apple-system,sans-serif; padding:max(20px,env(safe-area-inset-top)) 16px 48px; }
+  main { max-width:520px; margin:0 auto; }
+  h1 { font-size:24px; line-height:1.2; margin:0 0 8px; }
+  p { color:var(--muted); margin:6px 0 12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; margin:14px 0; }
+  label { display:block; font-size:14px; color:var(--muted); margin-top:12px; }
+  input { width:100%; padding:12px; margin-top:4px; background:#111114; border:1px solid #4a4370; border-radius:10px; color:var(--text); font-size:16px; }
+  button, a.btn { display:block; width:100%; margin-top:12px; padding:14px; border:0; border-radius:12px; background:var(--gold); color:#1b1530; font:700 17px/1.2 system-ui,-apple-system,sans-serif; text-align:center; text-decoration:none; }
+  button.alt, a.alt { background:#2f2857; color:var(--text); }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:9px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+  li:first-child { border-top:0; }
+  small { display:block; color:var(--muted); font-size:14px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .wait { color:var(--gold); }
+  video { width:100%; border-radius:10px; background:#000; aspect-ratio:16/9; margin-bottom:8px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Prueba de Zenit Play en el iPhone</h1>
+  <p id="how"></p>
+  <section id="form">
+    <form id="f">
+      <p style="margin-top:0">Los datos van directos de este iPhone al servidor. No se guardan ni pasan por Zenit Play.</p>
+      <label>Servidor (como sale en el panel)
+        <input id="server" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="algo.com:80" required></label>
+      <label>Usuario
+        <input id="user" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+      <label>Contraseña
+        <input id="pass" type="password" autocomplete="off" required></label>
+      <button>Empezar la prueba</button>
+    </form>
+  </section>
+  <section id="out" hidden>
+    <video id="v" playsinline muted></video>
+    <button id="tap" hidden>Toca aquí para que arranque el vídeo</button>
+    <ul id="steps"></ul>
+  </section>
+  <section id="end" hidden>
+    <b id="verdict"></b>
+    <p>Mándame una captura de esta pantalla. No sale tu usuario ni tu contraseña.</p>
+    <div id="watch"></div>
+    <button class="alt" id="again">Repetir la prueba</button>
+  </section>
+</main>
+<script src="mpegts.js"></script>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const video = $("#v");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+const secure = location.protocol === "https:";
+const ios = /OS (\d+[_\d]*) like Mac/.exec(navigator.userAgent)?.[1].replace(/_/g, ".") || "?";
+const safari = /Version\/([\d.]+)/.exec(navigator.userAgent)?.[1] || "?";
+
+$("#how").textContent = `${standalone ? "✔ Abierta como app desde la pantalla de inicio." : "Abierta en el navegador."} Safari ${safari}, iOS ${ios}.`;
+if (secure) {
+  $("#form").innerHTML = `<b class="bad">Este iPhone ha cambiado la página a conexión segura (https).</b><p>Así no puede cargar los vídeos. Toca el botón. Si vuelve a salir este mensaje, mándame una captura.</p><a class="btn" href="http://${location.host}/?h=1">Abrir sin https</a>`;
+}
+
+// ---------- Pasos ----------
+function step(text) {
+  const li = document.createElement("li");
+  const mark = document.createElement("span");
+  const note = document.createElement("small");
+  mark.className = "wait"; mark.textContent = "… ";
+  li.append(mark, text, note);
+  $("#steps").append(li);
+  li.scrollIntoView({ block: "nearest" });
+  return (ok, extra = "") => {
+    mark.className = ok === null ? "wait" : ok ? "ok" : "bad";
+    mark.textContent = ok === null ? "– " : ok ? "✔ " : "✘ ";
+    note.textContent = extra;
+    return ok;
+  };
+}
+
+/** Lo pegado puede ser el enlace entero de la lista (get.php?username=…&password=…). */
+function readForm() {
+  let raw = $("#server").value.trim();
+  let user = $("#user").value.trim(), pass = $("#pass").value.trim();
+  if (!/^https?:\/\//i.test(raw)) raw = `http://${raw}`;
+  const url = new URL(raw);
+  return { base: url.origin, user, pass };
+}
+$("#server").addEventListener("input", () => {
+  try {
+    const url = new URL($("#server").value.trim());
+    if (url.searchParams.get("username")) $("#user").value = url.searchParams.get("username");
+    if (url.searchParams.get("password")) $("#pass").value = url.searchParams.get("password");
+  } catch { /* todavía no es un enlace */ }
+});
+
+async function getJson(url, ms) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ms);
+  try {
+    const r = await fetch(url, { cache: "no-store", signal: stop.signal });
+    if (!r.ok) throw new Error(`respuesta ${r.status}`);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+const why = (e) => (e?.name === "AbortError" ? "ha tardado demasiado" : e?.name === "TypeError" ? "el iPhone no ha podido leerlo" : e?.message || "error");
+
+// ---------- Vídeo ----------
+let player = null;
+function clean() {
+  if (player) { try { player.destroy(); } catch { /* ya estaba cerrado */ } player = null; }
+  video.pause(); video.srcObject = null; video.removeAttribute("src"); video.load();
+}
+function open(url, way) {
+  clean();
+  if (way === "ts") {
+    // iPhone (iOS 17.1 o más): sin esto no arranca el reproductor por trozos.
+    video.disableRemotePlayback = true;
+    player = mpegts.createPlayer({ type: "mpegts", isLive: true, url }, { enableWorker: false, enableStashBuffer: true, lazyLoad: false });
+    player.attachMediaElement(video);
+    player.load();
+  } else {
+    video.disableRemotePlayback = false;
+    video.src = url;
+  }
+}
+async function start() {
+  try { await video.play(); } catch (e) {
+    if (e.name !== "NotAllowedError") return;
+    $("#tap").hidden = false; // ahorro de batería: no deja arrancar solo
+    await new Promise((r) => { $("#tap").onclick = () => { video.play().catch(() => {}); r(); }; });
+    $("#tap").hidden = true;
+  }
+}
+/** Vale si hay imagen y el tiempo avanza 3 segundos de verdad. */
+async function plays(url, way, ms) {
+  const from = performance.now();
+  let error = "", first = 0;
+  const onError = () => { error = `error ${video.error?.code || "?"}`; };
+  video.addEventListener("error", onError);
+  try {
+    open(url, way);
+    player?.on(mpegts.Events.ERROR, (type, detail) => { error = `${type} ${detail}`; });
+    start();
+    let base = null;
+    while (performance.now() - from < ms && !error) {
+      await wait(200);
+      if (!$("#tap").hidden) { ms += 200; continue; }
+      if (video.videoWidth && video.currentTime > 0) {
+        first ||= performance.now() - from;
+        base ??= video.currentTime;
+        if (video.currentTime - base >= 3) return { ok: true, note: `${video.videoWidth}×${video.videoHeight}, arranca en ${(first / 1000).toFixed(1)} s` };
+      }
+    }
+    return { ok: false, note: error || (first ? "arranca pero se para" : video.currentTime > 0 ? "suena pero sin imagen" : "no arranca") };
+  } catch (e) {
+    return { ok: false, note: why(e) };
+  } finally {
+    video.removeEventListener("error", onError);
+    clean();
+    await wait(1500); // que el servidor suelte la conexión antes de la siguiente
+  }
+}
+
+/** ¿Puede la página leer el fichero? Hace falta para convertir los .mkv dentro de la app. */
+async function readable(url, range) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 12000);
+  try {
+    const r = await fetch(url, { signal: stop.signal, cache: "no-store", headers: range ? { Range: "bytes=1000000-1000999" } : {} });
+    const reader = r.body.getReader();
+    const { value } = await reader.read();
+    return { ok: !!value?.length && r.ok && (!range || r.status === 206), note: `respuesta ${r.status}` };
+  } catch (e) {
+    return { ok: false, note: why(e) };
+  } finally { clearTimeout(timer); stop.abort(); await wait(1000); }
+}
+
+const kinds = (list) => {
+  const n = {};
+  for (const ext of list) if (ext) n[ext] = (n[ext] || 0) + 1;
+  const total = Object.values(n).reduce((a, b) => a + b, 0);
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, c]) => `${k} ${Math.round((c * 100) / total)} %`).join(" · ");
+};
+
+// ---------- La prueba ----------
+async function run({ base, user, pass }) {
+  const u = encodeURIComponent(user), p = encodeURIComponent(pass);
+  const api = (action) => `${base}/player_api.php?username=${u}&password=${p}${action ? `&action=${action}` : ""}`;
+  const file = (kind, id, ext) => `${base}/${kind}/${u}/${p}/${id}.${ext}`;
+  const found = { live: null, movie: null, mkv: null };
+
+  let done = step("Entrar en el servidor");
+  try {
+    const info = (await getJson(api(), 15000))?.user_info;
+    if (String(info?.auth) !== "1") { done(false, "El usuario o la contraseña no son correctos."); return { found, stop: "Revisa los datos y repite la prueba." }; }
+    done(true);
+  } catch (e) {
+    done(false, why(e));
+    return { found, stop: "El iPhone no llega al servidor desde esta página." };
+  }
+
+  done = step("Lista de canales");
+  let live = [];
+  try { live = await getJson(api("get_live_streams"), 60000); done(live.length > 0, `${live.length} canales`); } catch (e) { done(false, why(e)); }
+  const good = /\b(la ?1|la ?2|antena ?3|telecinco|la ?sexta|cuatro|24 ?h|teledeporte|dmax)\b/i;
+  const named = live.filter((c) => c.stream_id && !/[#=*]{2,}|---/.test(c.name || ""));
+  const first = [...named.filter((c) => good.test(c.name)), ...named].filter((c, i, all) => all.indexOf(c) === i).slice(0, 3);
+
+  if (first.length) {
+    done = step("Ver un canal (forma normal, HLS)");
+    let r;
+    for (const c of first) {
+      r = await plays(file("live", c.stream_id, "m3u8"), "native", 15000);
+      if (r.ok) { found.live = { url: file("live", c.stream_id, "m3u8"), way: "native" }; break; }
+    }
+    done(r.ok, r.note);
+
+    done = step("Ver un canal (la otra forma, TS)");
+    if (!mpegts.isSupported()) done(false, "Este iPhone no trae lo necesario (hace falta iOS 17.1 o más).");
+    else {
+      for (const c of first) {
+        r = await plays(file("live", c.stream_id, "ts"), "ts", 15000);
+        if (r.ok) { found.live ||= { url: file("live", c.stream_id, "ts"), way: "ts" }; break; }
+      }
+      done(r.ok, r.note);
+    }
+  }
+
+  done = step("Lista de películas");
+  let vod = [];
+  try { vod = await getJson(api("get_vod_streams"), 90000); done(vod.length > 0, `${vod.length} películas. Formatos: ${kinds(vod.map((m) => m.container_extension)) || "no lo dice"}`); } catch (e) { done(false, why(e)); }
+
+  done = step("Formato de las series (muestra)");
+  try {
+    const series = await getJson(api("get_series"), 90000);
+    const exts = [];
+    for (let i = 0; i < 8 && series.length; i++) {
+      const s = series[Math.floor((i * series.length) / 8)];
+      const info = await getJson(`${api("get_series_info")}&series_id=${s.series_id}`, 15000).catch(() => null);
+      const episode = Object.values(info?.episodes || {}).flat()[0];
+      if (episode) exts.push(episode.container_extension);
+    }
+    done(exts.length ? true : null, `${series.length} series. En ${exts.length} miradas: ${kinds(exts) || "sin datos"}`);
+  } catch (e) { done(false, why(e)); }
+
+  const mp4 = vod.filter((m) => /^(mp4|m4v|mov)$/i.test(m.container_extension)).slice(0, 2);
+  const mkv = vod.filter((m) => /^mkv$/i.test(m.container_extension)).slice(0, 2);
+  done = step("Ver una película en MP4");
+  if (!mp4.length) done(null, "No hay ninguna.");
+  else {
+    let r;
+    for (const m of mp4) {
+      const url = file("movie", m.stream_id, m.container_extension);
+      r = await plays(url, "native", 20000);
+      if (r.ok) { found.movie = url; break; }
+    }
+    done(r.ok, r.note);
+  }
+  if (mkv.length) {
+    found.mkv = file("movie", mkv[0].stream_id, mkv[0].container_extension);
+    done = step("Ver una película en MKV");
+    const r = await plays(found.mkv, "native", 12000);
+    done(r.ok, r.ok ? r.note : `${r.note} (es lo normal en un iPhone)`);
+    found.mkvPlays = r.ok;
+    done = step("¿Se podría convertir el MKV en la propia app?");
+    const whole = await readable(found.mkv, false);
+    const part = await readable(found.mkv, true);
+    found.convert = whole.ok;
+    done(whole.ok, `Leer seguido: ${whole.ok ? "sí" : `no, ${whole.note}`}. Leer a trozos: ${part.ok ? "sí" : `no, ${part.note}`}.`);
+  }
+  return { found };
+}
+
+function finish({ found, stop }) {
+  const v = $("#verdict");
+  const movies = found.movie || found.mkvPlays;
+  v.className = found.live ? "ok" : "bad";
+  v.textContent = stop
+    || (found.live && (found.mkv ? found.mkvPlays || found.convert : movies) ? "¡Pinta bien! Los canales se ven y las películas también tienen arreglo."
+      : found.live && movies ? "Los canales y las películas en MP4 se ven. Las MKV habría que abrirlas en otra app, como VLC."
+      : found.live ? "Los canales se ven. Las películas habría que abrirlas en otra app, como VLC."
+      : "Los canales no se ven desde esta página.");
+  const box = $("#watch");
+  box.replaceChildren();
+  const button = (text, go) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.onclick = go;
+    box.append(b);
+  };
+  const watch = (url, way) => () => {
+    open(url, way);
+    video.controls = true; video.muted = false;
+    video.play().catch(() => {});
+    video.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  if (found.live) button("▶ Ver el canal con sonido", watch(found.live.url, found.live.way));
+  if (found.movie) button("▶ Ver la película con sonido", watch(found.movie, "native"));
+  if (found.mkv) {
+    const a = document.createElement("a");
+    a.className = "btn alt";
+    a.href = `vlc-x-callback://x-callback-url/stream?url=${encodeURIComponent(found.mkv)}`;
+    a.textContent = "Abrir la película MKV en VLC";
+    box.append(a);
+    const small = document.createElement("small");
+    small.textContent = "Solo si tienes VLC instalado (es gratis en la App Store).";
+    box.append(small);
+  }
+  $("#end").hidden = false;
+}
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let data;
+  try { data = readForm(); } catch { $("#server").focus(); return; }
+  document.activeElement?.blur();
+  $("#form").hidden = true; $("#end").hidden = true; $("#out").hidden = false;
+  $("#steps").replaceChildren();
+  video.controls = false; video.muted = true;
+  let result;
+  try { result = await run(data); } catch (error) { result = { found: {}, stop: `La prueba se ha parado: ${why(error)}` }; }
+  finish(result);
+});
+$("#again").onclick = () => { clean(); $("#out").hidden = true; $("#end").hidden = true; $("#form").hidden = false; };
+</script>
+</body>
+</html>
