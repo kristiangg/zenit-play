@@ -1480,7 +1480,7 @@ const TWO_APPS_CLIENT =
   "⚠️ <b>MUY IMPORTANTE: TEN UNA SEGUNDA APP</b>\n" +
   "Si un día tu app falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
   "\n" +
-  "📺 <b>Fire TV, TV Box o tele Android</b>\nInstala otra app más en el mismo aparato.\n\n" +
+  "📺 <b>Fire TV, Xiaomi TV Box, Chromecast, Google TV o tele Android</b>\nAdemás de <b>Zenit Play</b>, instala también <b>Ibérica</b> o <b>MaxPlayer</b> en el mismo aparato.\n\n" +
   "📺 <b>Tele Samsung o LG, iPhone o iPad</b>\n<b>MaxPlayer</b> como principal y <b>Zenit Play</b> como segunda.\n\n" +
   "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cómo instalarlas, paso a paso y con fotos.\n" +
   "━━━━━━━━━━━━━━━\n" +
@@ -1490,8 +1490,7 @@ const TWO_APPS_CLIENT =
   "▶️ <b>Seguir viendo</b>: sigues justo donde lo dejaste\n" +
   "👨‍👩‍👧 <b>Perfiles</b>: uno para cada uno de la casa\n\n" +
   "Como en estos aparatos es nueva, todavía no te la recomendamos como principal. Pero <b>anímate a probarla</b>, ¡tiene muchas ventajas! 😉\n\n" +
-  "📖 <b>Mira todo lo que hace:</b>\nhttps://zenit-play-app.pages.dev/guia\n" +
-  "━━━━━━━━━━━━━━━";
+  "📖 <b>Mira todo lo que hace:</b>\nhttps://zenit-play-app.pages.dev/guia";
 
 // Va primero en las pruebas de tele Samsung o LG: puede empezar ya; el TV Box es solo una recomendación.
 const TV_SAMSUNG_LG = [
@@ -1609,15 +1608,26 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
     renew ? null : `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
-    ...(renew ? [] : [TWO_APPS_CLIENT, ""]),
-    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
+    // En la bienvenida la despedida va aparte, en el último mensaje (clientThanks).
+    renew ? "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊" : TWO_APPS_CLIENT,
   ].filter((x) => x !== null).join("\n");
   const regalo = clientGift(renew);
-  const enlaces = renew ? clientReminder(env) : clientLinks(env);
-  await say(env, chat, `👇 <b>Mensajes para el cliente (3)</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+  const enlaces = renew ? clientReminder(env) : clientLinks(env, false);
+  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 3 : 4})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
   await say(env, chat, enlaces);
   await say(env, chat, regalo);
+  if (!renew) await say(env, chat, clientThanks());
+}
+// Último mensaje de la bienvenida (texto de Cristian).
+function clientThanks() {
+  return [
+    "🙌 <b>¡Muchas gracias!</b>",
+    "",
+    `Con cualquier cosa tienes el bot que te he indicado (${CLIENT_AYUDA}), y también me tienes aquí para lo que necesites.`,
+    "",
+    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
+  ].join("\n");
 }
 
 // «¿Cuál era mi usuario y contraseña?»: un solo mensaje listo para reenviar, solo usuario, contraseña y caducidad (así lo quiere Cristian).
@@ -1681,7 +1691,8 @@ function clientReminder(env) {
     "Si ya estás en todo, no tienes que hacer nada. 😉",
   ].join("\n");
 }
-function clientLinks(env) {
+// thanks: con la despedida al final (P2PTV); en la bienvenida de IPTV va en un mensaje aparte.
+function clientLinks(env, thanks = true) {
   return [
     "👇 <b>Entra en estos enlaces y tenlos a mano</b>",
     "",
@@ -1693,8 +1704,7 @@ function clientLinks(env) {
     "",
     "3️⃣ ⚽ <b>Agenda deportiva</b> (si te gusta el deporte)\nCada día, todos los partidos y eventos (fútbol, baloncesto, F1, motos, tenis…) con su <b>hora</b> y el <b>canal</b> donde los echan.",
     `👉 ${CLIENT_AGENDA}`,
-    "",
-    "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊",
+    ...(thanks ? ["", "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊"] : []),
   ].join("\n");
 }
 
