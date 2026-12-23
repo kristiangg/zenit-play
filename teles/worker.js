@@ -29,7 +29,15 @@ export default {
     // Lo que pide Media Station X. Su candado de seguridad cambia la primera a https.
     if (pathname === "/msx/start.json")
       return json({ name: "Zenit Play", version: "1.0.0", parameter: `content:${protocol}//${host}/msx/abrir.json`, welcome: "none" });
-    if (pathname === "/msx/abrir.json") return json({ action: `link:http://${host}/` });
+    // Se abre sola; la página de debajo es lo que queda si alguien pulsa Cancelar en el aviso de Media Station X.
+    if (pathname === "/msx/abrir.json") {
+      const action = `link:http://${host}/`;
+      const items = [
+        { type: "button", layout: "3,2,6,1", label: "Abrir Zenit Play", action },
+        { type: "space", layout: "1,3,10,2", text: "Para que no pregunte cada vez: en los ajustes de Media Station X (Settings), pon Validate Links en No." },
+      ];
+      return json({ headline: "Zenit Play", action, pages: [{ items }] });
+    }
 
     let name;
     try {

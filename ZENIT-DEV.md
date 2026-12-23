@@ -238,6 +238,8 @@ Por hacer (cuando el dueño avise, no antes):
   medido en su vídeo): canal nuevo en ~2 s, película y episodio en ~3 s, avanzar y Atrás bien, con sonido. Se deja HLS
   (más estable que el `.ts` continuo). Tras ese vídeo: horas en 24 h (su navegador va en inglés: `spanishDates`), «--:--»
   mientras carga una película y trazo en los botones enfocados. SIN probar: LG, «lo emitido» y el sonido Dolby.
+  Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
+  en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
   Falta: dominio (en `teles/wrangler.toml`), elegir audio/subtítulos en la tele, avisos de texto que hablan de
   Android/VLC, y la guía.
 
