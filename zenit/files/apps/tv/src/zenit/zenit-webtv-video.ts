@@ -9,11 +9,15 @@
  *   no está o no puede con un vídeo, se sigue con el <video> de siempre.
  * - Directo y «lo emitido», y todo en LG: el <video> de siempre. El audio se
  *   elige con audioTracks y en LG también se pregunta a su servicio de vídeo.
+ * - Samsung, canales con varios audios (fútbol con la radio): en .m3u8 la tele
+ *   puede no verlos todos. «Buscar otros audios» vuelve a abrir ESE canal en
+ *   .ts con AVPlay; los demás canales siguen como siempre.
  */
-import { isProviderUrl } from './zenit-failover';
+import { isProviderUrl, netToast } from './zenit-failover';
 import {
     adoptVideo,
     nativeEvent,
+    openAudio,
     openingVideo,
     releaseVideo,
     setTracks,
@@ -110,6 +114,10 @@ const av = {
 };
 /** Vídeos que AVPlay no ha podido abrir: directamente al <video>. */
 const refused = new Set<string>();
+/** Canales en los que se han pedido «otros audios»: esos van por AVPlay. */
+const wide = new Set<string>();
+/** Al arrancar, enseñar los audios que se han encontrado. */
+let showAudio = false;
 
 const avplay = () => tv().webapis?.avplay;
 
@@ -252,6 +260,8 @@ function fallBack(): void {
     const opened = releaseVideo();
     if (!opened) return;
     refused.add(opened.src);
+    if (showAudio) netToast('No se han encontrado otros audios en este canal', 5000);
+    showAudio = false;
     console.warn('[zenit] AVPlay no ha podido: reproductor normal');
     opened.element.src = opened.src;
     opened.element.load();
@@ -272,7 +282,8 @@ function closeAv(): void {
     awake(false);
 }
 
-function openAv(url: string, startMs: number): void {
+/** `url` es la que conoce la página; `real`, la que se abre de verdad. */
+function openAv(url: string, startMs: number, live: boolean, real = url): void {
     closeAv();
     const player = avplay();
     const turn = av.turn;
@@ -282,13 +293,15 @@ function openAv(url: string, startMs: number): void {
     const mine = () => turn === av.turn;
     const failed = () => {
         if (!mine()) return;
-        if (!av.started) fallBack();
-        else report('error', { message: 'avplay' });
+        if (av.started) report('error', { message: 'avplay' });
+        else if (live && /\.ts$/i.test(real))
+            openAv(url, 0, true, real.replace(/\.ts$/i, '.m3u8'));
+        else fallBack();
     };
     if (!player) return failed();
     av.timer = setTimeout(failed, OPEN_MS);
     try {
-        player.open(url);
+        player.open(real);
         player.setListener({
             onbufferingstart: () => mine() && av.started && report('waiting'),
             onbufferingcomplete: () => mine() && av.started && av.want && report('playing'),
@@ -312,7 +325,10 @@ function openAv(url: string, startMs: number): void {
             av.ready = av.started = true;
             av.busy = false;
             if (startMs > 0) av.seek = startMs;
-            report('ready', { durationMs: Number(player.getDuration()) || 0, seekable: true });
+            report('ready', {
+                durationMs: live ? 0 : Number(player.getDuration()) || 0,
+                seekable: !live,
+            });
             attempt(() => player.play());
             applyPrefs();
             flush();
@@ -320,6 +336,8 @@ function openAv(url: string, startMs: number): void {
             report(av.want ? 'playing' : 'pause', readTracks());
             // Alguna tele tarda un poco en dar todas las pistas.
             setTimeout(() => mine() && report('tracks', readTracks()), 2500);
+            if (showAudio) openAudio();
+            showAudio = false;
         }, failed);
     } catch {
         failed();
@@ -329,7 +347,7 @@ function openAv(url: string, startMs: number): void {
 function avCommand(op: string, data: Record<string, unknown>): void {
     switch (op) {
         case 'load':
-            openAv(String(data.url), Number(data.startMs) || 0);
+            openAv(String(data.url), Number(data.startMs) || 0, !!data.live);
             break;
         case 'stop':
             closeAv();
@@ -501,13 +519,8 @@ function pageTracks(): void {
 
 /** Películas y series en Samsung, si la tele deja usar AVPlay. */
 function wantsAvPlay(kind: string, url: string): boolean {
-    return (
-        kind !== 'live' &&
-        !!avplay() &&
-        !refused.has(url) &&
-        isProviderUrl(url) &&
-        /\/(movie|series)\//i.test(url)
-    );
+    if (!avplay() || refused.has(url) || !isProviderUrl(url)) return false;
+    return kind === 'live' ? wide.has(url) : /\/(movie|series)\//i.test(url);
 }
 
 export function installWebTvVideo(samsung: boolean): void {
@@ -530,11 +543,33 @@ export function installWebTvVideo(samsung: boolean): void {
         released: () => {
             native = false;
         },
+        search: () => {
+            const el = page();
+            const url = el?.querySelector('source')?.src || el?.getAttribute('src') || '';
+            if (native || !el || !/\/live\//i.test(url) || htmlAudio(el).length > 1) return null;
+            if (!avplay() || refused.has(url) || !isProviderUrl(url)) return null;
+            return () => {
+                wide.add(url);
+                showAudio = true;
+                netToast('Buscando otros audios…', 4000);
+                // Primero se suelta el canal: la lista solo deja ver una cosa a la vez.
+                el.pause();
+                el.removeAttribute('src');
+                el.querySelectorAll('source').forEach((source) => source.remove());
+                el.load();
+                adoptVideo(el);
+                native = true;
+                el.src = url;
+                el.load();
+                void el.play();
+            };
+        },
     });
     tv().__zenitPlayer = {
         inline: true,
         current: (kind: string, url: string, id?: string) => {
             const el = page();
+            showAudio = false;
             Object.assign(lg, { id: '', audio: [], subs: [], audioOn: 0, subOn: -1 });
             if (el && wantsAvPlay(kind, url)) {
                 if (!native) adoptVideo(el);

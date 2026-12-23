@@ -711,6 +711,8 @@ interface WebTvHooks {
     /** Con qué se está viendo: para saber qué pasa si faltan pistas. */
     note(): string;
     released(): void;
+    /** Canal que puede traer más audios de los que ve el <video>. */
+    search(): (() => void) | null;
 }
 let hooks: WebTvHooks | undefined;
 
@@ -775,8 +777,23 @@ function refreshSubsDialog(body: HTMLElement, close: () => void): void {
 
 function refreshAudioDialog(): void {
     if (!audioDialog) return;
+    const { body, close, kind } = audioDialog;
+    const searching = document.activeElement?.getAttribute('data-zenit-track') === 'search';
     fillAudioDialog(audioDialog);
     if (!hooks) return;
+    const search = kind === 'audio' ? hooks.search() : null;
+    if (search) {
+        const b = document.createElement('button');
+        b.className = 'zenit-catchup-item';
+        b.setAttribute('data-zenit-track', 'search');
+        b.textContent = '🔍 Buscar otros audios (fútbol con la radio…)';
+        b.addEventListener('click', () => {
+            close();
+            search();
+        });
+        body.append(b);
+        if (searching || !body.contains(document.activeElement)) b.focus();
+    }
     const p = document.createElement('p');
     p.className = 'muted';
     p.textContent = `${hooks.note()} · audios: ${st.audio.length} · subtítulos: ${st.subs.length}`;

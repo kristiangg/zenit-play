@@ -244,6 +244,9 @@ Por hacer (cuando el dueño avise, no antes):
   fichero, así que películas y series van por **AVPlay** (`$WEBAPIS/webapis/webapis.js`, lo da la tele) usando el mismo
   camino que Android (`adoptVideo`/`releaseVideo` en `zenit-video.ts`); los subtítulos los pinta la página. Si AVPlay no
   está o falla al abrir (12 s), sigue el `<video>` de siempre. Directo y «lo emitido»: `<video>`, audio con `audioTracks`.
+  Canales con varios audios (fútbol con la radio): en `.m3u8` puede que la tele no los vea todos (en Android pasaba);
+  «Buscar otros audios» del menú Audio reabre ESE canal en `.ts` con AVPlay (si falla, `.m3u8`, y si no, el `<video>`) y
+  se recuerda hasta cerrar la app. Los demás canales no cambian. No se hace solo para no alargar el cambio de canal.
   AVPlay no admite órdenes mientras abre o salta (`busy`), y no dice qué subtítulos son «forzados»: no se ponen solos.
   Los subtítulos de imagen (PGS) no los da. LG: pistas por `luna://com.webos.media` (sin documentar por LG).
   El menú de Audio dice abajo con qué reproductor va y cuántas pistas ve: quitarlo cuando esté confirmado.
