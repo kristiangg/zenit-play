@@ -47,8 +47,24 @@ function lacksFlexGap(): boolean {
     return missing;
 }
 
+/**
+ * El navegador de algunas Samsung va en inglés aunque la tele esté en español
+ * y la guía salía «2:00 PM»: sin idioma pedido, horas y fechas en español.
+ */
+function spanishDates(): void {
+    const proto = Date.prototype;
+    (['toLocaleTimeString', 'toLocaleDateString', 'toLocaleString'] as const).forEach((name) => {
+        const original = proto[name];
+        proto[name] = function (this: Date, locale?: unknown, options?: Intl.DateTimeFormatOptions) {
+            const asked = Array.isArray(locale) ? locale.length > 0 : !!locale;
+            return original.call(this, asked ? (locale as string) : 'es-ES', options);
+        };
+    });
+}
+
 export function installWebTv(): void {
     installSubtle();
+    spanishDates();
     document.documentElement.classList.add('zenit-webtv');
     if (lacksFlexGap()) document.documentElement.classList.add('zenit-nogap');
 }

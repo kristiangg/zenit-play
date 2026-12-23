@@ -1158,3 +1158,20 @@ html.zenit-video-fs #zenit-net-toast {
 .zenit-nogap .zenit-who .zw-hint {
     font-size: 18px;
 }
+
+/* Teles Samsung y LG: su letra es más fina y sobre el botón amarillo o blanco apenas se leía.
+   Se engorda con el trazo, que no cambia el ancho (nada se mueve al pasar el foco). */
+.zenit-webtv button:focus,
+.zenit-webtv button.primary {
+    -webkit-text-stroke: 0.7px currentColor;
+}
+.zenit-webtv .channel:focus,
+.zenit-webtv .live-category:focus,
+.zenit-webtv .settings-categories button:focus,
+.zenit-webtv .tv-picker-options button:focus,
+.zenit-webtv .programme-guide-row:focus,
+.zenit-webtv .grid-channel:focus,
+.zenit-webtv .grid-program:focus,
+.zenit-webtv .grid-empty:focus {
+    -webkit-text-stroke: 0;
+}

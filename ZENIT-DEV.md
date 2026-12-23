@@ -234,7 +234,10 @@ Por hacer (cuando el dueño avise, no antes):
   Panel: `samsung|lg` en `APP_RE` y nombres en el admin (sin publicar).
   Probado por http con panel falso y servidor de pruebas: en Chrome (agente de Samsung) entrar, menú, películas, avanzar,
   Atrás, canal en directo (HLS) a pantalla completa y cambiar de canal; en Chromium 68 (como una LG de 2020) entrar y las
-  pantallas, sin vídeo. SIN probar: una tele de verdad, abrirlo desde Media Station X, «lo emitido» y el sonido Dolby.
+  pantallas, sin vídeo. En la **Samsung del dueño** (~6 años, compilación 53, desde Media Station X con `prueba-mac.mjs`,
+  medido en su vídeo): canal nuevo en ~2 s, película y episodio en ~3 s, avanzar y Atrás bien, con sonido. Se deja HLS
+  (más estable que el `.ts` continuo). Tras ese vídeo: horas en 24 h (su navegador va en inglés: `spanishDates`), «--:--»
+  mientras carga una película y trazo en los botones enfocados. SIN probar: LG, «lo emitido» y el sonido Dolby.
   Falta: dominio (en `teles/wrangler.toml`), elegir audio/subtítulos en la tele, avisos de texto que hablan de
   Android/VLC, y la guía.
 
