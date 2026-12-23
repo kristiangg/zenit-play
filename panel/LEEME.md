@@ -170,6 +170,9 @@ Digital TV Premium (@digitaltvpremiumtv). No guarda nada de quien lo usa y no ha
 Las fotos y el vídeo están en `public/ayuda/` (Telegram los coge de la web del panel). Los textos, códigos de
 Downloader y enlaces están en `_worker.js`, sección «bot de ayuda para clientes».
 
+Antes de los pasos de una app de Downloader, pregunta el aparato y enseña cómo ponerlo en **modo desarrollador** (`DEV_MODE`, los
+mismos pasos que manda el bot de altas en las pruebas). Quien ya lo hizo, o tiene un móvil, se lo salta con un botón.
+
 **Avisos**: en el bot de altas, botón **📣 Avisos a clientes** (o `/avisos`) → «➕ Nuevo aviso» y escribes el texto.
 En el bot de ayuda el botón pasa a «🚨 Avisos ahora (1)». Cuando se arregle, pulsa «✅ Resuelto» y vuelve a
 «✅ Avisos: todo funciona».

@@ -1516,8 +1516,8 @@ function askTrialApp(env, chat, id) {
   ]);
 }
 // Con Zenit Play, lo primero es que el cliente ponga su aparato en modo desarrollador: sin eso, Fire TV y Google TV no dejan
-// que Downloader instale nada. btn = botón para elegirlo, text = mensaje para el cliente, perm = dónde está el permiso de
-// Downloader si el aviso no le lleva (solo se enseña en este chat).
+// que Downloader instale nada. btn = botón para elegirlo, text = los pasos (los usan el bot de altas y el de ayuda; cada uno
+// les pone su final), perm = dónde está el permiso de Downloader si el aviso no le lleva (solo se enseña en el de altas).
 const DEV_END = "\n\n👉 No toques nada más ahí. <b>Avísame por aquí cuando lo tengas</b> y te paso cómo instalar la app. Si no encuentras algo, mándame una foto de la pantalla. 😊";
 const devHead = (icon, name) => `${icon} <b>Primer paso: pon ${name} en modo desarrollador</b>\n\nEs un minuto y solo se hace una vez. Sirve para que te deje instalar nuestra app.\n\n`;
 const PERM_ANDROID = "Ajustes → Aplicaciones → Seguridad y restricciones → Fuentes desconocidas → <b>Downloader</b>";
@@ -1529,7 +1529,7 @@ const DEV_MODE = {
       "<b>2.</b> Entra en <b>Mi Fire TV</b>.\n\n" +
       "<b>3.</b> Entra en <b>Acerca de</b> (en algunos pone <b>Información</b>).\n\n" +
       "<b>4.</b> Ponte en la primera línea, la que lleva el nombre de tu aparato (<b>Fire TV Stick</b>…), y pulsa el botón central del mando <b>7 veces seguidas</b>.\n\n" +
-      "✅ Abajo te saldrá un aviso de que <b>ya eres desarrollador</b>." + DEV_END,
+      "✅ Abajo te saldrá un aviso de que <b>ya eres desarrollador</b>.",
     perm: "Configuración → Mi Fire TV → Opciones para desarrolladores → Instalar apps desconocidas → <b>Downloader</b>",
   },
   x: {
@@ -1539,7 +1539,7 @@ const DEV_MODE = {
       "<b>2.</b> Entra en <b>Sistema</b> y luego en <b>Información</b>.\n<i>(En los Xiaomi más antiguos: Preferencias del dispositivo → Información.)</i>\n\n" +
       "<b>3.</b> Baja hasta <b>Compilación del SO de Android TV</b> (o <b>Compilación</b>), casi al final.\n\n" +
       "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
-      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>.",
     perm: PERM_ANDROID,
   },
   g: {
@@ -1549,7 +1549,7 @@ const DEV_MODE = {
       "<b>2.</b> Entra en <b>Sistema</b> y luego en <b>Información</b> (o <b>Acerca de</b>).\n\n" +
       "<b>3.</b> Baja hasta <b>Compilación del SO de Android TV</b>, casi al final.\n\n" +
       "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
-      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>.",
     perm: PERM_ANDROID,
   },
   a: {
@@ -1559,7 +1559,7 @@ const DEV_MODE = {
       "<b>2.</b> Entra en <b>Preferencias del dispositivo</b> y luego en <b>Información</b>.\n<i>(Si no te sale, entra en Sistema → Información.)</i>\n\n" +
       "<b>3.</b> Baja hasta <b>Compilación</b> (o <b>Número de compilación</b>), casi al final.\n\n" +
       "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
-      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>.",
     perm: PERM_ANDROID,
   },
 };
@@ -1572,7 +1572,7 @@ function askTrialDevice(env, chat, id) {
 // Solo el mensaje del modo desarrollador. Los pasos de instalar van cuando el cliente diga que lo tiene y pulses el botón.
 async function sendDevMode(env, chat, id, k) {
   await say(env, chat, "👇 <b>Primer mensaje para el cliente: modo desarrollador</b>\nReenvíaselo con «<b>Ocultar remitente</b>».");
-  await say(env, chat, DEV_MODE[k].text);
+  await say(env, chat, DEV_MODE[k].text + DEV_END);
   await say(env, chat, "⏳ Cuando te diga que ya lo tiene, pulsa aquí y te preparo los pasos para instalar la app:" +
     (k === "f" ? "\n\n⚠️ Si es un <b>Fire TV Stick 4K Select</b> o el <b>HD de 2026</b>, no sigas: no dejan instalar Zenit Play." : ""), [
     [["✅ Ya es desarrollador: pasos de instalación", `wz:${id}:${k}`]],
@@ -2391,7 +2391,7 @@ function dlGuide(key) {
   if (key === "zen") extra.push([["🔄 Cómo se actualiza", "g:zupd:0"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]);
   if (app.p2 === "live") extra.push([["🎬 Ahora la de pelis y series", "ap:p"]]);
   if (app.p2 === "vod") extra.push([["📺 Ahora la de la tele", "ap:p"]]);
-  return { steps, extra, back: app.p2 ? "ap:p" : "in" };
+  return { steps, extra, back: `dm:${key}` };
 }
 const GUIDES = {
   max: {
@@ -2465,7 +2465,7 @@ const GUIDES = {
 const guideFor = (id) => (id.startsWith("d-") ? dlGuide(id.slice(2)) : GUIDES[id]);
 
 // --- pantallas de texto ---
-const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name} (IPTV)`, `g:d-${key}:0`]];
+const installRow = (key) => [[`⬇ Cómo instalar ${DL_APPS[key].name} (IPTV)`, `dm:${key}`]];
 // Cada cuenta es de IPTV o de P2PTV y solo funciona en sus apps: se marca en cada pantalla.
 const IPTV_NOTE = "━━━━━━━━━━━━━━━\n📡 <b>ESTAS SON APPS DE IPTV</b>\nSolo funcionan con una cuenta de <b>IPTV</b> (la de Zenit Play, Ibérica o MaxPlayer).\nSi tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), estas <b>no te van a funcionar</b>.\n━━━━━━━━━━━━━━━\n\n";
 const IPTV_ONLY = "━━━━━━━━━━━━━━━\n📡 Aquí solo hay apps de <b>IPTV</b>. Si tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), en este aparato <b>no funciona</b>: necesitas Fire TV Stick, TV Box o móvil Android.\n━━━━━━━━━━━━━━━\n\n";
@@ -2480,7 +2480,29 @@ const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los apar
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
 const SPACE = "💾 Deja siempre al menos <b>1 GB libre</b> en la tele o el aparato (TV Box, Fire TV Stick…): las apps van más fluidas.";
 
+// Antes de cualquier app de Downloader: modo desarrollador. "dm:<app>" pregunta el aparato y "dm:<app>:<aparato>" da los pasos.
+// Sin app ("dm:", al escribir «desarrollador») sigue en la lista de apps.
+function devScreen(key, k) {
+  const app = Object.hasOwn(DL_APPS, key) ? DL_APPS[key] : null;
+  const next = app ? `g:d-${key}:0` : "in:a";
+  if (!Object.hasOwn(DEV_MODE, k || "")) return {
+    text: `🛠 <b>${app ? `Antes de instalar ${app.name}` : "Modo desarrollador"}</b>\n\nHay que poner el aparato en <b>modo desarrollador</b>, para que te deje instalar la app. Es un minuto y solo se hace una vez.\n\n¿Qué aparato tienes?`,
+    rows: [
+      ...Object.entries(DEV_MODE).map(([d, m]) => [[m.btn, `dm:${key}:${d}`]]),
+      [["⏭ Ya lo hice, o es un móvil o tablet", next]],
+      [["⬅ Atrás", app?.p2 ? "ap:p" : "in"], HOME_BTN],
+    ],
+  };
+  return {
+    text: DEV_MODE[k].text + "\n\n👉 No toques nada más ahí. Cuando lo tengas, pulsa el botón de abajo y seguimos." +
+      (k === "f" ? "\n\n<i>Los Fire TV Stick 4K Select y HD de 2026 no dejan instalar apps con Downloader.</i>" : ""),
+    rows: [[["✅ Ya soy desarrollador: seguir ▶", next]], [["😕 No me sale: preguntar", AYUDA_CONTACTO]], [["⬅ Atrás", `dm:${key}`], HOME_BTN]],
+  };
+}
+
 async function screen(env, id, origin) {
+  const dm = /^dm:(\w*)(?::(\w+))?$/.exec(id);
+  if (dm) return devScreen(dm[1], dm[2]);
   switch (id) {
     case "m": {
       const n = (await getAvisos(env)).length;
@@ -2743,8 +2765,8 @@ async function screen(env, id, origin) {
             ? "\n\n📲 <b>¿En el móvil o la tablet Android?</b> No hace falta Downloader: pulsa «📲» en la app que quieras, abre la descarga y pulsa <b>Instalar</b>. Si el móvil pide permiso, activa <b>Permitir de esta fuente</b>; si sale «App no segura», <b>Más detalles → Instalar de todas formas</b>."
             : ""),
         rows: [
-          [["⬇ OTT P2PTV", "g:d-ott:0"], ["⬇ NEWEDEN", "g:d-nwd:0"], ["⬇ P2P V8", "g:d-p2p:0"]],
-          [["⬇ NEWEDEN VOD", "g:d-nvd:0"], ["⬇ EDT VOD", "g:d-edt:0"]],
+          [["⬇ OTT P2PTV", "dm:ott"], ["⬇ NEWEDEN", "dm:nwd"], ["⬇ P2P V8", "dm:p2p"]],
+          [["⬇ NEWEDEN VOD", "dm:nvd"], ["⬇ EDT VOD", "dm:edt"]],
           ...apks.map((k) => [[`📲 ${DL_APPS[k].name} (P2PTV, descarga directa)`, `${origin}/descargar/${DL_APPS[k].apk}`]]),
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
@@ -2772,7 +2794,7 @@ async function screen(env, id, origin) {
           "🤔 ¿No encuentras el partido o el canal no va? Escríbenos y te ayudamos.",
         rows: [
           [["📅 Abrir la Agenda Deportiva", CLIENT_AGENDA]],
-          [["⬇ Instalar Zenit Play (IPTV)", "g:d-zen:0"]],
+          [["⬇ Instalar Zenit Play (IPTV)", "dm:zen"]],
           [CONTACT_BTN],
           [HOME_BTN],
         ],
@@ -2793,8 +2815,8 @@ async function screen(env, id, origin) {
       return {
         text: "⬇ <b>¿Qué app quieres instalar?</b>\n\nOjo: cada cuenta solo funciona en sus apps.\n📡 <b>Cuenta de IPTV</b>: Zenit Play, Ibérica, MaxPlayer\n🧩 <b>Cuenta de P2PTV</b>: OTT P2PTV, NEWEDEN, P2P V8, NEWEDEN VOD, EDT VOD",
         rows: [
-          [["📡 IPTV: ⭐ Zenit Play", "g:d-zen:0"]],
-          [["📡 IPTV: Ibérica", "g:d-ibe:0"], ["📡 IPTV: MaxPlayer", "g:max:0"]],
+          [["📡 IPTV: ⭐ Zenit Play", "dm:zen"]],
+          [["📡 IPTV: Ibérica", "dm:ibe"], ["📡 IPTV: MaxPlayer", "g:max:0"]],
           [["📡 IPTV: Zenit Play en tele Samsung o LG", "g:msx:0"]],
           [["📡 IPTV: Zenit Play en iPhone o iPad", "g:iph:0"]],
           [["📡 IPTV: Zenit Play en Mac o Windows", "zpc"]],
@@ -2943,6 +2965,7 @@ const AYUDA_CMD = { "/start": "m", "/menu": "m", "/avisos": "av", "/problema": "
 // El orden importa: primero si algo falla (aunque nombre el aparato), luego el aparato más
 // concreto (un «móvil Samsung» es móvil, no tele) y al final lo general («instalar», «app»).
 const AYUDA_GUESS = [
+  [/desarrollador/, "dm:"],
   [/analisis|analizar|paquete|no se (me )?instala|no (me )?(deja|puedo) instalar|no se puede instalar/, "pr:i"],
   [/contrasena|usuario|no me deja entrar|no puedo entrar|clave/, "pr:e"],
   [/no (me )?(va|funciona|carga|abre)|se (me )?corta|no se (ve|oye)|pantalla negra|error|falla|saltos|congela|cuelga|se para/, "pr"],
