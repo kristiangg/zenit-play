@@ -20,7 +20,9 @@ import {
     emptyTombs,
     expired,
     forgotten,
+    forgottenHistory,
     mergeTombs,
+    seriesKey,
     type HistoryTombs,
 } from './zenit-history';
 import { familyOpen, familySeal } from './family-crypto';
@@ -376,7 +378,7 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
 
     const recentRows = (await api.dbGetRecentItems(pid, { all: true })) ?? [];
     const recent = recentRows.filter(
-        (r) => r.type === 'movie' || r.type === 'live'
+        (r) => r.type === 'movie' || r.type === 'live' || r.type === 'series'
     );
     // Lo que había en el historial de este ordenador y ya no está: se ha
     // borrado aquí, así que se apunta para borrarlo en los demás aparatos.
@@ -399,7 +401,8 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
     for (const [id, at] of nowIds) hist.seen[id] = at;
     writeJson(histKey, hist);
     if (hist.tombs.cleared || Object.keys(hist.tombs.removed).length) doc.tombs = hist.tombs;
-    for (const r of recent.slice(0, HISTORY_MAX)) {
+    // Las series van por sus capítulos («positions»), no como tales.
+    for (const r of recent.filter((one) => one.type !== 'series').slice(0, HISTORY_MAX)) {
         const id = tvId(r.type, r.xtream_id);
         const pos = doc.positions[id];
         doc.history.push({
@@ -489,7 +492,7 @@ async function applyToDesktop(
     const fill = needsFill(api);
     for (const [id, p] of Object.entries(merged.positions)) {
         const news = newer(p, local.doc.positions[id]);
-        if ((news || fill) && !p.reset && !expired(p)) {
+        if ((news || fill) && !p.reset && !expired(p) && !forgottenHistory(merged.tombs, id, p.updated)) {
             const [, , kind, raw] = JSON.parse(id) as string[];
             const type = kind === 'episode' ? 'series' : kind;
             const xid = Number(raw.split(':')[0]);
@@ -532,7 +535,7 @@ async function applyToDesktop(
         const id = tvId(r.type, r.xtream_id);
         const at = time(r.viewed_at);
         const pos = local.doc.positions[id];
-        const gone = expired({ updated: at, item: { kind: r.type }, seconds: pos?.seconds, duration: pos?.duration });
+        const gone = r.type !== 'series' && expired({ updated: at, item: { kind: r.type }, seconds: pos?.seconds, duration: pos?.duration });
         if (forgotten(tombs, id, at) || gone) {
             await api.dbRemoveRecentItem?.(r.id, pid).catch(() => undefined);
             dropped.push(id);
@@ -554,7 +557,9 @@ async function applyToDesktop(
     for (const id of dropped) delete hist.seen[id];
     writeJson(histKey, hist);
     const recentAt = new Map(local.recent.map((r) => [tvId(r.type, r.xtream_id), time(r.viewed_at)]));
-    const seen = merged.history.slice(0, 40).map((h) => {
+    // Una serie quitada aquí o en otro aparato no vuelve por los capítulos que quedan en el historial de la tele.
+    const kept = merged.history.filter((h) => !forgottenHistory(tombs, h.item.id, h.updated));
+    const seen = kept.slice(0, 40).map((h) => {
         const [, , kind, raw] = JSON.parse(h.item.id) as string[];
         const type = kind === 'episode' ? 'series' : kind;
         return { type, xid: Number(kind === 'episode' ? raw.split(':')[0] : raw), at: h.updated };
@@ -565,12 +570,15 @@ async function applyToDesktop(
         if ((recentAt.get(key) ?? 0) >= at) continue;
         if (!['live', 'movie', 'series'].includes(type)) continue;
         const content = await api.dbGetContentByXtreamId(xid, pid, type).catch(() => null);
+        // Lo que se pone aquí cuenta ya como visto: si se quita antes de la próxima vez, se nota.
         if (content?.id)
             await api
                 .dbAddRecentItem(content.id, pid, undefined, new Date(at).toISOString())
+                .then(() => (hist.seen[key] = at))
                 .catch(() => undefined);
         recentAt.set(key, at);
     }
+    writeJson(histKey, hist);
     if (fill) writeJson(fillKey(), 1);
 }
 
@@ -605,6 +613,12 @@ export async function bumpSeriesRecent(seriesId: string): Promise<boolean> {
     const api = db();
     const pid = playlistId();
     if (!api?.dbAddRecentItem || !pid) return false;
+    // La ha quitado del historial y no ha vuelto a verla: no se le pone otra vez.
+    const { tombs } = readJson<{ tombs?: HistoryTombs }>(`zenit.dsync.hist:${syncUser()}`, {});
+    const last = Object.entries(lastPositions ?? {})
+        .filter(([id]) => seriesKey(id) === tvId('series', seriesId))
+        .reduce((max, [, p]) => Math.max(max, p.updated), 0);
+    if (forgotten(tombs, tvId('series', seriesId), last)) return true;
     const content = await api.dbGetContentByXtreamId(Number(seriesId), pid, 'series').catch(() => null);
     if (!content?.id) return false;
     await api.dbAddRecentItem(content.id, pid, undefined, new Date().toISOString());

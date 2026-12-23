@@ -17,6 +17,7 @@ import {
     emptyTombs,
     expired,
     forgotten,
+    forgottenHistory,
     mergeTombs,
     type HistoryTombs,
 } from '../../../web/src/zenit-history';
@@ -352,7 +353,7 @@ function apply(data: UserData, doc: SyncDoc, replace: boolean): UserData {
         if (newer(p, seen)) merged.set(p.item.id, keepItem(p, historyLocal.get(p.item.id)));
     }
     const history = [...merged.values()]
-        .filter((p) => !expired(p) && !forgotten(doc.tombs, p.item.id, p.updated))
+        .filter((p) => !expired(p) && !forgottenHistory(doc.tombs, p.item.id, p.updated))
         .sort((x, y) => y.updated - x.updated)
         .slice(0, 200);
     return { ...data, favorites, positions, history };
@@ -541,6 +542,8 @@ const newEpisodesDeps: NewEpisodesDeps = {
         const repo = w.__zenitRepo;
         const pos = repo?.data.positions[last.item.id];
         if (!repo || !pos) return false;
+        // Quitada del historial en otro aparato y sin volver a verla: no se le pone otra vez.
+        if (forgottenHistory(readTombs(), last.item.id, pos.updated)) return true;
         const bumped: Progress = { ...pos, updated: Date.now() };
         await repo.update((d) => ({
             ...d,
