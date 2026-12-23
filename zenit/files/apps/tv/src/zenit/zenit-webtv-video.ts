@@ -15,9 +15,14 @@
  *   puede no verlos todos. «Buscar otros audios» vuelve a abrir ESE canal en
  *   .ts con AVPlay; los demás canales siguen como siempre.
  */
-import { isProviderUrl, netToast, serverTrouble, tvRewrite } from './zenit-failover';
-import { openSubtitles } from './zenit-mkv-subs';
-import type { FileSubtitles, MkvTrack } from './zenit-mkv-subs';
+import {
+    isProviderUrl,
+    netToast,
+    serverTrouble,
+    tvRewrite,
+} from './zenit-failover';
+import { openSubtitles, parseSrt, ServerSubtitles } from './zenit-mkv-subs';
+import type { FileSubtitles, MkvCue, MkvTrack } from './zenit-mkv-subs';
 import {
     adoptVideo,
     nativeEvent,
@@ -56,7 +61,10 @@ interface AvPlay {
     setListener(listener: Record<string, (...args: never[]) => void>): void;
 }
 interface ScreenSaver {
-    AppCommonScreenSaverState: { SCREEN_SAVER_ON: number; SCREEN_SAVER_OFF: number };
+    AppCommonScreenSaverState: {
+        SCREEN_SAVER_ON: number;
+        SCREEN_SAVER_OFF: number;
+    };
     setScreenSaver(state: number, ok: () => void, fail: () => void): void;
 }
 type TvWindow = Window & {
@@ -80,8 +88,18 @@ function attempt<T>(run: () => T): T | undefined {
 }
 
 const SHORT: Record<string, string> = {
-    spa: 'es', esp: 'es', esa: 'es', esl: 'es', eng: 'en', fra: 'fr', fre: 'fr', ita: 'it',
-    por: 'pt', deu: 'de', ger: 'de', cat: 'ca',
+    spa: 'es',
+    esp: 'es',
+    esa: 'es',
+    esl: 'es',
+    eng: 'en',
+    fra: 'fr',
+    fre: 'fr',
+    ita: 'it',
+    por: 'pt',
+    deu: 'de',
+    ger: 'de',
+    cat: 'ca',
 };
 function lang(code?: string | null): string {
     const c = (code ?? '').trim().toLowerCase();
@@ -129,11 +147,29 @@ const avplay = () => tv().webapis?.avplay;
 
 /** Qué da la tele a esta página, para el aviso del menú (mientras se prueba). */
 let asked = 'no pedido';
+/** Por qué AVPlay no ha podido con lo último, también para ese aviso. */
+let avNote = '';
+/** Sin direcciones: el aviso sale en pantalla. */
+const reason = (error: unknown): string => {
+    const e = error as { name?: string; message?: string } | undefined;
+    return (
+        typeof error === 'string'
+            ? error
+            : `${e?.name ?? ''} ${e?.message ?? ''}`
+    )
+        .replace(/\w+:\/\/\S+/g, '…')
+        .slice(0, 90);
+};
 function probe(): string {
     const w = window as unknown as { tizen?: object; webapis?: object };
     const version = /Tizen (\d+(\.\d+)?)/.exec(navigator.userAgent)?.[1] ?? '?';
-    const has = (value?: object) => (value ? Object.keys(value).length || 'sí' : 'no');
-    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${window.top === window ? '' : ', dentro de otra'}`;
+    const has = (value?: object) =>
+        value ? Object.keys(value).length || 'sí' : 'no';
+    const inside = window.top === window ? '' : ', dentro de otra';
+    const parts = avplay()
+        ? `AVPlay sí: ${avNote || 'sin usar'}`
+        : `sin AVPlay: ${Object.keys(w.webapis ?? {}).join(' ')}`;
+    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${inside}, ${parts}`;
 }
 
 function report(type: string, more: Record<string, unknown> = {}): void {
@@ -145,7 +181,11 @@ function awake(on: boolean): void {
     if (!saver) return;
     const state = saver.AppCommonScreenSaverState;
     attempt(() =>
-        saver.setScreenSaver(on ? state.SCREEN_SAVER_OFF : state.SCREEN_SAVER_ON, nothing, nothing)
+        saver.setScreenSaver(
+            on ? state.SCREEN_SAVER_OFF : state.SCREEN_SAVER_ON,
+            nothing,
+            nothing
+        )
     );
 }
 
@@ -172,7 +212,11 @@ function place(): void {
 }
 
 function info(track: AvTrack): Record<string, string> {
-    return attempt(() => JSON.parse(track.extra_info || '{}') as Record<string, string>) ?? {};
+    return (
+        attempt(
+            () => JSON.parse(track.extra_info || '{}') as Record<string, string>
+        ) ?? {}
+    );
 }
 
 function readTracks(): { audio: AudioTrack[]; subs: SubTrack[] } {
@@ -189,7 +233,8 @@ function readTracks(): { audio: AudioTrack[]; subs: SubTrack[] } {
                 language: extra.language,
                 channels: Number(extra.channels) || undefined,
                 codec: extra.fourCC,
-                selected: audioNow === undefined ? i === 0 : t.index === audioNow,
+                selected:
+                    audioNow === undefined ? i === 0 : t.index === audioNow,
                 supported: true,
             };
         });
@@ -222,8 +267,11 @@ function applyPrefs(): void {
     const prefs = subsPrefs();
     const { audio, subs } = readTracks();
     const current = audio.filter((t) => t.selected)[0];
-    const wanted = audio.filter((t) => !!prefs.audioLang && lang(t.language) === prefs.audioLang)[0];
-    if (wanted && lang(current?.language) !== prefs.audioLang) av.pickAudio = wanted.track;
+    const wanted = audio.filter(
+        (t) => !!prefs.audioLang && lang(t.language) === prefs.audioLang
+    )[0];
+    if (wanted && lang(current?.language) !== prefs.audioLang)
+        av.pickAudio = wanted.track;
     if (prefs.subMode === 'always') {
         const sub = subs.filter((t) => lang(t.language) === prefs.subLang)[0];
         if (sub) selectText(sub.track);
@@ -275,7 +323,8 @@ function fallBack(): void {
     const opened = releaseVideo();
     if (!opened) return;
     refused.add(opened.src);
-    if (showAudio) netToast('No se han encontrado otros audios en este canal', 5000);
+    if (showAudio)
+        netToast('No se han encontrado otros audios en este canal', 5000);
     showAudio = false;
     console.warn('[zenit] AVPlay no ha podido: reproductor normal');
     opened.element.src = opened.src;
@@ -306,23 +355,26 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
     av.busy = true;
     av.want = true;
     const mine = () => turn === av.turn;
-    const failed = () => {
+    const failed = (error?: unknown) => {
         if (!mine()) return;
+        avNote = reason(error ?? 'no arranca a tiempo') || 'fallo';
         if (av.started) report('error', { message: 'avplay' });
         else if (live && /\.ts$/i.test(real))
             openAv(url, 0, true, real.replace(/\.ts$/i, '.m3u8'));
         else fallBack();
     };
     if (!player) return failed();
-    av.timer = setTimeout(failed, OPEN_MS);
+    av.timer = setTimeout(() => failed(), OPEN_MS);
     try {
         player.open(real);
         player.setListener({
             onbufferingstart: () => mine() && av.started && report('waiting'),
-            onbufferingcomplete: () => mine() && av.started && av.want && report('playing'),
+            onbufferingcomplete: () =>
+                mine() && av.started && av.want && report('playing'),
             oncurrentplaytime: (ms: number) => {
                 if (Number(ms) !== av.lastTime) av.alive = Date.now();
-                if (!mine() || av.busy || Math.abs(ms - av.lastTime) < 250) return;
+                if (!mine() || av.busy || Math.abs(ms - av.lastTime) < 250)
+                    return;
                 av.lastTime = ms;
                 if (av.text !== undefined) placeSubs();
                 report('timeupdate', { positionMs: Number(ms), playing: true });
@@ -330,14 +382,18 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
             onstreamcompleted: () => mine() && report('ended'),
             onerror: failed,
             onsubtitlechange: (duration: string, text: string) => {
-                if (mine() && av.text !== undefined) showSub(text, Number(duration));
+                if (mine() && av.text !== undefined)
+                    showSub(text, Number(duration));
             },
         });
         place();
-        attempt(() => player.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'));
+        attempt(() =>
+            player.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX')
+        );
         player.prepareAsync(() => {
             if (!mine()) return;
             clearTimeout(av.timer);
+            avNote = 'va bien';
             av.ready = av.started = true;
             av.alive = Date.now();
             av.busy = false;
@@ -356,8 +412,8 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
             if (showAudio) openAudio();
             showAudio = false;
         }, failed);
-    } catch {
-        failed();
+    } catch (error) {
+        failed(error);
     }
 }
 
@@ -405,13 +461,18 @@ function subLines(raw: string): string[] {
         .replace(/\{\\[^}]*\}/g, '');
     const text = document.createElement('textarea');
     text.innerHTML = plain; // «&amp;» y compañía; un textarea no crea elementos
-    return text.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return text.value
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
 }
 
 function placeSubs(): void {
     if (!subsBox) return;
     // Con los botones a la vista, por encima de ellos.
-    const controls = document.querySelector('.native-player.fullscreen .player-controls:not(.dormant)');
+    const controls = document.querySelector(
+        '.native-player.fullscreen .player-controls:not(.dormant)'
+    );
     subsBox.style.left = `${rect.x}px`;
     subsBox.style.width = `${rect.w}px`;
     subsBox.style.bottom = `${innerHeight - rect.y - rect.h + rect.h * (controls ? 0.42 : 0.07)}px`;
@@ -449,17 +510,29 @@ interface LgTrack {
     language?: string;
     channels?: number;
 }
-const page = () => document.querySelector<HTMLVideoElement>('.native-player video');
+const page = () =>
+    document.querySelector<HTMLVideoElement>('.native-player video');
 const htmlAudio = (el: HTMLVideoElement | null): HtmlAudioTrack[] =>
     Array.prototype.slice.call(
-        (el as unknown as { audioTracks?: ArrayLike<HtmlAudioTrack> } | null)?.audioTracks ?? []
+        (el as unknown as { audioTracks?: ArrayLike<HtmlAudioTrack> } | null)
+            ?.audioTracks ?? []
     );
 
 /** LG: lo que cuenta su servicio de vídeo de lo que se está viendo. */
-const lg = { id: '', audio: [] as LgTrack[], subs: [] as LgTrack[], audioOn: 0, subOn: -1 };
+const lg = {
+    id: '',
+    audio: [] as LgTrack[],
+    subs: [] as LgTrack[],
+    audioOn: 0,
+    subOn: -1,
+};
 const bridges: unknown[] = [];
 
-function luna(method: string, payload: Record<string, unknown>, answer?: (data: unknown) => void): void {
+function luna(
+    method: string,
+    payload: Record<string, unknown>,
+    answer?: (data: unknown) => void
+): void {
     const Bridge = tv().PalmServiceBridge;
     if (!Bridge) return;
     attempt(() => {
@@ -467,8 +540,12 @@ function luna(method: string, payload: Record<string, unknown>, answer?: (data: 
         if (answer) {
             bridges.splice(0, bridges.length, bridge); // que no se pierda mientras avisa
         }
-        bridge.onservicecallback = (message) => answer?.(attempt(() => JSON.parse(message)));
-        bridge.call(`luna://com.webos.media/${method}`, JSON.stringify(payload));
+        bridge.onservicecallback = (message) =>
+            answer?.(attempt(() => JSON.parse(message)));
+        bridge.call(
+            `luna://com.webos.media/${method}`,
+            JSON.stringify(payload)
+        );
     });
 }
 
@@ -477,9 +554,14 @@ function watchLg(): void {
     if (!id || id === lg.id || !tv().PalmServiceBridge) return;
     Object.assign(lg, { id, audio: [], subs: [], audioOn: 0, subOn: -1 });
     luna('subscribe', { mediaId: id, subscribe: true }, (data) => {
-        const source = (data as { sourceInfo?: Record<string, unknown> } | undefined)?.sourceInfo;
+        const source = (
+            data as { sourceInfo?: Record<string, unknown> } | undefined
+        )?.sourceInfo;
         if (!source || lg.id !== id) return;
-        const program = (source.programInfo as Record<string, unknown>[] | undefined)?.[0] ?? source;
+        const program =
+            (
+                source.programInfo as Record<string, unknown>[] | undefined
+            )?.[0] ?? source;
         lg.audio = (program.audioTrackInfo as LgTrack[] | undefined) ?? [];
         lg.subs = (program.subtitleTrackInfo as LgTrack[] | undefined) ?? [];
         // Los ajustes de idioma, igual que en las demás teles.
@@ -487,8 +569,10 @@ function watchLg(): void {
         const find = (list: LgTrack[], want: string) =>
             list.map((t) => lang(t.language)).indexOf(want);
         const audio = prefs.audioLang ? find(lg.audio, prefs.audioLang) : -1;
-        if (audio > 0 && lang(lg.audio[0].language) !== prefs.audioLang) pageAudio(audio);
-        const sub = prefs.subMode === 'always' ? find(lg.subs, prefs.subLang) : -1;
+        if (audio > 0 && lang(lg.audio[0].language) !== prefs.audioLang)
+            pageAudio(audio);
+        const sub =
+            prefs.subMode === 'always' ? find(lg.subs, prefs.subLang) : -1;
         if (sub >= 0) pageSubs(sub);
         pageTracks();
     });
@@ -515,13 +599,18 @@ function pageSubs(index: number): void {
         return;
     }
     lg.subOn = index;
-    if (index >= 0) luna('selectTrack', { mediaId: lg.id, type: 'text', index });
+    if (index >= 0)
+        luna('selectTrack', { mediaId: lg.id, type: 'text', index });
     luna('setSubtitleEnable', { mediaId: lg.id, enable: index >= 0 });
 }
 
 function pageTracks(): void {
     const audio = lg.audio.length
-        ? lg.audio.map((t, i) => ({ ...t, label: '', selected: i === lg.audioOn }))
+        ? lg.audio.map((t, i) => ({
+              ...t,
+              label: '',
+              selected: i === lg.audioOn,
+          }))
         : htmlAudio(page()).map((t) => ({
               language: t.language,
               label: t.label,
@@ -554,6 +643,8 @@ function pageTracks(): void {
 
 const file = {
     url: '',
+    /** Adonde manda el servidor, si pedírselo a él no vale. */
+    real: '',
     /** Cambia con cada película: lo que llegue de otra no cuenta. */
     turn: 0,
     mkv: undefined as FileSubtitles | undefined,
@@ -567,13 +658,29 @@ const readable = () => file.mkv?.tracks.filter((t) => t.readable) ?? [];
 
 function resetFile(url: string): void {
     file.turn += 1;
-    Object.assign(file, { url, mkv: undefined, on: undefined, shown: '', loading: false, failures: 0, note: '' });
+    file.real = '';
+    Object.assign(file, {
+        url,
+        mkv: undefined,
+        on: undefined,
+        shown: '',
+        loading: false,
+        failures: 0,
+        note: '',
+    });
     showSub('');
 }
 
 /** Un trozo del fichero. Nunca se baja entero: si el servidor no da trozos, se deja. */
-async function readPart(url: string, from: number, length: number): Promise<Uint8Array> {
-    const stop = typeof AbortController === 'function' ? new AbortController() : undefined;
+async function part(
+    url: string,
+    from: number,
+    length: number
+): Promise<Uint8Array> {
+    const stop =
+        typeof AbortController === 'function'
+            ? new AbortController()
+            : undefined;
     const timer = setTimeout(() => stop?.abort(), 15_000);
     try {
         const answer = await fetch(url, {
@@ -590,20 +697,109 @@ async function readPart(url: string, from: number, length: number): Promise<Uint
     }
 }
 
+/** Pide algo sin cabeceras especiales, que es lo que los servidores dejan a una página. */
+async function plain(
+    url: string
+): Promise<{ answer: Response; stop: () => void }> {
+    const control =
+        typeof AbortController === 'function'
+            ? new AbortController()
+            : undefined;
+    const stop = () => control?.abort();
+    const timer = setTimeout(stop, 15_000);
+    try {
+        return { answer: await fetch(url, { signal: control?.signal }), stop };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Hay servidores que mandan el vídeo a otra máquina, y pedir un trozo a través
+ * de ese salto no se le deja a una página: se averigua dónde acaba y se le pide
+ * a esa directamente.
+ */
+async function readPart(
+    url: string,
+    from: number,
+    length: number
+): Promise<Uint8Array> {
+    if (!file.real)
+        try {
+            return await part(url, from, length);
+        } catch (error) {
+            if (file.mkv || (error as Error).name !== 'TypeError') throw error;
+        }
+    if (!file.real) {
+        const { answer, stop } = await plain(url).catch(() => {
+            throw new Error('no deja leer');
+        });
+        stop();
+        if (!answer.ok) throw new Error(`directo ${answer.status}`);
+        if (answer.url === url) throw new Error('no deja trozos');
+        file.real = answer.url;
+    }
+    return part(file.real, from, length).catch((error: Error) => {
+        file.real = '';
+        throw new Error(`con salto: ${error.message}`);
+    });
+}
+
+/**
+ * Muchos servidores sacan aparte los subtítulos de cada película o capítulo:
+ * /subtitle/usuario/clave/0/ID.srt, 1, 2… No gasta conexión ni toca el vídeo.
+ */
+async function serverSubs(url: string): Promise<ServerSubtitles | string> {
+    const m =
+        /^(\w+:\/\/[^/]+)\/(?:movie|series)\/([^/]+\/[^/]+)\/([^/.?]+)/.exec(
+            url
+        );
+    if (!m) return 'otra dirección';
+    const found = new ServerSubtitles();
+    let missed = 0;
+    let why = '';
+    for (let i = 0; i < 12 && missed < 2; i++) {
+        let cues: MkvCue[] = [];
+        try {
+            const { answer } = await plain(
+                `${m[1]}/subtitle/${m[2]}/${i}/${m[3]}.srt`
+            );
+            const bytes = new Uint8Array(await answer.arrayBuffer());
+            if (answer.ok) cues = parseSrt(bytes);
+            why = `${answer.status}/${bytes.length}`;
+        } catch (error) {
+            why = reason(error);
+        }
+        if (cues.length) found.add(i, cues);
+        else missed += 1;
+    }
+    return found.tracks.length ? found : why;
+}
+
 /** Mira qué subtítulos trae la película. Solo al abrir el menú de subtítulos. */
 function searchFile(): void {
     const { url, turn } = file;
     if (!url || file.note || lg.subs.length) return;
     file.note = 'mirando el fichero…';
-    openSubtitles((from, length) => readPart(url, from, length))
+    let server = '';
+    serverSubs(url)
+        .then((found): FileSubtitles | Promise<FileSubtitles> => {
+            if (typeof found !== 'string') return found;
+            server = `servidor ${found} · `;
+            if (turn !== file.turn) throw new Error('otra');
+            return openSubtitles((from, length) => readPart(url, from, length));
+        })
         .then((mkv) => {
             if (turn !== file.turn) return;
             file.mkv = mkv;
-            const all = mkv.tracks.map((t) => t.codec.replace('S_', '') + (t.readable ? '' : ' no'));
-            file.note = `${mkv.kind}: ${all.join(', ') || 'sin subtítulos'}`;
+            const all = mkv.tracks.map(
+                (t) => t.codec.replace('S_', '') + (t.readable ? '' : ' no')
+            );
+            file.note = `${server}${mkv.kind}: ${all.join(', ') || 'sin subtítulos'}`;
         })
         .catch((error: Error) => {
-            if (turn === file.turn) file.note = `fichero: ${error.message || error.name}`;
+            if (turn === file.turn)
+                file.note = `${server}fichero: ${error.message || error.name}`;
         })
         .then(() => turn === file.turn && pageTracks());
 }
@@ -634,13 +830,22 @@ function fileSubs(el: HTMLVideoElement): void {
             if (turn === file.turn) file.note += ` · ${error.message}`;
             return 3000;
         })
-        .then((wait) => setTimeout(() => turn === file.turn && (file.loading = false), wait));
+        .then((wait) =>
+            setTimeout(() => turn === file.turn && (file.loading = false), wait)
+        );
 }
 
 /** Dónde está el <video> en la página, para poner debajo los subtítulos. */
 function placePage(): void {
     const box = page()?.getBoundingClientRect();
-    if (box) rect = { x: box.left, y: box.top, w: box.width, h: box.height, vw: innerWidth };
+    if (box)
+        rect = {
+            x: box.left,
+            y: box.top,
+            w: box.width,
+            h: box.height,
+            vw: innerWidth,
+        };
     placeSubs();
 }
 
@@ -651,7 +856,8 @@ function preferAudio(): void {
     if (!want || tracks.length < 2) return;
     const langs = tracks.map((t) => lang(t.language));
     const now = tracks.map((t) => t.enabled).indexOf(true);
-    if (langs[now] !== want && langs.indexOf(want) >= 0) pageAudio(langs.indexOf(want));
+    if (langs[now] !== want && langs.indexOf(want) >= 0)
+        pageAudio(langs.indexOf(want));
 }
 
 // ------------------------------------------------------- canales parados
@@ -695,7 +901,9 @@ const TS_KEY = 'zenit.live.ts';
 const goodHls = new Set<string>();
 const hostOf = (url: string) => attempt(() => new URL(url).host) ?? '';
 const tsHosts = (): string[] =>
-    attempt(() => JSON.parse(localStorage.getItem(TS_KEY) || '[]') as string[]) ?? [];
+    attempt(
+        () => JSON.parse(localStorage.getItem(TS_KEY) || '[]') as string[]
+    ) ?? [];
 
 function rememberFormat(url: string): void {
     const host = hostOf(url);
@@ -709,7 +917,9 @@ function rememberFormat(url: string): void {
 }
 
 const otherFormat = (url: string) =>
-    /\.m3u8$/i.test(url) ? url.replace(/\.m3u8$/i, '.ts') : url.replace(/\.ts$/i, '.m3u8');
+    /\.m3u8$/i.test(url)
+        ? url.replace(/\.m3u8$/i, '.ts')
+        : url.replace(/\.ts$/i, '.m3u8');
 
 /** Cambia la dirección del <video> sin perder los avisos que escucha la página. */
 function setSource(el: HTMLVideoElement, url: string): void {
@@ -756,15 +966,28 @@ function liveUrl(el: HTMLVideoElement): string {
 }
 
 function framesOf(el: HTMLVideoElement): number {
-    const quality = attempt(() => el.getVideoPlaybackQuality?.().totalVideoFrames);
-    return quality || (el as unknown as { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount || 0;
+    const quality = attempt(
+        () => el.getVideoPlaybackQuality?.().totalVideoFrames
+    );
+    return (
+        quality ||
+        (el as unknown as { webkitDecodedFrameCount?: number })
+            .webkitDecodedFrameCount ||
+        0
+    );
 }
 
 function watchLive(el: HTMLVideoElement): void {
     const url = liveUrl(el);
     const now = Date.now();
     if (url !== live.url)
-        Object.assign(live, { url, played: false, tries: 0, busy: false, since: Date.now() });
+        Object.assign(live, {
+            url,
+            played: false,
+            tries: 0,
+            busy: false,
+            since: Date.now(),
+        });
     if (!url || live.busy) return;
     if (el.paused || document.hidden) {
         live.moved = live.drawn = live.since = now;
@@ -774,11 +997,23 @@ function watchLive(el: HTMLVideoElement): void {
     const frames = framesOf(el);
     if (!live.played) {
         if (!(el.readyState > 2 && time > 0)) {
-            if (el.readyState < 2 && live.stage < 3 && now - live.since > START_MS) nextWay(el);
+            if (
+                el.readyState < 2 &&
+                live.stage < 3 &&
+                now - live.since > START_MS
+            )
+                nextWay(el);
             return;
         }
         rememberFormat(url);
-        Object.assign(live, { played: true, time, frames, moved: now, drawn: now, since: now });
+        Object.assign(live, {
+            played: true,
+            time,
+            frames,
+            moved: now,
+            drawn: now,
+            since: now,
+        });
         return;
     }
     if (time !== live.time) live.moved = now;
@@ -787,7 +1022,8 @@ function watchLive(el: HTMLVideoElement): void {
     live.time = time;
     live.frames = frames;
     const still = now - Math.min(live.moved, live.drawn);
-    if (still > Math.min(FROZEN_MS * 2 ** live.tries, FROZEN_MAX_MS)) void reopenLive(el, 'parado');
+    if (still > Math.min(FROZEN_MS * 2 ** live.tries, FROZEN_MAX_MS))
+        void reopenLive(el, 'parado');
     else if (still < 2000 && now - live.since > 60_000) live.tries = 0;
 }
 
@@ -804,10 +1040,20 @@ async function reopenLive(el: HTMLVideoElement, why: string): Promise<void> {
     const next = other ? tvRewrite(url) : url;
     setSource(el, next);
     const now = Date.now();
-    Object.assign(live, { url: next, time: 0, frames: 0, moved: now, drawn: now, since: now, busy: false });
+    Object.assign(live, {
+        url: next,
+        time: 0,
+        frames: 0,
+        moved: now,
+        drawn: now,
+        since: now,
+        busy: false,
+    });
     el.load();
     el.play().catch(nothing);
-    console.warn(`[zenit] Canal vuelto a abrir (${why}${other ? ', otro servidor' : ''})`);
+    console.warn(
+        `[zenit] Canal vuelto a abrir (${why}${other ? ', otro servidor' : ''})`
+    );
 }
 
 /** Un canal que se estaba viendo no «acaba» ni falla: se ha cortado. */
@@ -817,9 +1063,15 @@ function onCut(event: Event): void {
     if (!el || !(target === el || target?.parentNode === el)) return;
     if (!liveUrl(el) || live.tries > 2) return;
     if (liveUrl(el) !== live.url)
-        Object.assign(live, { url: liveUrl(el), played: false, tries: 0, busy: false });
+        Object.assign(live, {
+            url: liveUrl(el),
+            played: false,
+            tries: 0,
+            busy: false,
+        });
     if (!live.played) {
-        if (event.type === 'error' && nextWay(el)) event.stopImmediatePropagation();
+        if (event.type === 'error' && nextWay(el))
+            event.stopImmediatePropagation();
         return;
     }
     event.stopImmediatePropagation();
@@ -861,7 +1113,8 @@ export function installWebTvVideo(samsung: boolean): void {
         } else if (op === 'subStyle') placeSubs();
         else if (native) avCommand(op, data);
         else if (op === 'audio') pageAudio(Number(data.track));
-        else if (op === 'subtitles') pageSubs(data.off ? -1 : Number(data.track));
+        else if (op === 'subtitles')
+            pageSubs(data.off ? -1 : Number(data.track));
     });
     startNativeVideo({
         tracks: (kind) => {
@@ -879,7 +1132,14 @@ export function installWebTvVideo(samsung: boolean): void {
         search: () => {
             const el = page();
             const url = live.item;
-            if (native || !el || !liveUrl(el) || htmlAudio(el).length > 1 || !canWiden(url)) return null;
+            if (
+                native ||
+                !el ||
+                !liveUrl(el) ||
+                htmlAudio(el).length > 1 ||
+                !canWiden(url)
+            )
+                return null;
             return () => {
                 showAudio = true;
                 netToast('Buscando otros audios…', 4000);
@@ -892,7 +1152,13 @@ export function installWebTvVideo(samsung: boolean): void {
         current: (kind: string, url: string, id?: string) => {
             const el = page();
             showAudio = false;
-            Object.assign(lg, { id: '', audio: [], subs: [], audioOn: 0, subOn: -1 });
+            Object.assign(lg, {
+                id: '',
+                audio: [],
+                subs: [],
+                audioOn: 0,
+                subOn: -1,
+            });
             if (el && wantsAvPlay(kind, url)) {
                 if (!native) adoptVideo(el);
                 native = true;
@@ -900,13 +1166,24 @@ export function installWebTvVideo(samsung: boolean): void {
             openingVideo(url, id);
             const channel = kind === 'live' && /\/live\//i.test(url);
             resetFile(!native && /\/(movie|series)\//i.test(url) ? url : '');
-            Object.assign(live, { url: '', item: channel ? url : '', id, stage: 0, played: false });
+            Object.assign(live, {
+                url: '',
+                item: channel ? url : '',
+                id,
+                stage: 0,
+                played: false,
+            });
             if (el && !native && channel) {
                 // Al cambiar de formato, el primer intento «falla»: que no salga un aviso.
                 el.play = () => {
                     delete (el as unknown as { play?: unknown }).play;
                     return el.play().catch((error) => {
-                        if (live.item !== url || live.stage < 1 || live.stage > 2) throw error;
+                        if (
+                            live.item !== url ||
+                            live.stage < 1 ||
+                            live.stage > 2
+                        )
+                            throw error;
                     });
                 };
             }
@@ -914,7 +1191,8 @@ export function installWebTvVideo(samsung: boolean): void {
                 // Se cambia justo antes de cargar, para no pedir el canal dos veces.
                 el.load = () => {
                     delete (el as unknown as { load?: unknown }).load;
-                    if (liveUrl(el)) setSource(el, liveUrl(el).replace(/\.m3u8$/i, '.ts'));
+                    if (liveUrl(el))
+                        setSource(el, liveUrl(el).replace(/\.m3u8$/i, '.ts'));
                     el.load();
                 };
             }
@@ -936,7 +1214,11 @@ export function installWebTvVideo(samsung: boolean): void {
         if (el && file.on) fileSubs(el);
     }, 250);
     for (const name of ['error', 'ended'])
-        document.addEventListener(name, (event) => !native && onCut(event), true);
+        document.addEventListener(
+            name,
+            (event) => !native && onCut(event),
+            true
+        );
     setInterval(() => {
         if (!native) {
             const el = page();
@@ -967,7 +1249,9 @@ export function installWebTvVideo(samsung: boolean): void {
     }
     document.addEventListener('visibilitychange', () => {
         if (!av.ready) return;
-        attempt(() => (document.hidden ? avplay()?.suspend() : avplay()?.restore()));
+        attempt(() =>
+            document.hidden ? avplay()?.suspend() : avplay()?.restore()
+        );
     });
     addEventListener('pagehide', closeAv);
 }

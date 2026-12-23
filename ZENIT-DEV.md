@@ -282,6 +282,11 @@ Por hacer (cuando el dueño avise, no antes):
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
   Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: avisos de texto que hablan de
   Android/VLC, y publicar la guía (apartado «En una tele Samsung o LG» ya escrito en la rama, con fotos sacadas del vídeo del dueño: `panel/public/ayuda/samsung-*.jpg`).
+- En su Samsung (Tizen 5.5, compilación 58) pedir trozos falla (`Failed to fetch`: `Range` obliga a una pregunta previa que
+  el servidor no contesta). Desde la 59, antes se piden los subtítulos sueltos que sacan muchos paneles Xtream:
+  `/subtitle/usuario/clave/N/ID.srt` (N = 0, 1, 2…; película o capítulo), petición normal, sin gastar conexión; el idioma
+  se adivina por el texto. Si no hay, trozos del fichero y, si no, trozos en la dirección a la que salta el servidor.
+  `webapis.js` sí carga (28 cosas) pero sin AVPlay o AVPlay falla: el aviso del menú dice cuál de las dos.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

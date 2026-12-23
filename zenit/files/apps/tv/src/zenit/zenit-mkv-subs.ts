@@ -30,14 +30,41 @@ export interface MkvCue {
 }
 
 const ID = {
-    EBML: 0x1a45dfa3, Segment: 0x18538067, SeekHead: 0x114d9b74, Seek: 0x4dbb,
-    SeekID: 0x53ab, SeekPosition: 0x53ac, Info: 0x1549a966, Scale: 0x2ad7b1,
-    Tracks: 0x1654ae6b, Entry: 0xae, Number: 0xd7, Type: 0x83, Codec: 0x86,
-    Language: 0x22b59c, LanguageBcp: 0x22b59d, Name: 0x536e, Forced: 0x55aa,
-    Encodings: 0x6d80, Encoding: 0x6240, Compression: 0x5034, Algo: 0x4254, Settings: 0x4255,
-    Cues: 0x1c53bb6b, CuePoint: 0xbb, CueTime: 0xb3, Positions: 0xb7, CueTrack: 0xf7,
-    CueCluster: 0xf1, CueRelative: 0xf0, CueDuration: 0xb2,
-    Cluster: 0x1f43b675, Group: 0xa0, Block: 0xa1, Simple: 0xa3, Duration: 0x9b,
+    EBML: 0x1a45dfa3,
+    Segment: 0x18538067,
+    SeekHead: 0x114d9b74,
+    Seek: 0x4dbb,
+    SeekID: 0x53ab,
+    SeekPosition: 0x53ac,
+    Info: 0x1549a966,
+    Scale: 0x2ad7b1,
+    Tracks: 0x1654ae6b,
+    Entry: 0xae,
+    Number: 0xd7,
+    Type: 0x83,
+    Codec: 0x86,
+    Language: 0x22b59c,
+    LanguageBcp: 0x22b59d,
+    Name: 0x536e,
+    Forced: 0x55aa,
+    Encodings: 0x6d80,
+    Encoding: 0x6240,
+    Compression: 0x5034,
+    Algo: 0x4254,
+    Settings: 0x4255,
+    Cues: 0x1c53bb6b,
+    CuePoint: 0xbb,
+    CueTime: 0xb3,
+    Positions: 0xb7,
+    CueTrack: 0xf7,
+    CueCluster: 0xf1,
+    CueRelative: 0xf0,
+    CueDuration: 0xb2,
+    Cluster: 0x1f43b675,
+    Group: 0xa0,
+    Block: 0xa1,
+    Simple: 0xa3,
+    Duration: 0x9b,
 };
 const HEAD = 64 * 1024;
 const MAX_INDEX = 6 * 1024 * 1024;
@@ -58,10 +85,15 @@ function element(b: Uint8Array, at: number): Element | null {
     let id = 0;
     for (let i = 0; i < idLength; i++) id = id * 256 + b[at + i];
     const size = vint(b, at + idLength);
-    return size ? { id, data: at + idLength + size.length, size: size.value } : null;
+    return size
+        ? { id, data: at + idLength + size.length, size: size.value }
+        : null;
 }
 
-function vint(b: Uint8Array, at: number): { value: number; length: number } | null {
+function vint(
+    b: Uint8Array,
+    at: number
+): { value: number; length: number } | null {
     const first = b[at];
     if (!first) return null;
     const length = Math.clz32(first) - 23;
@@ -75,7 +107,12 @@ function vint(b: Uint8Array, at: number): { value: number; length: number } | nu
     return { value: unknown ? Infinity : value, length };
 }
 
-function children(b: Uint8Array, from: number, to: number, each: (e: Element) => void): void {
+function children(
+    b: Uint8Array,
+    from: number,
+    to: number,
+    each: (e: Element) => void
+): void {
     let at = from;
     while (at < to) {
         const e = element(b, at);
@@ -90,12 +127,14 @@ function uint(b: Uint8Array, e: Element): number {
     for (let i = 0; i < e.size; i++) value = value * 256 + b[e.data + i];
     return value;
 }
-const bytes = (b: Uint8Array, e: Element) => b.subarray(e.data, e.data + e.size);
-const utf8 = (b: Uint8Array) => new TextDecoder('utf-8').decode(b).replace(/\0+$/, '');
+const bytes = (b: Uint8Array, e: Element) =>
+    b.subarray(e.data, e.data + e.size);
+const utf8 = (b: Uint8Array) =>
+    new TextDecoder('utf-8').decode(b).replace(/\0+$/, '');
 
 /** Lo mismo para los dos formatos. */
 export interface FileSubtitles {
-    readonly kind: 'mkv' | 'mp4';
+    readonly kind: 'mkv' | 'mp4' | 'srt';
     readonly tracks: MkvTrack[];
     loadNext(track: MkvTrack, from: number, to: number): Promise<boolean>;
 }
@@ -114,7 +153,10 @@ export class MkvSubtitles implements FileSubtitles {
 
     private constructor(private read: ReadBytes) {}
 
-    static async open(read: ReadBytes, head: Uint8Array): Promise<MkvSubtitles> {
+    static async open(
+        read: ReadBytes,
+        head: Uint8Array
+    ): Promise<MkvSubtitles> {
         const file = new MkvSubtitles(read);
         const ebml = element(head, 0);
         if (ebml?.id !== ID.EBML) throw new Error('ni mkv ni mp4');
@@ -122,7 +164,7 @@ export class MkvSubtitles implements FileSubtitles {
         if (segment?.id !== ID.Segment) throw new Error('mkv raro');
         const base = segment.data;
         const where: Record<number, number> = {};
-        for (let at = base; at < head.length; ) {
+        for (let at = base; at < head.length;) {
             const e = element(head, at);
             if (!e || e.id === ID.Cluster) break;
             if (!where[e.id]) where[e.id] = at;
@@ -134,17 +176,22 @@ export class MkvSubtitles implements FileSubtitles {
                         if (x.id === ID.SeekID) id = uint(head, x);
                         if (x.id === ID.SeekPosition) position = uint(head, x);
                     });
-                    if (id && position >= 0 && !where[id]) where[id] = base + position;
+                    if (id && position >= 0 && !where[id])
+                        where[id] = base + position;
                 });
             at = e.data + e.size;
         }
         const whole = async (id: number): Promise<Uint8Array | null> => {
             const at = where[id];
             if (at === undefined) return null;
-            let part = at + 32 < head.length ? head.subarray(at) : await read(at, PIECE);
+            let part =
+                at + 32 < head.length
+                    ? head.subarray(at)
+                    : await read(at, PIECE);
             const e = element(part, 0);
             if (!e || e.id !== id || e.size > MAX_INDEX) return null;
-            if (e.data + e.size > part.length) part = await read(at, e.data + e.size);
+            if (e.data + e.size > part.length)
+                part = await read(at, e.data + e.size);
             return part.subarray(e.data, e.data + e.size);
         };
         let scale = 1e6;
@@ -162,14 +209,23 @@ export class MkvSubtitles implements FileSubtitles {
         const cues = await whole(ID.Cues);
         if (cues) file.addCues(cues, base, scale / 1e6);
         for (const t of file.tracks)
-            t.readable = /^S_TEXT\/(UTF8|ASCII|ASS|SSA|WEBVTT)$/.test(t.codec) && t.cues.length > 0;
+            t.readable =
+                /^S_TEXT\/(UTF8|ASCII|ASS|SSA|WEBVTT)$/.test(t.codec) &&
+                t.cues.length > 0;
         return file;
     }
 
     private addTrack(b: Uint8Array, entry: Element): void {
         const t: MkvTrack = {
-            number: 0, codec: '', language: 'eng', name: '', forced: false,
-            readable: false, cues: [], zlib: false, prefix: null,
+            number: 0,
+            codec: '',
+            language: 'eng',
+            name: '',
+            forced: false,
+            readable: false,
+            cues: [],
+            zlib: false,
+            prefix: null,
         };
         let type = 0;
         let bcp = '';
@@ -189,7 +245,8 @@ export class MkvSubtitles implements FileSubtitles {
                         let settings: Uint8Array | null = null;
                         children(b, x.data, x.data + x.size, (y) => {
                             if (y.id === ID.Algo) algo = uint(b, y);
-                            if (y.id === ID.Settings) settings = bytes(b, y).slice();
+                            if (y.id === ID.Settings)
+                                settings = bytes(b, y).slice();
                         });
                         if (algo === 0) t.zlib = true;
                         if (algo === 3) t.prefix = settings;
@@ -215,7 +272,8 @@ export class MkvSubtitles implements FileSubtitles {
                     if (x.id === ID.CueTrack) track = uint(b, x);
                     else if (x.id === ID.CueCluster) cluster = uint(b, x);
                     else if (x.id === ID.CueRelative) relative = uint(b, x);
-                    else if (x.id === ID.CueDuration) duration = uint(b, x) * scale;
+                    else if (x.id === ID.CueDuration)
+                        duration = uint(b, x) * scale;
                 });
                 if (cluster < 0 || relative < 0) return;
                 const owner = this.tracks.filter((t) => t.number === track)[0];
@@ -232,14 +290,21 @@ export class MkvSubtitles implements FileSubtitles {
     }
 
     /** Baja la siguiente frase que falte entre `from` y `to` (ms). false = ya están. */
-    async loadNext(track: MkvTrack, from: number, to: number): Promise<boolean> {
+    async loadNext(
+        track: MkvTrack,
+        from: number,
+        to: number
+    ): Promise<boolean> {
         const cue = track.cues.filter(
             (c) => c.text === undefined && c.start >= from && c.start <= to
         )[0];
         if (!cue) return false;
         // Si la siguiente está pegada a esta, vienen en el mismo trozo.
         const near = track.cues.filter(
-            (c) => c.text === undefined && c.at >= cue.at && c.at < cue.at + 32 * 1024
+            (c) =>
+                c.text === undefined &&
+                c.at >= cue.at &&
+                c.at < cue.at + 32 * 1024
         );
         const last = Math.max(...near.map((c) => c.at));
         const start = cue.at + 5;
@@ -256,13 +321,20 @@ export class MkvSubtitles implements FileSubtitles {
     }
 
     /** Devuelve cuántos bytes harían falta si el bloque no cabe entero (0 = hecho). */
-    private decode(track: MkvTrack, cue: MkvCue, b: Uint8Array, offset: number): number {
+    private decode(
+        track: MkvTrack,
+        cue: MkvCue,
+        b: Uint8Array,
+        offset: number
+    ): number {
         const leads = this.lead ? [this.lead] : [12, 5, 6, 7, 8, 9, 10, 11];
         for (const lead of leads) {
             const at = offset + lead;
             const outer = at >= 0 ? element(b, at) : null;
-            if (!outer || (outer.id !== ID.Group && outer.id !== ID.Simple)) continue;
-            const inner = outer.id === ID.Simple ? outer : element(b, outer.data);
+            if (!outer || (outer.id !== ID.Group && outer.id !== ID.Simple))
+                continue;
+            const inner =
+                outer.id === ID.Simple ? outer : element(b, outer.data);
             const number = inner && vint(b, inner.data);
             if (!inner || !number || number.value !== track.number) continue;
             if (outer.id === ID.Group && inner.id !== ID.Block) continue;
@@ -271,23 +343,109 @@ export class MkvSubtitles implements FileSubtitles {
             this.lead = lead;
             if (outer.id === ID.Group)
                 children(b, outer.data, end, (e) => {
-                    if (e.id === ID.Duration && !cue.end) cue.end = cue.start + uint(b, e);
+                    if (e.id === ID.Duration && !cue.end)
+                        cue.end = cue.start + uint(b, e);
                 });
             if (!(cue.end > cue.start)) cue.end = cue.start + 4000;
-            let data = b.subarray(inner.data + number.length + 3, inner.data + inner.size);
+            let data = b.subarray(
+                inner.data + number.length + 3,
+                inner.data + inner.size
+            );
             if (track.zlib) data = inflate(data.subarray(2));
             else if (track.prefix) {
-                const joined = new Uint8Array(track.prefix.length + data.length);
+                const joined = new Uint8Array(
+                    track.prefix.length + data.length
+                );
                 joined.set(track.prefix);
                 joined.set(data, track.prefix.length);
                 data = joined;
             }
             const text = utf8(data);
             // ASS: ocho campos antes del texto.
-            cue.text = /ASS|SSA/.test(track.codec) ? text.split(',').slice(8).join(',') : text;
+            cue.text = /ASS|SSA/.test(track.codec)
+                ? text.split(',').slice(8).join(',')
+                : text;
             return 0;
         }
         return 0;
+    }
+}
+
+// ------------------------------------------------------------------------ srt
+
+const SRT_TIME =
+    /(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/;
+
+/** Un .srt entero. Vacío si no lo es (una página de error, por ejemplo). */
+export function parseSrt(bytes: Uint8Array): MkvCue[] {
+    let text = utf8(bytes);
+    // Muchos .srt en español vienen en la codificación antigua de Windows.
+    if (text.indexOf('\ufffd') >= 0)
+        text = new TextDecoder('windows-1252').decode(bytes);
+    const cues: MkvCue[] = [];
+    for (const block of text.replace(/\r/g, '').split(/\n[ \t]*\n/)) {
+        const lines = block.split('\n');
+        const at = lines.map((line) => SRT_TIME.test(line)).indexOf(true);
+        if (at < 0) continue;
+        const t = (SRT_TIME.exec(lines[at]) as RegExpExecArray)
+            .slice(1)
+            .map(Number);
+        const ms = (i: number) =>
+            ((t[i] * 60 + t[i + 1]) * 60 + t[i + 2]) * 1000 + t[i + 3];
+        const words = lines
+            .slice(at + 1)
+            .join('\n')
+            .trim();
+        if (words) cues.push({ start: ms(0), end: ms(4), at: 0, text: words });
+    }
+    return cues;
+}
+
+/** El servidor da los subtítulos numerados, sin decir el idioma: se mira el texto. */
+const COMMON: [string, RegExp][] = [
+    ['spa', /\b(que|los|una|por|pero|está|qué|esto|muy)\b/gi],
+    ['eng', /\b(the|you|and|that|what|this|have|with)\b/gi],
+    ['fre', /\b(les|vous|est|pas|une|c'est|dans|avec)\b/gi],
+    ['por', /\b(não|você|uma|isso|está|com|mas|ele)\b/gi],
+    ['ita', /\b(che|non|sono|una|cosa|perché|della|questo)\b/gi],
+    ['ger', /\b(ich|nicht|das|und|ist|sie|wir|ein)\b/gi],
+];
+function guessLanguage(cues: MkvCue[]): string {
+    const sample = cues
+        .slice(0, 400)
+        .map((c) => c.text)
+        .join(' ');
+    let best = '';
+    let most = Math.max(3, cues.length / 20);
+    for (const [language, words] of COMMON) {
+        const count = (sample.match(words) ?? []).length;
+        if (count > most) [best, most] = [language, count];
+    }
+    return best;
+}
+
+/** Los subtítulos sueltos que da el servidor (uno por fichero, ya enteros). */
+export class ServerSubtitles implements FileSubtitles {
+    readonly kind = 'srt';
+    readonly tracks: MkvTrack[] = [];
+
+    add(number: number, cues: MkvCue[]): void {
+        this.tracks.push({
+            number,
+            codec: 'srt',
+            language: guessLanguage(cues),
+            name: '',
+            // Los forzados son solo las frases en otro idioma: muy pocas.
+            forced: cues.length < 60,
+            readable: true,
+            cues,
+            zlib: false,
+            prefix: null,
+        });
+    }
+
+    loadNext(): Promise<boolean> {
+        return Promise.resolve(false);
     }
 }
 
@@ -299,7 +457,8 @@ const name4 = (b: Uint8Array, at: number) =>
     String.fromCharCode(b[at], b[at + 1], b[at + 2], b[at + 3]);
 const u32 = (b: Uint8Array, at: number) =>
     b[at] * 0x1000000 + ((b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3]);
-const u64 = (b: Uint8Array, at: number) => u32(b, at) * 0x100000000 + u32(b, at + 4);
+const u64 = (b: Uint8Array, at: number) =>
+    u32(b, at) * 0x100000000 + u32(b, at + 4);
 
 interface Box {
     name: string;
@@ -311,21 +470,29 @@ function box(b: Uint8Array, at: number): Box | null {
     const size = u32(b, at);
     const long = size === 1;
     const length = long ? u64(b, at + 8) : size;
-    if (length < 8) return size === 0 ? { name: name4(b, at + 4), data: at + 8, end: Infinity } : null;
-    return { name: name4(b, at + 4), data: at + (long ? 16 : 8), end: at + length };
+    if (length < 8)
+        return size === 0
+            ? { name: name4(b, at + 4), data: at + 8, end: Infinity }
+            : null;
+    return {
+        name: name4(b, at + 4),
+        data: at + (long ? 16 : 8),
+        end: at + length,
+    };
 }
 /** La primera caja que hay al bajar por esos nombres («mdia», «minf»…). */
 function inside(b: Uint8Array, parent: Box, ...names: string[]): Box | null {
     let current: Box | null = parent;
     for (const name of names) {
-        const found: Box | null = current && boxes(b, current).filter((x) => x.name === name)[0];
+        const found: Box | null =
+            current && boxes(b, current).filter((x) => x.name === name)[0];
         current = found ?? null;
     }
     return current;
 }
 function boxes(b: Uint8Array, parent: Box): Box[] {
     const list: Box[] = [];
-    for (let at = parent.data; at + 8 <= parent.end; ) {
+    for (let at = parent.data; at + 8 <= parent.end;) {
         // Las cajas del final pueden medir solo 8 bytes: se mira con margen.
         const size = u32(b, at);
         const one = at + 16 <= b.length ? box(b, at) : null;
@@ -343,19 +510,26 @@ export class Mp4Subtitles implements FileSubtitles {
 
     private constructor(private read: ReadBytes) {}
 
-    static async open(read: ReadBytes, head: Uint8Array): Promise<Mp4Subtitles> {
+    static async open(
+        read: ReadBytes,
+        head: Uint8Array
+    ): Promise<Mp4Subtitles> {
         const file = new Mp4Subtitles(read);
         let at = 0;
         // ftyp, (free), mdat enorme y moov, o moov antes: se va saltando de una a otra.
         for (let step = 0; step < 12; step++) {
-            const part = at + 16 <= head.length ? head.subarray(at, at + 16) : await read(at, 16);
+            const part =
+                at + 16 <= head.length
+                    ? head.subarray(at, at + 16)
+                    : await read(at, 16);
             const one = box(part, 0);
             if (!one) break;
             if (one.name !== 'moov') {
                 at += one.end;
                 continue;
             }
-            if (one.end > MAX_MOOV) throw new Error('índice mp4 demasiado grande');
+            if (one.end > MAX_MOOV)
+                throw new Error('índice mp4 demasiado grande');
             const moov =
                 at + one.end <= head.length
                     ? head.subarray(at, at + one.end)
@@ -373,7 +547,8 @@ export class Mp4Subtitles implements FileSubtitles {
         const mdhd = mdia && inside(b, mdia, 'mdhd');
         const stbl = mdia && inside(b, mdia, 'minf', 'stbl');
         if (!mdia || !handler || !mdhd || !stbl) return;
-        if (!/^(sbtl|text|subt|subp|clcp)$/.test(name4(b, handler.data + 8))) return;
+        if (!/^(sbtl|text|subt|subp|clcp)$/.test(name4(b, handler.data + 8)))
+            return;
         const table = (name: string) => inside(b, stbl, name);
         const stsd = table('stsd');
         const codec = stsd ? name4(b, stsd.data + 12) : '';
@@ -394,7 +569,8 @@ export class Mp4Subtitles implements FileSubtitles {
             prefix: null,
         };
         // tx3g: las marcas de «forzado» van en la descripción de la muestra.
-        if (codec === 'tx3g' && stsd) track.forced = (u32(b, stsd.data + 24) & 0xc0000000) !== 0;
+        if (codec === 'tx3g' && stsd)
+            track.forced = (u32(b, stsd.data + 24) & 0xc0000000) !== 0;
         this.tracks.push(track);
 
         const stts = table('stts');
@@ -407,9 +583,17 @@ export class Mp4Subtitles implements FileSubtitles {
         const size = (i: number) => fixed || u32(b, stsz.data + 12 + i * 4);
         const times: number[] = [];
         let clock = 0;
-        for (let i = 0; i < u32(b, stts.data + 4) && times.length <= total; i++) {
+        for (
+            let i = 0;
+            i < u32(b, stts.data + 4) && times.length <= total;
+            i++
+        ) {
             const delta = u32(b, stts.data + 12 + i * 8);
-            for (let n = u32(b, stts.data + 8 + i * 8); n > 0 && times.length <= total; n--) {
+            for (
+                let n = u32(b, stts.data + 8 + i * 8);
+                n > 0 && times.length <= total;
+                n--
+            ) {
                 times.push(clock);
                 clock += delta;
             }
@@ -426,13 +610,19 @@ export class Mp4Subtitles implements FileSubtitles {
                     chunks.name === 'co64'
                         ? u64(b, chunks.data + 8 + c * 8)
                         : u32(b, chunks.data + 8 + c * 4);
-                for (let n = u32(b, at + 4); n > 0 && sample < total; n--, sample++) {
+                for (
+                    let n = u32(b, at + 4);
+                    n > 0 && sample < total;
+                    n--, sample++
+                ) {
                     const length = size(sample);
                     // Entre frase y frase hay muestras vacías (2 bytes a cero).
                     if (length > 2) {
                         const cue: MkvCue = {
                             start: (times[sample] / scale) * 1000,
-                            end: ((times[sample + 1] ?? times[sample]) / scale) * 1000,
+                            end:
+                                ((times[sample + 1] ?? times[sample]) / scale) *
+                                1000,
                             at: offset,
                         };
                         this.sizes.set(cue, length);
@@ -445,15 +635,24 @@ export class Mp4Subtitles implements FileSubtitles {
         track.readable = codec === 'tx3g' && track.cues.length > 0;
     }
 
-    async loadNext(track: MkvTrack, from: number, to: number): Promise<boolean> {
+    async loadNext(
+        track: MkvTrack,
+        from: number,
+        to: number
+    ): Promise<boolean> {
         const cue = track.cues.filter(
             (c) => c.text === undefined && c.start >= from && c.start <= to
         )[0];
         if (!cue) return false;
         const near = track.cues.filter(
-            (c) => c.text === undefined && c.at >= cue.at && c.at < cue.at + 32 * 1024
+            (c) =>
+                c.text === undefined &&
+                c.at >= cue.at &&
+                c.at < cue.at + 32 * 1024
         );
-        const end = Math.max(...near.map((c) => c.at + (this.sizes.get(c) ?? 0)));
+        const end = Math.max(
+            ...near.map((c) => c.at + (this.sizes.get(c) ?? 0))
+        );
         const piece = await this.read(cue.at, end - cue.at);
         for (const c of near) {
             const at = c.at - cue.at;
@@ -466,10 +665,21 @@ export class Mp4Subtitles implements FileSubtitles {
 
 // ------------------------------------------------------------ descomprimir
 
-const LENGTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-const LENGTH_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const DISTANCES = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
-const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+const LENGTHS = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67,
+    83, 99, 115, 131, 163, 195, 227, 258,
+];
+const LENGTH_BITS = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5,
+    5, 5, 5, 0,
+];
+const DISTANCES = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513,
+    769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+const ORDER = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /** Descomprime (deflate): las teles de antes de 2020 no traen DecompressionStream. */
 export function inflate(source: Uint8Array): Uint8Array {
@@ -504,14 +714,15 @@ export function inflate(source: Uint8Array): Uint8Array {
         let index = 0;
         for (let l = 1; l < 16; l++) {
             code |= bits(1);
-            if (code - t.count[l] < first) return t.symbols[index + code - first];
+            if (code - t.count[l] < first)
+                return t.symbols[index + code - first];
             index += t.count[l];
             first = (first + t.count[l]) << 1;
             code <<= 1;
         }
         throw new Error('dañado');
     };
-    for (let last = 0; !last; ) {
+    for (let last = 0; !last;) {
         last = bits(1);
         const type = bits(2);
         if (type === 0) {
@@ -528,7 +739,8 @@ export function inflate(source: Uint8Array): Uint8Array {
         let codes: number[] = [];
         let distances: number[] = [];
         if (type === 1) {
-            for (let i = 0; i < 288; i++) codes.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8);
+            for (let i = 0; i < 288; i++)
+                codes.push(i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8);
             distances = new Array<number>(30).fill(5);
         } else {
             const literals = bits(5) + 257;
@@ -543,7 +755,12 @@ export function inflate(source: Uint8Array): Uint8Array {
                 if (s < 16) all.push(s);
                 else {
                     const value = s === 16 ? all[all.length - 1] : 0;
-                    let times = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7);
+                    let times =
+                        s === 16
+                            ? 3 + bits(2)
+                            : s === 17
+                              ? 3 + bits(3)
+                              : 11 + bits(7);
                     while (times--) all.push(value);
                 }
             }
@@ -562,7 +779,8 @@ export function inflate(source: Uint8Array): Uint8Array {
             const length = LENGTHS[s - 257] + bits(LENGTH_BITS[s - 257]);
             const d = symbol(far);
             const distance = DISTANCES[d] + bits(d < 2 ? 0 : (d >> 1) - 1);
-            for (let i = 0; i < length; i++) out.push(out[out.length - distance]);
+            for (let i = 0; i < length; i++)
+                out.push(out[out.length - distance]);
         }
     }
     return Uint8Array.from(out);
