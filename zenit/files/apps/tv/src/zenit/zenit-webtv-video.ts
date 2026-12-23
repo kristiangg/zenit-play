@@ -13,7 +13,7 @@
  *   puede no verlos todos. «Buscar otros audios» vuelve a abrir ESE canal en
  *   .ts con AVPlay; los demás canales siguen como siempre.
  */
-import { isProviderUrl, netToast } from './zenit-failover';
+import { isProviderUrl, netToast, serverTrouble, tvRewrite } from './zenit-failover';
 import {
     adoptVideo,
     nativeEvent,
@@ -110,6 +110,8 @@ const av = {
     /** Subtítulos elegidos; undefined = sin subtítulos. */
     text: undefined as number | undefined,
     lastTime: 0,
+    /** Última señal de vida (para notar que se ha quedado parado). */
+    alive: 0,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
 };
 /** Vídeos que AVPlay no ha podido abrir: directamente al <video>. */
@@ -306,6 +308,7 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
             onbufferingstart: () => mine() && av.started && report('waiting'),
             onbufferingcomplete: () => mine() && av.started && av.want && report('playing'),
             oncurrentplaytime: (ms: number) => {
+                if (Number(ms) !== av.lastTime) av.alive = Date.now();
                 if (!mine() || av.busy || Math.abs(ms - av.lastTime) < 250) return;
                 av.lastTime = ms;
                 if (av.text !== undefined) placeSubs();
@@ -323,6 +326,7 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
             if (!mine()) return;
             clearTimeout(av.timer);
             av.ready = av.started = true;
+            av.alive = Date.now();
             av.busy = false;
             if (startMs > 0) av.seek = startMs;
             report('ready', {
@@ -515,6 +519,87 @@ function pageTracks(): void {
     );
 }
 
+// ------------------------------------------------------- canales parados
+
+/**
+ * A veces la tele se queda con la imagen parada en un canal y no avisa de nada:
+ * había que salir y volver a entrar. En Android ya se vigila (zenit-video.ts);
+ * aquí se hace lo mismo con el <video>: si un canal que se estaba viendo deja
+ * de avanzar, se vuelve a abrir solo. Mientras va bien no se toca nada.
+ */
+const FROZEN_MS = 8_000;
+const FROZEN_MAX_MS = 60_000;
+/** AVPlay avisa cuando está cargando: esto es solo por si no dice nada. */
+const AV_FROZEN_MS = 20_000;
+const live = { url: '', played: false, time: 0, frames: 0, moved: 0, drawn: 0, since: 0, tries: 0, busy: false };
+
+function liveUrl(el: HTMLVideoElement): string {
+    const url = el.querySelector('source')?.src || el.getAttribute('src') || '';
+    return /\/live\//i.test(url) ? url : '';
+}
+
+function framesOf(el: HTMLVideoElement): number {
+    const quality = attempt(() => el.getVideoPlaybackQuality?.().totalVideoFrames);
+    return quality || (el as unknown as { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount || 0;
+}
+
+function watchLive(el: HTMLVideoElement): void {
+    const url = liveUrl(el);
+    const now = Date.now();
+    if (url !== live.url) Object.assign(live, { url, played: false, tries: 0, busy: false });
+    if (!url || live.busy) return;
+    if (el.paused || document.hidden) {
+        live.moved = live.drawn = live.since = now;
+        return;
+    }
+    const time = el.currentTime;
+    const frames = framesOf(el);
+    if (!live.played) {
+        if (!(el.readyState > 2 && time > 0)) return;
+        Object.assign(live, { played: true, time, frames, moved: now, drawn: now, since: now });
+        return;
+    }
+    if (time !== live.time) live.moved = now;
+    // Teles que no cuentan los fotogramas (o canales de radio): solo vale la hora.
+    if (frames !== live.frames || !frames) live.drawn = now;
+    live.time = time;
+    live.frames = frames;
+    const still = now - Math.min(live.moved, live.drawn);
+    if (still > Math.min(FROZEN_MS * 2 ** live.tries, FROZEN_MAX_MS)) void reopenLive(el, 'parado');
+    else if (still < 2000 && now - live.since > 60_000) live.tries = 0;
+}
+
+async function reopenLive(el: HTMLVideoElement, why: string): Promise<void> {
+    const { url } = live;
+    live.busy = true;
+    live.tries += 1;
+    netToast('Reconectando…', 4000);
+    const other = await serverTrouble(url);
+    if (live.url !== url || liveUrl(el) !== url || el.paused) {
+        live.busy = false;
+        return; // ya se ve otra cosa o está en pausa
+    }
+    const next = other ? tvRewrite(url) : url;
+    const source = el.querySelector('source');
+    if (source) source.src = next;
+    else el.src = next;
+    const now = Date.now();
+    Object.assign(live, { url: next, time: 0, frames: 0, moved: now, drawn: now, since: now, busy: false });
+    el.load();
+    el.play().catch(nothing);
+    console.warn(`[zenit] Canal vuelto a abrir (${why}${other ? ', otro servidor' : ''})`);
+}
+
+/** Un canal que se estaba viendo no «acaba» ni falla: se ha cortado. */
+function onCut(event: Event): void {
+    const el = page();
+    const target = event.target as Node | null;
+    if (!el || !(target === el || target?.parentNode === el)) return;
+    if (!live.played || !live.url || liveUrl(el) !== live.url || live.tries > 2) return;
+    event.stopImmediatePropagation();
+    if (!live.busy) void reopenLive(el, event.type);
+}
+
 // -------------------------------------------------------------------- arranque
 
 /** Películas y series en Samsung, si la tele deja usar AVPlay. */
@@ -579,6 +664,18 @@ export function installWebTvVideo(samsung: boolean): void {
         },
     };
     document.addEventListener('playing', () => !native && watchLg(), true);
+    for (const name of ['error', 'ended'])
+        document.addEventListener(name, (event) => !native && onCut(event), true);
+    setInterval(() => {
+        if (!native) {
+            const el = page();
+            if (el) watchLive(el);
+        } else if (av.started && av.want && !av.busy && !document.hidden) {
+            if (Date.now() - av.alive < AV_FROZEN_MS) return;
+            av.alive = Date.now();
+            report('error', { message: 'parado' });
+        } else av.alive = Date.now();
+    }, 1000);
     if (!samsung) return;
 
     screen = document.createElement('object');

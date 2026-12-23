@@ -252,6 +252,10 @@ Por hacer (cuando el dueño avise, no antes):
   El menú de Audio dice abajo con qué reproductor va y cuántas pistas ve: quitarlo cuando esté confirmado.
   Probado solo con AVPlay y LG simulados en Chrome. FALTA confirmar en la Samsung del dueño que AVPlay está disponible
   entrando por Media Station X, y después cambiar en la guía «no se puede elegir el audio y los subtítulos».
+  **Canales que se quedan parados** (visto por el dueño en su Samsung con la compilación 55; en Android no pasa porque ya
+  se vigilaba): `watchLive` en `zenit-webtv-video.ts` vuelve a abrir el canal si la hora o los fotogramas no avanzan en
+  8 s (luego 16, 32 y 60), o si el directo «acaba» o falla tras haberse visto; también mira si se ha caído el servidor.
+  Tiempos medidos en su vídeo (55): primer canal ~4,8 s, los siguientes 1,6 a 2,4 s. Se deja así.
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
   Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: avisos de texto que hablan de
