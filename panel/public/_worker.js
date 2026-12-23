@@ -1515,6 +1515,70 @@ function askTrialApp(env, chat, id) {
     [["📱 Móvil, iPhone o aparato antiguo → MaxPlayer", `wp:${id}:i`]],
   ]);
 }
+// Con Zenit Play, lo primero es que el cliente ponga su aparato en modo desarrollador: sin eso, Fire TV y Google TV no dejan
+// que Downloader instale nada. btn = botón para elegirlo, text = mensaje para el cliente, perm = dónde está el permiso de
+// Downloader si el aviso no le lleva (solo se enseña en este chat).
+const DEV_END = "\n\n👉 No toques nada más ahí. <b>Avísame por aquí cuando lo tengas</b> y te paso cómo instalar la app. Si no encuentras algo, mándame una foto de la pantalla. 😊";
+const devHead = (icon, name) => `${icon} <b>Primer paso: pon ${name} en modo desarrollador</b>\n\nSuena raro, pero es un minuto y solo se hace una vez. Sirve para que te deje instalar nuestra app.\n\n`;
+const PERM_ANDROID = "Ajustes → Aplicaciones → Seguridad y restricciones → Fuentes desconocidas → <b>Downloader</b>";
+const DEV_MODE = {
+  f: {
+    btn: "🔥 Fire TV Stick (Amazon)",
+    text: devHead("🔥", "tu Fire TV") +
+      "<b>1.</b> En el inicio, entra en <b>Configuración</b> (la rueda ⚙️, a la derecha del todo).\n\n" +
+      "<b>2.</b> Entra en <b>Mi Fire TV</b>.\n\n" +
+      "<b>3.</b> Entra en <b>Acerca de</b> (en algunos pone <b>Información</b>).\n\n" +
+      "<b>4.</b> Ponte en la primera línea, la que lleva el nombre de tu aparato (<b>Fire TV Stick</b>…), y pulsa el botón central del mando <b>7 veces seguidas</b>.\n\n" +
+      "✅ Abajo te saldrá un aviso de que <b>ya eres desarrollador</b>." + DEV_END,
+    perm: "Configuración → Mi Fire TV → Opciones para desarrolladores → Instalar apps desconocidas → <b>Downloader</b>",
+  },
+  x: {
+    btn: "📦 Xiaomi TV Box",
+    text: devHead("📦", "tu Xiaomi") +
+      "<b>1.</b> En el inicio, pulsa la rueda ⚙️ de arriba a la derecha. Si se abre un panel a un lado, baja hasta <b>Configuración</b> (o <b>Ajustes</b>) y entra.\n\n" +
+      "<b>2.</b> Entra en <b>Sistema</b> y luego en <b>Información</b>.\n<i>(En los Xiaomi más antiguos: Preferencias del dispositivo → Información.)</i>\n\n" +
+      "<b>3.</b> Baja hasta <b>Compilación del SO de Android TV</b> (o <b>Compilación</b>), casi al final.\n\n" +
+      "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+    perm: PERM_ANDROID,
+  },
+  g: {
+    btn: "🌈 Google TV (Chromecast, tele…)",
+    text: devHead("📺", "tu Google TV") +
+      "<b>1.</b> En el inicio, ve a tu <b>foto de perfil</b> (o la rueda ⚙️), arriba a la derecha, y entra en <b>Ajustes</b> (o <b>Configuración</b>).\n\n" +
+      "<b>2.</b> Entra en <b>Sistema</b> y luego en <b>Información</b> (o <b>Acerca de</b>).\n\n" +
+      "<b>3.</b> Baja hasta <b>Compilación del SO de Android TV</b>, casi al final.\n\n" +
+      "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+    perm: PERM_ANDROID,
+  },
+  a: {
+    btn: "📺 Android TV (tele u otro TV Box)",
+    text: devHead("📺", "tu Android TV") +
+      "<b>1.</b> En el inicio, pulsa la rueda ⚙️ de arriba a la derecha para entrar en <b>Ajustes</b>.\n\n" +
+      "<b>2.</b> Entra en <b>Preferencias del dispositivo</b> y luego en <b>Información</b>.\n<i>(Si no te sale, entra en Sistema → Información.)</i>\n\n" +
+      "<b>3.</b> Baja hasta <b>Compilación</b> (o <b>Número de compilación</b>), casi al final.\n\n" +
+      "<b>4.</b> Con esa línea marcada, pulsa OK <b>7 veces seguidas</b>.\n\n" +
+      "✅ Verás una cuenta atrás y al final te dirá que <b>ya eres desarrollador</b>." + DEV_END,
+    perm: PERM_ANDROID,
+  },
+};
+function askTrialDevice(env, chat, id) {
+  return say(env, chat, "📺 ¿Qué aparato tiene? Te preparo cómo ponerlo en modo desarrollador.", [
+    ...Object.entries(DEV_MODE).map(([k, d]) => [[d.btn, `wv:${id}:${k}`]]),
+    [["⏭ Ya es desarrollador: pasos de instalación", `wz:${id}`]],
+  ]);
+}
+// Solo el mensaje del modo desarrollador. Los pasos de instalar van cuando el cliente diga que lo tiene y pulses el botón.
+async function sendDevMode(env, chat, id, k) {
+  await say(env, chat, "👇 <b>Primer mensaje para el cliente: modo desarrollador</b>\nReenvíaselo con «<b>Ocultar remitente</b>».");
+  await say(env, chat, DEV_MODE[k].text);
+  await say(env, chat, "⏳ Cuando te diga que ya lo tiene, pulsa aquí y te preparo los pasos para instalar la app:" +
+    (k === "f" ? "\n\n⚠️ Si es un <b>Fire TV Stick 4K Select</b> o el <b>HD de 2026</b>, no sigas: no dejan instalar Zenit Play." : ""), [
+    [["✅ Ya es desarrollador: pasos de instalación", `wz:${id}:${k}`]],
+    [["↩ Es otro aparato", `wp:${id}:z`]],
+  ]);
+}
 // Pasos que se mandan al cliente en la prueba: [foto de public/ayuda, texto]. "@login" lleva debajo su usuario y contraseña.
 // Las fotos son las mismas del bot de ayuda. La de Zenit lleva el código de Downloader de DL_APPS.zen.
 function trialSteps(app) {
@@ -1565,14 +1629,16 @@ async function sendTrialStep(env, chat, [img, text, ...more], user, pass) {
 }
 // app: "z" (Zenit Play), "m" (MaxPlayer en Samsung o LG) o "i" (MaxPlayer en lo demás, o si no le ha ido Zenit Play). Manda los pasos y al final el mensaje de bienvenida a la prueba.
 // El de las 24 h no se manda aún: se avisa al cliente de que diga cuándo ha entrado y tú pulsas el botón cuando lo diga.
-async function sendTrialMessage(env, chat, id, user, pass, app) {
+// dev: aparato elegido en DEV_MODE (solo con "z"; puede faltar si ya era desarrollador).
+async function sendTrialMessage(env, chat, id, user, pass, app, dev) {
   const steps = trialSteps(app);
   const n = steps.length + 1 + (app === "m" ? 1 : 0);
   await say(env, chat, `👇 <b>Mensajes de prueba para el cliente (${n})</b>\nReenvíaselos: mantén pulsado el primero → Seleccionar → marca los ${n} → Reenviar → su chat → «<b>Ocultar remitente</b>».`);
   if (app === "m") await say(env, chat, TV_SAMSUNG_LG);
   for (const step of steps) await sendTrialStep(env, chat, step, user, pass);
   await say(env, chat, "📲 Cuando lo tengas puesto y hayas entrado, <b>avísame por aquí</b>. Y si te atascas en algún paso, dime en cuál y te ayudo. 😊");
-  await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:", [
+  await say(env, chat, "⏳ Cuando te diga que ha entrado y le va bien, pulsa aquí y te preparo el mensaje de las 24 h:" +
+    (dev ? `\n\n🔧 Si se atasca al dar permiso a Downloader, está en:\n${DEV_MODE[dev].perm}` : ""), [
     [["✅ Ya ha entrado: mensaje de 24 h", `wq:${id}`]],
     ...(app === "z" ? [[["😕 No le va Zenit Play: pasos de MaxPlayer", `wp:${id}:i`]]] : []),
   ]);
@@ -1958,8 +2024,14 @@ async function onButton(env, chat, msg, data) {
   }
   if (a === "wp") {
     if (!["z", "m", "i"].includes(c)) return askTrialApp(env, chat, b);
+    if (c === "z") return askTrialDevice(env, chat, b); // antes de instalar, modo desarrollador
     const l = await xmLine(env, b);
     return sendTrialMessage(env, chat, b, l.username, l.password, c);
+  }
+  if (a === "wv") return Object.hasOwn(DEV_MODE, c) ? sendDevMode(env, chat, b, c) : askTrialDevice(env, chat, b);
+  if (a === "wz") {
+    const l = await xmLine(env, b);
+    return sendTrialMessage(env, chat, b, l.username, l.password, "z", c);
   }
   if (a === "wq") return sendTrialWelcome(env, chat);
   if (a === "wc") {

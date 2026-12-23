@@ -138,6 +138,8 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
 - Si te pregunta cuál era su usuario y contraseña: en su ficha, **📋 Datos de la cuenta para el cliente**. Un solo mensaje con
   usuario, contraseña y caducidad, nada más.
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
+  Si va a ser Zenit Play, primero pregunta qué aparato es (Fire TV, Xiaomi, Google TV o Android TV) y te da solo el mensaje
+  del **modo desarrollador**. Cuando el cliente lo tenga, pulsa **✅ Ya es desarrollador** y salen los pasos de instalar.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
   ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app + presentación de Zenit Play en Samsung, LG y iPhone, enlaces (canal,
   @DigitalTVAyudaBot, agenda), un mensaje de gracias y, el último, la ventaja por recomendación. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + recordatorio de la ventaja.

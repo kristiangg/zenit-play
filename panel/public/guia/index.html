@@ -250,7 +250,7 @@
   <div class="cuerpo">
     <div class="fichas">
       <div class="ficha"><h3>Instala la app</h3><p>Con lo que te haya pasado quien te dio la cuenta.</p>
-        <p class="ruta"><em>Android TV y Fire TV</em>App Downloader y su código</p>
+        <p class="ruta"><em>Android TV y Fire TV</em>Primero el <a href="#desarrollador">modo desarrollador</a> y luego la app Downloader con su código</p>
         <p class="ruta"><em>Samsung y LG</em>Media Station X, <a href="#samsung">así se pone</a></p>
         <p class="ruta"><em>iPhone y iPad</em>Desde Safari, <a href="#iphone">así se pone</a></p>
         <p class="ruta"><em>Mac y Windows</em>El instalador</p></div>
@@ -258,6 +258,15 @@
       <div class="ficha ancha"><h3>El mismo usuario en todos tus aparatos</h3><p>Lo que marques en la tele lo tienes también en el ordenador.</p></div>
     </div>
     <div class="mas">
+      <details id="desarrollador"><summary>Fire TV, TV Box y tele Android: modo desarrollador</summary><div class="r">
+        <p>Hazlo antes de instalar, para que te deje poner la app. Se tarda un minuto y solo se hace una vez.</p>
+        <p class="ruta"><em>Fire TV</em>Configuración › Mi Fire TV › Acerca de (o Información) › <b>el nombre de tu aparato</b>, en la primera línea</p>
+        <p class="ruta"><em>Xiaomi y Google TV</em>Ajustes › Sistema › Información › <b>Compilación del SO de Android TV</b></p>
+        <p class="ruta"><em>Android TV</em>Ajustes › Preferencias del dispositivo › Información › <b>Compilación</b></p>
+        <p>Ahí pulsa <span class="tecla">OK</span> <b>7 veces seguidas</b>, hasta que diga que ya eres desarrollador. No toques nada más.</p>
+        <p>Después instala <b>Downloader</b>. Si al bajar la app te sale un aviso, pulsa <b>Ajustes</b>, activa <b>Downloader</b> y vuelve atrás:</p>
+        <img loading="lazy" width="900" height="590" style="height:auto" src="/ayuda/downloader-ajustes.jpg" alt="Aviso de Downloader con los botones Ajustes y Cancelar">
+      </div></details>
       <details><summary>Actualizar la app</summary><div class="r">
         <p>Cuando hay una versión nueva, la app te avisa al abrirla y te cuenta lo que trae. Pulsa <b>Actualizar ahora</b>, espera a que se llene la barra y, en el instalador, pulsa <b>Actualizar</b>. Si pulsas <b>Más tarde</b>, no vuelve a avisar hasta el día siguiente.</p>
         <p>En las teles <b>Samsung y LG</b> y en el <b>iPhone</b> no hay que hacer nada: siempre se abre la última.</p>
@@ -982,6 +991,19 @@
 <a class="volver" href="#indice"><svg class="i"><use href="#i-lista"/></svg>Índice</a>
 
 <script>
+  // Un enlace a algo plegado (como #desarrollador) lo abre. Sin esto, el enlace lleva hasta él y se abre tocándolo.
+  (function () {
+    function abrir() {
+      var d = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+      if (d && d.tagName === 'DETAILS') { d.open = true; d.scrollIntoView(); }
+    }
+    addEventListener('hashchange', abrir);
+    // Al pulsar dos veces el mismo enlace no hay hashchange.
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('a[href="' + location.hash + '"]')) abrir();
+    });
+    abrir();
+  })();
   // Solo adorno: marca en el índice la parte que se está leyendo y esconde «Índice» cuando ya se ve.
   // Sin esto la guía funciona igual.
   (function () {
