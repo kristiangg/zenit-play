@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zenit prueba">
-<title>Zenit Play · prueba 2 para iPhone</title>
+<title>Zenit Play · prueba 3 para iPhone</title>
 <style>
   :root { --bg:#0e0c1a; --card:#191530; --line:#2b2550; --text:#f3f1fb; --muted:#b3aecb; --gold:#f5c451; --ok:#4ade80; --bad:#ff6b85; }
   * { box-sizing:border-box; }
@@ -31,7 +31,7 @@
 </head>
 <body>
 <main>
-  <h1>Prueba 2: películas y series en MKV</h1>
+  <h1>Prueba 3: películas y series en MKV</h1>
   <p id="how"></p>
   <section id="form">
     <form id="f">
@@ -49,6 +49,7 @@
     <video id="v" playsinline muted></video>
     <button id="tap" hidden>Toca aquí para que arranque el vídeo</button>
     <div id="more"></div>
+    <small id="state"></small>
     <ul id="steps"></ul>
   </section>
   <section id="end" hidden>
@@ -119,6 +120,7 @@ async function getJson(url, ms) {
 const why = (e) => (e?.name === "AbortError" ? "ha tardado demasiado" : e?.name === "TypeError" ? "el iPhone no ha podido leerlo" : e?.message || "error");
 
 // ---------- Vídeo ----------
+let telling = 0;
 let player = null;
 function clean() {
   if (player) { try { player.destroy(); } catch { /* ya estaba cerrado */ } player = null; }
@@ -144,7 +146,7 @@ async function run({ base, user, pass }) {
   const u = encodeURIComponent(user), p = encodeURIComponent(pass);
   const api = (action) => `${base}/player_api.php?username=${u}&password=${p}${action ? `&action=${action}` : ""}`;
   const file = (kind, id, ext) => `${base}/${kind}/${u}/${p}/${id}.${ext}`;
-  const found = { mkv: [], bad: 0 };
+  const found = { mkv: [], good: 0, bad: 0 };
 
   let done = step("Entrar en el servidor");
   try {
@@ -189,11 +191,12 @@ async function run({ base, user, pass }) {
 
   // Variadas: a poder ser, con distinta imagen y distinto sonido.
   const look = (f) => `${f.kind} ${f.info.video} ${f.info.audios.map((a) => a.codec).join()}`;
-  const tests = [...new Map(good.map((f) => [look(f), f])).values(), ...good].filter((f, i, all) => all.indexOf(f) === i).slice(0, 4);
+  const tests = [...new Map(good.map((f) => [look(f), f])).values(), ...good].filter((f, i, all) => all.indexOf(f) === i).slice(0, 6);
   for (const f of tests) {
     done = step(`${f.kind} en MKV (${NAMES[f.info.video] || f.info.video} ${f.info.width}×${f.info.height})`);
     const r = await playsMkv(f);
-    if (r.ok) found.mkv.push(f); else found.bad++;
+    found.mkv.push(f);
+    if (r.ok) found.good++; else found.bad++;
     done(r.ok, r.note);
   }
   return { found };
@@ -239,17 +242,18 @@ async function playsMkv(f) {
     const a = f.info.audios[mkv.audio];
     return { ok: true, note: `Arranca en ${first.toFixed(1)} s. Saltar a la mitad: ${jump.toFixed(1)} s. ${a ? audioName(a) : "Sin sonido"}.` };
   } catch (e) {
-    return { ok: false, note: `${e.message}. Sonido: ${f.info.audios.map((a) => NAMES[a.codec] || a.codec).join(", ")}` };
+    return { ok: false, note: `${e.message}. ${mkv.state()}. Sonido: ${f.info.audios.map((a) => NAMES[a.codec] || a.codec).join(", ")}` };
   } finally { clean(); await wait(1500); }
 }
 
 function finish({ found, stop }) {
   const v = $("#verdict");
-  const good = found.mkv?.length || 0;
+  const good = found.good || 0;
   v.className = good ? "ok" : "bad";
   v.textContent = stop || (good && !found.bad ? "¡Los MKV se ven dentro de la página!" : good ? "Unos MKV se ven y otros no." : "Los MKV no se han podido ver en la página.");
   const box = $("#watch");
   box.replaceChildren();
+  // También las que han fallado: así se puede insistir a mano.
   (found.mkv || []).forEach((f) => {
     const b = document.createElement("button");
     b.textContent = `▶ ${f.kind} con sonido (${NAMES[f.info.video] || f.info.video})`;
@@ -260,6 +264,8 @@ function finish({ found, stop }) {
       video.scrollIntoView({ behavior: "smooth", block: "center" });
       const mkv = new ZenitMkv.MkvPlayer(video, f.url);
       player = { destroy: () => mkv.close() };
+      clearInterval(telling);
+      telling = setInterval(() => { try { $("#state").textContent = mkv.state(); } catch { /* aún no ha abierto */ } }, 1000);
       const more = $("#more");
       more.replaceChildren();
       mkv.onError = (e) => { more.textContent = `Ha fallado: ${e.message}`; };
