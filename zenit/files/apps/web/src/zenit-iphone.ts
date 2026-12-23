@@ -68,6 +68,10 @@ function homeScreen(): void {
     meta('apple-mobile-web-app-capable', 'yes');
     meta('apple-mobile-web-app-title', 'Zenit Play');
     meta('apple-mobile-web-app-status-bar-style', 'default');
+    // Sin esto, la ventana de compartir de Safari enseña un cartel cualquiera.
+    const image = document.head.appendChild(document.createElement('meta'));
+    image.setAttribute('property', 'og:image');
+    image.content = new URL('assets/icons/android-chrome-512x512.png', document.baseURI).href;
 }
 
 /**
