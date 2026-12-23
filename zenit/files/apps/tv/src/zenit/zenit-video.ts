@@ -39,6 +39,8 @@ interface NativeState {
     message?: string;
     /** Código del fallo en Media3 (5002, 4003…): se enseña para saber qué pasó. */
     code?: number;
+    /** Lo que contestó el servidor, si el fallo es suyo (403, 404…). */
+    http?: number;
     /** 'external': otro reproductor instalado (VLC, MX Player…) que lo ha abierto. */
     app?: string;
     /** El aparato no puede con este vídeo: 'codec' (no arranca) o 'audio' (sin sonido). */
@@ -384,8 +386,9 @@ export function releaseVideo(): { element: HTMLVideoElement; src: string; paused
     return was;
 }
 
-/** « (código 5002)» al final de un aviso, para saber qué ha fallado. */
-const codeText = (code?: number) => (code ? ` (código ${code})` : '');
+/** « (código 5002)» o « (código 2004-403)» al final de un aviso, para saber qué ha fallado. */
+const codeText = (code?: number, http?: number) =>
+    code ? ` (código ${code}${http ? `-${http}` : ''})` : '';
 
 /** Lo que cuenta el reproductor de Android (o el de la tele Samsung). */
 export function nativeEvent(state: NativeState): void {
@@ -474,9 +477,9 @@ export function nativeEvent(state: NativeState): void {
             if (state.playing) fire('timeupdate');
             break;
         case 'safe':
-            // Ha fallado y Android lo vuelve a abrir solo en modo compatible.
+            // Ha fallado y Android lo vuelve a abrir solo (modo compatible, o pedido como VLC).
             clearStall();
-            console.warn('[zenit] Segundo intento en modo compatible');
+            console.warn('[zenit] Segundo intento');
             break;
         case 'external':
             // Este aparato no podía con el vídeo y se ha abierto en VLC / MX Player.
@@ -502,7 +505,7 @@ export function nativeEvent(state: NativeState): void {
                 // Es el aparato, no el servidor: reintentar o cambiar de servidor no sirve.
                 clearStall();
                 netToast(
-                    `Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.${codeText(state.code)}`,
+                    `Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.${codeText(state.code, state.http)}`,
                     12000
                 );
                 st.error = { code: 4, message: state.message ?? 'error' };
@@ -510,7 +513,7 @@ export function nativeEvent(state: NativeState): void {
                 break;
             }
             if (canRecover()) {
-                void recover('error', state.code);
+                void recover('error', state.code, state.http);
                 break;
             }
             st.error = { code: 4, message: state.message ?? 'error' };
@@ -567,7 +570,7 @@ function canRecover(): boolean {
     );
 }
 
-async function recover(reason: 'error' | 'ended' | 'stall', code?: number): Promise<void> {
+async function recover(reason: 'error' | 'ended' | 'stall', code?: number, http?: number): Promise<void> {
     const loaded = st.loadedUrl;
     const failed = expected;
     const live = isLive(loaded);
@@ -582,7 +585,7 @@ async function recover(reason: 'error' | 'ended' | 'stall', code?: number): Prom
     if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
     if (!next && reason === 'error' && attempts > 1) {
         // El servidor responde: es este canal o película. Se avisa como siempre.
-        netToast(`No se puede ver ahora mismo${codeText(code)}`, code ? 8000 : 3000);
+        netToast(`No se puede ver ahora mismo${codeText(code, http)}`, code ? 8000 : 3000);
         st.error = { code: 4, message: 'error' };
         fire('error');
         return;

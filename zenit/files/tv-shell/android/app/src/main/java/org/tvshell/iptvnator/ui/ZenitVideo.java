@@ -27,6 +27,7 @@ import androidx.media3.common.Tracks;
 import androidx.media3.common.util.Log;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -174,14 +175,19 @@ final class ZenitVideo {
         startMs = Math.max(0, start);
         started = false;
         lastCode = 0;
+        lastHttp = 0;
         audioChecked = false;
         // Lo que ya falló así en este aparato se vuelve a abrir en modo compatible.
         final boolean safe = target.equals(safeTried);
+        // Lo que el servidor rechazó se pide como lo pide VLC y con conexión nueva.
+        final boolean asVlc = !local && target.equals(rejectedTried);
+        final OkHttpDataSource.Factory network = local ? null
+            : new OkHttpDataSource.Factory(asVlc ? freshClient() : NativePlaybackRequest.client(parsed, null, null));
+        if (asVlc) network.setUserAgent(VLC_AGENT);
         Log.setLogLevel(Log.LOG_LEVEL_OFF); // los registros de Media3 pueden llevar la URL
         DataSource.Factory dataSource = local
             ? new DefaultDataSource.Factory(activity)
-            : new DefaultDataSource.Factory(activity,
-                new OkHttpDataSource.Factory(NativePlaybackRequest.client(parsed, null, null)));
+            : new DefaultDataSource.Factory(activity, network);
         DefaultRenderersFactory renderers = (safe ? new SafeRenderers(activity)
                 : new DefaultRenderersFactory(activity))
             .setExtensionRendererMode(safe
@@ -243,7 +249,9 @@ final class ZenitVideo {
             @Override
             public void onPlayerError(PlaybackException error) {
                 lastCode = error.errorCode;
-                if (!live && isDoubtful(error.errorCode)) doubtful(error);
+                lastHttp = httpStatus(error);
+                if (!live && error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) rejected(error);
+                else if (!live && isDoubtful(error.errorCode)) doubtful(error);
                 else if (isCodecProblem(error.errorCode)) unplayable("codec", error.getErrorCodeName());
                 else sendError(error.getErrorCodeName());
             }
@@ -371,6 +379,65 @@ final class ZenitVideo {
         }, "zenit-served").start();
     }
 
+    // ------------------------------------------- el servidor lo rechaza (2004)
+
+    /** Como se presenta VLC: hay servidores que rechazan a los reproductores que no conocen. */
+    private static final String VLC_AGENT = "VLC/3.0.21 LibVLC/3.0.21";
+    /** Lo que se espera a que el proveedor suelte la conexión anterior (la cuenta suele tener una). */
+    private static final long REJECTED_WAIT_MS = 1_500;
+    /** Película o serie que el servidor rechazó y se ha vuelto a pedir como VLC. */
+    private String rejectedTried;
+    /** Lo que contestó el servidor en el último fallo (403, 404…); 0 si no fue eso. */
+    private int lastHttp;
+
+    private static int httpStatus(Throwable error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof HttpDataSource.InvalidResponseCodeException) {
+                return ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+            }
+        }
+        return 0;
+    }
+
+    /** Sin conexiones guardadas ni cookies de lo anterior. */
+    private static okhttp3.OkHttpClient freshClient() {
+        return new okhttp3.OkHttpClient.Builder().connectionPool(new okhttp3.ConnectionPool()).build();
+    }
+
+    /**
+     * El servidor contesta con un error a una película o serie. Se pide otra
+     * vez, tras un momento, como la pide VLC. Si tampoco y a VLC sí se la da,
+     * se abre en VLC / MX Player; si no, sigue el «Reconectando…» de siempre.
+     */
+    private void rejected(PlaybackException error) {
+        final String target = url;
+        final ExoPlayer failed = player;
+        if (target == null || failed == null) {
+            sendError(error.getErrorCodeName());
+            return;
+        }
+        if (!target.equals(rejectedTried)) {
+            rejectedTried = target;
+            final long at = Math.max(0, failed.getCurrentPosition());
+            final boolean play = failed.getPlayWhenReady();
+            send("safe");
+            handler.postDelayed(() -> {
+                if (released || player != failed) return; // ya se ve otra cosa
+                load(target, false, at > 0 ? at : startMs);
+                if (!play && player != null) player.pause();
+            }, REJECTED_WAIT_MS);
+            return;
+        }
+        new Thread(() -> {
+            final boolean ok = served(target, VLC_AGENT);
+            handler.post(() -> {
+                if (released || player != failed) return;
+                if (ok) unplayable("codec", error.getErrorCodeName());
+                else sendError(error.getErrorCodeName());
+            });
+        }, "zenit-served").start();
+    }
+
     /** Modo compatible: el sonido lo decodifica la app y sale como PCM, nunca Dolby/DTS directo. */
     private static final class SafeRenderers extends DefaultRenderersFactory {
         SafeRenderers(Context context) {
@@ -436,6 +503,7 @@ final class ZenitVideo {
         extra.put("message", code);
         extra.put("unplayable", why);
         if (lastCode != 0) extra.put("code", lastCode);
+        if (lastHttp != 0) extra.put("http", lastHttp);
         if ("audio".equals(why)) send("noaudio", extra); // el vídeo sigue, sin sonido
         else send("error", extra);
     }
@@ -451,10 +519,16 @@ final class ZenitVideo {
 
     /** ¿El servidor da este vídeo? Pide solo el principio. No llamar desde el hilo principal. */
     static boolean served(String target) {
+        return served(target, null);
+    }
+
+    private static boolean served(String target, String agent) {
         okhttp3.OkHttpClient http = new okhttp3.OkHttpClient.Builder()
             .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build();
-        try (okhttp3.Response response = http.newCall(new okhttp3.Request.Builder().url(target)
-                .header("Range", "bytes=0-1023").build()).execute()) {
+        okhttp3.Request.Builder request = new okhttp3.Request.Builder().url(target)
+            .header("Range", "bytes=0-1023");
+        if (agent != null) request.header("User-Agent", agent);
+        try (okhttp3.Response response = http.newCall(request.build()).execute()) {
             okhttp3.ResponseBody body = response.body();
             if (!response.isSuccessful() || body == null) return false;
             okhttp3.MediaType type = body.contentType();
@@ -715,6 +789,7 @@ final class ZenitVideo {
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("message", message == null ? "error" : message);
         if (lastCode != 0) extra.put("code", lastCode);
+        if (lastHttp != 0) extra.put("http", lastHttp);
         send("error", extra);
     }
 
