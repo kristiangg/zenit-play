@@ -121,7 +121,7 @@ function showLoginScreen(): Promise<void> {
     return new Promise((resolve) => {
         const overlay = el(
             'div',
-            'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f7;padding:20px;'
+            'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f7;padding:20px;'
         );
         overlay.id = 'family-login';
 
@@ -216,7 +216,7 @@ function showLoginScreen(): Promise<void> {
 function showUnavailableScreen(): Promise<never> {
     const overlay = el(
         'div',
-        'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;text-align:center;'
+        'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;text-align:center;'
     );
     const box = el('div', 'max-width:420px;');
     box.append(

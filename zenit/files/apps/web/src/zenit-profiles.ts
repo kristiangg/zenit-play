@@ -400,7 +400,7 @@ export async function syncAccount<O extends { at?: number }>(
 // ---------------------------------------------------------------- «¿Quién está viendo?»
 
 const STYLE = `
-.zenit-who{position:fixed;inset:0;z-index:10050;background:#0d0f16;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eee}
+.zenit-who{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10050;background:#0d0f16;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eee}
 .zenit-who h1{margin:0;font-size:clamp(24px,4.2vw,52px);font-weight:600}
 .zenit-who .zw-row{display:flex;gap:3vw;flex-wrap:wrap;justify-content:center;max-width:94vw}
 .zenit-who button{background:none;border:0;color:#ccc;display:flex;flex-direction:column;align-items:center;gap:12px;cursor:pointer;padding:8px;border-radius:14px;font:inherit;outline:none}

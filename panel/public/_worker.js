@@ -62,7 +62,7 @@ const now = () => new Date().toISOString();
 // "Último acceso" y en qué aparatos y versión usa cada uno la app: se apunta
 // cuando una app abre o sincroniza, como mucho cada 3 horas (o si cambia de
 // aparato o de versión). Con la base D1 (SYNC) va ahí; si no, en KV.
-const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows)\/(\d{1,6})$/;
+const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows|samsung|lg)\/(\d{1,6})$/;
 async function touchSeen(env, id, data, url) {
   const app = APP_RE.exec(String(url?.searchParams.get("app") || ""));
   const seen = (await getSeen(env, id)) || {};
@@ -1304,7 +1304,7 @@ function deviceText(ua) {
   const hit = known.find(([re]) => re.test(u));
   return hit ? hit[1] : cut(u.split(/[ /(]/)[0], 20);
 }
-const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows" };
+const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows", samsung: "Samsung", lg: "LG" };
 // Ibérica no guarda historial: activity_logs y live_connections solo dan lo que se está viendo AHORA (comprobado con
 // /diag el 20-12: sin date_end, last_active siempre null, order_by=date_end da error). Por eso el bot apunta él mismo
 // la última vez que vio a cada cliente conectado (al abrir su ficha o una lista) en KV «bot:xmseen:<id>».

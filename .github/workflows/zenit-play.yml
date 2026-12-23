@@ -7,6 +7,7 @@ name: Compilar Zenit Play
 #   - Android / Android TV / Fire TV  -> Zenit-Play-Android.apk
 #   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
 #   - Mac con Intel                    -> Zenit-Play-x64.dmg
+#   - Teles Samsung y LG               -> web en R2 (teles/), la sirve teles/worker.js
 # Se lanza a mano desde la pestaña "Actions" (botón "Run workflow").
 # Al terminar, cada app se sube a Cloudflare R2 (o a Dropbox) y el panel avisa a las apps (el repositorio es público:
 # no se guardan apps en Releases ni en Artifacts, y los registros no muestran enlaces).
@@ -34,6 +35,10 @@ on:
         description: "Compilar Windows (gasta ~2 min de cuota por minuto)"
         type: boolean
         default: false
+      teles:
+        description: "Publicar para teles Samsung y LG (Media Station X)"
+        type: boolean
+        default: false
 
   workflow_call:
     inputs:
@@ -55,6 +60,10 @@ on:
         default: true
       windows:
         description: "Compilar Windows (gasta ~2 min de cuota por minuto)"
+        type: boolean
+        default: false
+      teles:
+        description: "Publicar para teles Samsung y LG (Media Station X)"
         type: boolean
         default: false
 
@@ -201,6 +210,79 @@ jobs:
           ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
         shell: bash
         run: node _zenitpub/zenit/publish.mjs salida
+
+  teles:
+    if: ${{ inputs.teles }}
+    name: Teles Samsung y LG
+    needs: preparar
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
+        uses: actions/checkout@v7
+        with:
+          repository: 4gray/iptvnator
+          ref: ${{ needs.preparar.outputs.ref }}
+
+      - name: Descargar la capa de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenit
+          sparse-checkout: zenit
+
+      - name: Aplicar Zenit Play
+        shell: bash
+        run: |
+          node _zenit/zenit/apply.mjs .
+          rm -rf _zenit
+
+      - uses: pnpm/action-setup@v6.1.0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Meter la clave de Zenit Play
+        env:
+          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
+          ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ZENIT_KEY:-}" ]; then
+            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
+            exit 1
+          fi
+          printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
+          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
+          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
+
+      - name: Compilar la interfaz de TV y comprobarla para teles antiguas
+        run: |
+          set -euo pipefail
+          pnpm exec vite build --config apps/tv/vite.config.ts
+          node -e "import('./apps/tv/build-check.mjs').then((m) => m.verifyTvBundle('dist/apps/tv'))"
+
+      - name: Descargar el publicador de Zenit Play
+        uses: actions/checkout@v7
+        with:
+          path: _zenitpub
+          sparse-checkout: zenit
+
+      - name: Publicar en R2
+        env:
+          ZENIT_BUILD: ${{ github.run_number }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: node _zenitpub/zenit/publish.mjs --teles dist/apps/tv
 
   mac:
     name: Mac ${{ matrix.arch }}

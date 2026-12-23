@@ -225,11 +225,18 @@ Por hacer (cuando el dueño avise, no antes):
   Hecho: `zenit-webtv.ts` (detecta Samsung/LG, pregunta al proveedor con el «gateway» de IPTVnator), `zenit-subtle.ts`
   (cifrado sin `crypto.subtle`, que por http no existe; mismo resultado que WebCrypto) y `zenit-polyfills.ts`
   (Chromium 68). Sin descargas, grabaciones ni VLC; el vídeo es el `<video>` de la tele.
-  Probado en Chrome por http con el agente de una Samsung, panel falso y el servidor de pruebas: entrar, menú,
-  películas, avanzar y Atrás. SIN probar en una tele ni con un canal en directo (el de pruebas sale a internet).
-  Falta: `start.json` de Media Station X y publicarlo, «lo emitido» (usa `.ts`) y elegir audio/subtítulos en
-  la tele, `gap` en teles de antes de 2022 (`html.zenit-nogap` ya se marca, sin estilos), `samsung|lg` en `APP_RE` y
-  nombres del panel, avisos de texto que hablan de Android/VLC, y la guía.
+  23-12: con el servidor principal del dueño la prueba (1) dice SÍ VALE.
+  Entrada: `teles/worker.js` es un **Worker aparte** (`zenit-teles`; el panel no sirve porque Pages obliga a https)
+  con `/msx/start.json` → `/msx/abrir.json` → `link:http://<dominio>/`, y la app sale de `teles/` en el bucket R2.
+  La sube el trabajo `teles` del workflow (desmarcado por defecto) con `publish.mjs --teles`, sin tocar las demás apps.
+  Para probar sin dominio: `node teles/prueba-mac.mjs` en el Mac hace de dirección para las teles de su wifi.
+  Teles de antes de 2022: `html.zenit-nogap` (márgenes en vez de `gap`) y nada de `inset`. «Lo emitido» pide `.m3u8`.
+  Panel: `samsung|lg` en `APP_RE` y nombres en el admin (sin publicar).
+  Probado por http con panel falso y servidor de pruebas: en Chrome (agente de Samsung) entrar, menú, películas, avanzar,
+  Atrás, canal en directo (HLS) a pantalla completa y cambiar de canal; en Chromium 68 (como una LG de 2020) entrar y las
+  pantallas, sin vídeo. SIN probar: una tele de verdad, abrirlo desde Media Station X, «lo emitido» y el sonido Dolby.
+  Falta: dominio (en `teles/wrangler.toml`), elegir audio/subtítulos en la tele, avisos de texto que hablan de
+  Android/VLC, y la guía.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

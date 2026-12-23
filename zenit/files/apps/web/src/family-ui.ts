@@ -29,7 +29,7 @@ export function showFamilyLoading(blocking: boolean): void {
     if (blocking) {
         box.setAttribute(
             'style',
-            'position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#1f1f23;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;padding:24px;'
+            'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#1f1f23;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;padding:24px;'
         );
         box.innerHTML =
             '<div class="family-spinner"></div>' +

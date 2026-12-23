@@ -1,0 +1,15 @@
+# Zenit Play para teles Samsung y LG (se entra con Media Station X).
+# Se publica una vez desde esta carpeta: npx wrangler deploy
+name = "zenit-teles"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Cambiar por el dominio de verdad (no puede acabar en .app ni .dev). En ese dominio,
+# SSL/TLS → Edge Certificates → «Always Use HTTPS» tiene que estar APAGADO.
+routes = [{ pattern = "CAMBIAR.com", custom_domain = true }]
+
+# El mismo bucket de las descargas; la app de las teles va en la carpeta teles/.
+[[r2_buckets]]
+binding = "DESCARGAS"
+bucket_name = "zenit-descargas"

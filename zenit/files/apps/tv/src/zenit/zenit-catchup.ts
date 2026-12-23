@@ -122,7 +122,9 @@ function timeshiftUrl(source: Source, streamId: string, p: Programme, offset = 0
     const when = `${iso.slice(0, 10)}:${iso.slice(11, 13)}-${iso.slice(14, 16)}`;
     const user = encodeURIComponent(source.username ?? '');
     const pass = encodeURIComponent(source.password ?? '');
-    return `${base}/timeshift/${user}/${pass}/${minutes}/${when}/${streamId}.ts`;
+    // Samsung y LG: por HLS, que es como su reproductor deja avanzar y retroceder.
+    const type = isAndroidShell() ? 'ts' : 'm3u8';
+    return `${base}/timeshift/${user}/${pass}/${minutes}/${when}/${streamId}.${type}`;
 }
 
 const DAY = new Intl.DateTimeFormat('es-ES', {

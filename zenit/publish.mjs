@@ -235,6 +235,22 @@ function releaseNotes(platform) {
     return lines.join('\n').slice(0, 1000);
 }
 
+// Teles Samsung y LG: `publish.mjs --teles <carpeta>` sube la web a teles/ en R2 (la sirve teles/worker.js).
+// No toca las apps ni el panel. La página va la última: así nunca apunta a algo que aún no está subido.
+if (process.argv[2] === '--teles') {
+    if (!useR2) fail('Las teles Samsung y LG necesitan los secretos R2_….');
+    const web = process.argv[3];
+    const kinds = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png' };
+    const files = readdirSync(web, { recursive: true })
+        .map((f) => String(f).replace(/\\/g, '/'))
+        .filter((f) => kinds[f.split('.').pop()])
+        .sort((a, b) => Number(a === 'index.html') - Number(b === 'index.html'));
+    if (!files.includes('index.html')) fail('No está compilada la interfaz de las teles.');
+    for (const file of files) await r2Put(join(web, file), `teles/${file}`, kinds[file.split('.').pop()]);
+    notice(`Publicada la compilación ${build} para teles Samsung y LG.`);
+    process.exit(0);
+}
+
 const found = readdirSync(dir).filter((f) => FILES[f]);
 if (!found.length) {
     notice('No hay apps que publicar.');
