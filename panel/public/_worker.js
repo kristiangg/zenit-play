@@ -1649,7 +1649,7 @@ function clientFreeMonth(who, day, p2ptv) {
   return [
     "🎁 <b>¡TIENES 1 MES GRATIS!</b> 🎁",
     "",
-    `Como <b>${esc(who)}</b>, que vino recomendado por ti, ha contratado el servicio, te hemos ampliado <b>1 mes extra</b>${p2ptv ? " en tu cuenta <b>P2PTV</b>" : ""} como agradecimiento. ✅`,
+    `Como <b>${esc(who)}</b>, que vino recomendado por ti, ha contratado el servicio, te hemos ampliado <b>1 mes extra</b>${p2ptv ? " en tu cuenta <b>P2PTV</b>" : ""} como agradecimiento.`,
     "",
     ...(day ? [`📅 Tu nueva fecha de caducidad es el <b>${day}</b>.`, ""] : []),
     "🎁 Recuerda: por cada persona que venga <b>de tu parte</b> y contrate <b>1 año</b> de cualquiera de nuestros servicios, te regalamos <b>1 mes más</b>. Solo tiene que decirme que viene recomendado por ti.",
