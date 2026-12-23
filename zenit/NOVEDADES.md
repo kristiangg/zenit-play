@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+- [ordenador] 🧹 Fuera la fila «Fuentes usadas recientemente» de Inicio: con una sola lista no servía de nada. También en el móvil y la tablet Android.
+
 ## Compilación 68
 
 - 🏠 Inicio más claro: debajo de la portada ya se ven tus canales, y «Seguir viendo» va en tarjetas más bajas para que sepas de un vistazo lo que tienes a medias.

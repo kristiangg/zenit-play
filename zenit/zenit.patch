@@ -4884,6 +4884,71 @@ index c3f9b9d..4957528 100644
 +        },
      ];
  }
+diff --git a/apps/web/src/app/settings/settings-dashboard-section.component.html b/apps/web/src/app/settings/settings-dashboard-section.component.html
+index 2f64e8b..e650473 100644
+--- a/apps/web/src/app/settings/settings-dashboard-section.component.html
++++ b/apps/web/src/app/settings/settings-dashboard-section.component.html
+@@ -139,27 +139,6 @@
+                 </div>
+             </div>
+ 
+-            <div class="setting-item" data-setting-id="dashboard-rail-sources">
+-                <div class="setting-item__meta">
+-                    <h4 id="dashboard-rail-sources-label">
+-                        {{ 'SETTINGS.DASHBOARD_RAIL_SOURCES' | translate }}
+-                    </h4>
+-                    <p>
+-                        {{
+-                            'SETTINGS.DASHBOARD_RAIL_SOURCES_DESCRIPTION'
+-                                | translate
+-                        }}
+-                    </p>
+-                </div>
+-                <div class="setting-item__control setting-item__toggle">
+-                    <mat-slide-toggle
+-                        formControlName="recentSources"
+-                        aria-labelledby="dashboard-rail-sources-label"
+-                        data-test-id="toggle-dashboard-rail-recent-sources"
+-                    ></mat-slide-toggle>
+-                </div>
+-            </div>
+-
+             <div class="setting-item" data-setting-id="dashboard-rail-xtream-added">
+                 <div class="setting-item__meta">
+                     <h4 id="dashboard-rail-xtream-added-label">
+diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
+index 1677972..553d135 100644
+--- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
++++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
+@@ -143,9 +143,13 @@ export class WorkspaceDashboardRailsComponent {
+ 
+     readonly skeletonRails = SKELETON_RAILS;
+     readonly liveRailTitleKeyForSource = liveRailTitleKeyForSource;
+-    readonly dashboardRails = computed(() =>
+-        normalizeDashboardRailsSettings(this.settingsStore.dashboardRails?.())
+-    );
++    readonly dashboardRails = computed(() => ({
++        ...normalizeDashboardRailsSettings(
++            this.settingsStore.dashboardRails?.()
++        ),
++        // Zenit: hay una sola lista; «Fuentes usadas recientemente» sobra.
++        recentSources: false,
++    }));
+ 
+     private readonly continueWatchingItems = computed(() =>
+         this.data
+diff --git a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
+index ce1c550..7bddf6a 100644
+--- a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
++++ b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries.ts
+@@ -200,7 +200,6 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
+     dashboardRail('live-favorites', 'LIVE_FAVORITES', ['favorites', 'live']),
+     dashboardRail('recent-live', 'RECENT_LIVE', ['recent', 'live']),
+     dashboardRail('favorite-vod', 'FAVORITE_VOD', ['favorites', 'movies']),
+-    dashboardRail('sources', 'SOURCES', ['playlists', 'sources']),
+     dashboardRail('xtream-added', 'XTREAM_ADDED', ['xtream', 'new']),
+     dashboardRail('tmdb-trending', 'TMDB_TRENDING', ['tmdb', 'trending']),
+     dashboardRail('tmdb-recommendations', 'TMDB_RECOMMENDATIONS', [
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
