@@ -66,6 +66,8 @@ const allIptvnator = { from: /IPTVnator/g, to: NAME };
 
 edit('apps/web/src/assets/i18n/es.json', [
     allIptvnator,
+    // «Seguir viendo» y ficha: mismo texto que en la tele.
+    { from: /"RESTART": "Reiniciar"/, to: '"RESTART": "Desde el principio"' },
     // Mac y Windows: quitar la lista de la cuenta es cerrar sesión (zenit-no-source.ts).
     { from: /"REMOVE": "Quitar fuente"/, to: '"REMOVE": "Cerrar sesión"' },
     {

@@ -3689,7 +3689,7 @@ index 938e72b..6b421d0 100644
          replayPending: !!replayRequest && !replayRequest.aborted,
          back,
 diff --git a/libs/tv/feature/src/viewing-card.tsx b/libs/tv/feature/src/viewing-card.tsx
-index edb7abd..05cbfc8 100644
+index edb7abd..8ea652a 100644
 --- a/libs/tv/feature/src/viewing-card.tsx
 +++ b/libs/tv/feature/src/viewing-card.tsx
 @@ -39,6 +39,12 @@ export function ViewingCard({
@@ -3714,7 +3714,26 @@ index edb7abd..05cbfc8 100644
                  focusKey={focusKey}
                  sourceName={source?.name ?? 'Source unavailable'}
                  poster={storedMediaPoster(item, source, [
-@@ -94,6 +100,23 @@ export function ViewingCard({
+@@ -84,6 +90,18 @@ export function ViewingCard({
+                         >
+                             {playLabel}
+                         </button>
++                        {/* Zenit Play: sin tener que entrar en Detalles ni rebobinar. */}
++                        {item.kind !== 'live' &&
++                        watchState(progress) === 'in-progress' ? (
++                            <button
++                                onClick={() => {
++                                    close();
++                                    void tv.startOver(item, origin.current);
++                                }}
++                            >
++                                ↺ Start over
++                            </button>
++                        ) : null}
+                         {item.kind !== 'live' ? (
+                             <button
+                                 onClick={() => {
+@@ -94,6 +112,23 @@ export function ViewingCard({
                                  Details
                              </button>
                          ) : null}
@@ -6070,10 +6089,23 @@ index 5ccf659..d5510d2 100644
          });
      });
 diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
-index 1677972..553d135 100644
+index 1677972..23cc598 100644
 --- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
 +++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
-@@ -143,9 +143,13 @@ export class WorkspaceDashboardRailsComponent {
+@@ -19,7 +19,11 @@ import { stalkerFavoriteReference } from '@iptvnator/shared/interfaces/favorites
+ import { MatDialog } from '@angular/material/dialog';
+ import { NotificationService } from '@iptvnator/services/notifications';
+ import { Router } from '@angular/router';
+-import { isPortalPlaybackWatched } from '@iptvnator/portal/shared/util';
++import {
++    askZenitFromStart,
++    isPortalPlaybackInProgress,
++    isPortalPlaybackWatched,
++} from '@iptvnator/portal/shared/util';
+ import { Store } from '@ngrx/store';
+ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+ import {
+@@ -143,9 +147,13 @@ export class WorkspaceDashboardRailsComponent {
  
      readonly skeletonRails = SKELETON_RAILS;
      readonly liveRailTitleKeyForSource = liveRailTitleKeyForSource;
@@ -6090,6 +6122,60 @@ index 1677972..553d135 100644
  
      private readonly continueWatchingItems = computed(() =>
          this.data
+@@ -445,6 +453,9 @@ export class WorkspaceDashboardRailsComponent {
+             case 'resume':
+                 this.resumeRecentItem(item);
+                 break;
++            case 'from-start':
++                this.startRecentItemOver(item);
++                break;
+             case 'mark-watched':
+                 this.runContinueWatchingMutation(() =>
+                     this.data.markRecentItemWatched(item)
+@@ -458,6 +469,35 @@ export class WorkspaceDashboardRailsComponent {
+         }
+     }
+ 
++    /** Zenit Play: abre la ficha, que lo pone desde el principio (zenit-from-start.ts). */
++    private startRecentItemOver(item: GlobalRecentItem): void {
++        if (item.type === 'series') {
++            const position = this.data.getPlaybackPositionForItem(item);
++            askZenitFromStart(
++                'series',
++                item.playlist_id,
++                Number(position?.seriesXtreamId)
++            );
++            this.resumeRecentItem(item);
++            return;
++        }
++        askZenitFromStart('movie', item.playlist_id, Number(item.xtream_id));
++        void this.router.navigate(this.data.getRecentItemLink(item), {
++            state: this.data.getRecentItemDetailNavigationState(item),
++        });
++    }
++
++    private canStartOver(item: GlobalRecentItem): boolean {
++        return (
++            item.source === 'xtream' &&
++            isPortalPlaybackInProgress(
++                this.data.getPlaybackPositionForItem(item)
++            ) &&
++            (item.type === 'movie' ||
++                this.data.getRecentItemResumeNavigation(item) !== null)
++        );
++    }
++
+     private resumeRecentItem(item: GlobalRecentItem): void {
+         const navigation = this.data.getRecentItemResumeNavigation(item);
+         if (!navigation) {
+@@ -524,6 +564,7 @@ export class WorkspaceDashboardRailsComponent {
+                           canResume:
+                               this.data.getRecentItemResumeNavigation(item) !==
+                               null,
++                          canStartOver: this.canStartOver(item),
+                           canMarkWatched:
+                               !!position?.durationSeconds &&
+                               position.durationSeconds > 0 &&
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
 index f833cf7..c500a70 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
@@ -6415,6 +6501,126 @@ index ce1c550..7bddf6a 100644
      dashboardRail('xtream-added', 'XTREAM_ADDED', ['xtream', 'new']),
      dashboardRail('tmdb-trending', 'TMDB_TRENDING', ['tmdb', 'trending']),
      dashboardRail('tmdb-recommendations', 'TMDB_RECOMMENDATIONS', [
+diff --git a/libs/portal/shared/util/src/index.ts b/libs/portal/shared/util/src/index.ts
+index 2e40cd7..342cfe8 100644
+--- a/libs/portal/shared/util/src/index.ts
++++ b/libs/portal/shared/util/src/index.ts
+@@ -39,6 +39,7 @@ export * from './lib/navigation/provider-detail-mode';
+ export * from './lib/navigation/portal-route.utils';
+ export * from './lib/navigation/workspace-portal-navigation';
+ export * from './lib/navigation/stalker-similar-navigation';
++export * from './lib/navigation/zenit-from-start';
+ export * from './lib/collection';
+ export * from './lib/xtream-catchup.util';
+ export * from './lib/external-playback-button-state';
+diff --git a/libs/portal/xtream/feature/src/lib/serial-details/serial-details-playback.service.ts b/libs/portal/xtream/feature/src/lib/serial-details/serial-details-playback.service.ts
+index aa97b77..bd2c3a6 100644
+--- a/libs/portal/xtream/feature/src/lib/serial-details/serial-details-playback.service.ts
++++ b/libs/portal/xtream/feature/src/lib/serial-details/serial-details-playback.service.ts
+@@ -17,6 +17,7 @@ import {
+     createInlinePlaybackPositionWriter,
+     createLogger,
+     getSeriesQuickStartAction,
++    takeZenitFromStart,
+ } from '@iptvnator/portal/shared/util';
+ import { XtreamStore } from '@iptvnator/portal/xtream/data-access';
+ import {
+@@ -218,7 +219,18 @@ export class SerialDetailsPlaybackService {
+                 return;
+             }
+ 
+-            untracked(() => this.playEpisode(episode));
++            untracked(() =>
++                this.playEpisode(
++                    episode,
++                    undefined,
++                    // Zenit Play: «Desde el principio» en «Seguir viendo».
++                    takeZenitFromStart(
++                        'series',
++                        playlistId,
++                        target.seriesXtreamId
++                    )
++                )
++            );
+         });
+ 
+         const unsubscribePositionUpdates =
+diff --git a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-route.component.ts b/libs/portal/xtream/feature/src/lib/vod-details/vod-details-route.component.ts
+index c086bd7..92d5046 100644
+--- a/libs/portal/xtream/feature/src/lib/vod-details/vod-details-route.component.ts
++++ b/libs/portal/xtream/feature/src/lib/vod-details/vod-details-route.component.ts
+@@ -8,6 +8,7 @@ import {
+     effect,
+     inject,
+     signal,
++    untracked,
+ } from '@angular/core';
+ import { MatIcon } from '@angular/material/icon';
+ import { NotificationService } from '@iptvnator/services/notifications';
+@@ -30,7 +31,10 @@ import {
+     favoriteIcon,
+     scrollToCastCrewRow,
+ } from '@iptvnator/ui/components';
+-import { createLogger } from '@iptvnator/portal/shared/util';
++import {
++    createLogger,
++    takeZenitFromStart,
++} from '@iptvnator/portal/shared/util';
+ import {
+     registerContentMetadataBackfill,
+     xtreamDetailContentMetadata,
+@@ -302,6 +306,15 @@ export class VodDetailsRouteComponent implements OnInit, OnDestroy {
+             this.initializeVodDetails(playlistId, vodId);
+         });
+ 
++        // Zenit Play: «Desde el principio» en «Seguir viendo» de Inicio.
++        effect(() => {
++            const item = this.playableVodItem();
++            const playlistId = this.xtreamStore.currentPlaylist()?.id;
++            if (!item || !playlistId || this.startBlocked()) return;
++            if (takeZenitFromStart('movie', playlistId, this.selectedVodId()))
++                untracked(() => void this.restartVod(item));
++        });
++
+         this.watched.bind(this.selectedVodId);
+         this.hero.bind({
+             info: this.selectedVodInfo,
+diff --git a/libs/workspace/dashboard/feature/src/lib/rails/dashboard-rail.utils.ts b/libs/workspace/dashboard/feature/src/lib/rails/dashboard-rail.utils.ts
+index 146cc17..e8ab09d 100644
+--- a/libs/workspace/dashboard/feature/src/lib/rails/dashboard-rail.utils.ts
++++ b/libs/workspace/dashboard/feature/src/lib/rails/dashboard-rail.utils.ts
+@@ -71,6 +71,7 @@ export function buildDashboardSourceActions(
+ 
+ export type DashboardContinueWatchingActionId =
+     | 'resume'
++    | 'from-start'
+     | 'mark-watched'
+     | 'remove-from-history';
+ 
+@@ -82,6 +83,8 @@ export type DashboardContinueWatchingActionId =
+  */
+ export function buildDashboardContinueWatchingActions(options: {
+     canResume: boolean;
++    /** Zenit Play: a medias, así que tiene sentido «Desde el principio». */
++    canStartOver?: boolean;
+     canMarkWatched: boolean;
+ }): DashboardRailAction[] {
+     const actions: DashboardRailAction[] = [];
+@@ -94,6 +97,14 @@ export function buildDashboardContinueWatchingActions(options: {
+         });
+     }
+ 
++    if (options.canStartOver) {
++        actions.push({
++            id: 'from-start',
++            icon: 'replay',
++            labelKey: 'XTREAM.RESTART',
++        });
++    }
++
+     if (options.canMarkWatched) {
+         actions.push({
+             id: 'mark-watched',
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

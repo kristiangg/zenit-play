@@ -8,6 +8,7 @@ Lo que hay bajo «## Próxima versión
 - 📱 Zenit Play llega al iPhone y al iPad. Se añade a la pantalla de inicio desde Safari, sin App Store. Los pasos están en la guía, en «iPhone o iPad».
 - 🧹 Lo que quitas del historial ya no vuelve a salir, en ninguno de tus aparatos.
 - ▶️ En el ordenador y el móvil, «Seguir viendo» pasa al capítulo siguiente cuando acabas uno, y ya no sale la fila «Fuentes usadas recientemente».
+- ↺ «Desde el principio» en el menú de cada tarjeta de «Seguir viendo», en todos los aparatos.
 - 📱 En el móvil y la tablet Android ya tienes tus perfiles, y los mismos favoritos, historial y «Seguir viendo» que en la tele.
 
 ## Compilación 68
