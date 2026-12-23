@@ -1609,7 +1609,7 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
     renew ? null : `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
     "",
-    // En la bienvenida la despedida va aparte, en el último mensaje (clientThanks).
+    // En la bienvenida la despedida va aparte, en su propio mensaje (clientThanks).
     renew ? "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊" : TWO_APPS_CLIENT,
   ].filter((x) => x !== null).join("\n");
   const regalo = clientGift(renew);
@@ -1617,10 +1617,11 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
   await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 3 : 4})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
   await say(env, chat, enlaces);
-  await say(env, chat, regalo);
   if (!renew) await say(env, chat, clientThanks());
+  // Los meses gratis, siempre los últimos: es lo que se queda a la vista al abrir el chat.
+  await say(env, chat, regalo);
 }
-// Último mensaje de la bienvenida (texto de Cristian).
+// Despedida de la bienvenida (texto de Cristian).
 function clientThanks() {
   return [
     "🙌 <b>¡Muchas gracias!</b>",
