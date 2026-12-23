@@ -4,325 +4,934 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e0c1a">
 <title>Zenit Play · Cómo funciona</title>
 <link rel="icon" href="/assets/icons/favicon.ico">
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<!--
+  Cómo está hecha cada parte (para añadir novedades sin que vuelva a ser un muro de texto):
+  - .cab     = cartel de color: título, UNA frase y un dibujo.
+  - .fichas  = lo que todo el mundo tiene que saber: título corto + una o dos frases. De 2 a 4.
+  - .mas     = todo lo demás, plegado: el título de cada <details> dice qué hay dentro.
+  - .ruta    = dónde se toca, por aparato.
+  El color de cada parte sale de su clase (oro, coral, cielo, menta, lila) y se repite en el índice.
+-->
 <style>
-  :root { --bg:#0e0c1a; --card:#191530; --line:#2b2550; --text:#f3f1fb; --muted:#b3aecb; --gold:#f5c451; --pink:#ff4d6d; }
-  * { box-sizing:border-box; }
-  html { scroll-behavior:smooth; scroll-padding-top:70px; }
-  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  header { padding:34px 20px 18px; text-align:center; }
-  header img { width:72px; height:72px; border-radius:18px; }
-  h1 { margin:10px 0 4px; font-size:28px; letter-spacing:-0.01em; }
-  h1 b { color:var(--gold); }
-  .lead { color:var(--muted); max-width:560px; margin:0 auto; }
-  nav { position:sticky; top:0; z-index:5; background:rgba(14,12,26,.94); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); overflow-x:auto; white-space:nowrap; padding:10px 12px; }
-  nav a { display:inline-block; color:var(--text); text-decoration:none; padding:6px 12px; margin-right:6px; border:1px solid var(--line); border-radius:999px; font-size:14px; }
-  nav a:active, nav a:hover { border-color:var(--gold); color:var(--gold); }
-  main { max-width:760px; margin:0 auto; padding:10px 16px 60px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px 20px; margin:18px 0; }
-  h2 { margin:0 0 10px; font-size:21px; display:flex; gap:10px; align-items:center; }
-  h2 .ico { font-size:24px; }
-  h3 { margin:16px 0 4px; font-size:17px; color:var(--gold); }
-  p { margin:6px 0; }
-  ul, ol { margin:6px 0; padding-left:20px; }
-  ol { padding-left:24px; }
-  li { margin:5px 0; }
-  .key { display:inline-block; min-width:26px; padding:0 7px; border-radius:7px; background:#2b2550; border:1px solid #3c3570; font-weight:600; font-size:14px; text-align:center; }
-  .tip { background:rgba(245,196,81,.1); border-left:3px solid var(--gold); padding:8px 12px; border-radius:8px; margin:10px 0; }
-  .paso { display:block; width:100%; max-width:420px; border-radius:12px; margin:8px 0 14px; }
-  .muted { color:var(--muted); font-size:15px; }
-  .heart { color:var(--pink); }
-  .tag { display:inline-block; background:var(--gold); color:#1b1530; font-weight:700; font-size:12px; padding:0 7px; border-radius:6px; }
-  table { width:100%; border-collapse:collapse; margin:8px 0; font-size:15px; }
-  td { padding:7px 6px; border-top:1px solid var(--line); vertical-align:top; }
-  td:first-child { white-space:nowrap; width:1%; padding-right:14px; }
-  /* En el móvil, la tecla arriba y la explicación debajo, a todo el ancho. */
-  @media (max-width: 640px) {
-    table, tbody, tr, td { display:block; width:auto; }
-    tr { border-top:1px solid var(--line); padding:8px 0; }
-    td { border-top:0; padding:2px 0; }
-    td:first-child { white-space:normal; width:auto; padding:0 0 4px; font-weight:600; }
+  :root {
+    --bg:#0e0c1a; --card:#191530; --card2:#221d40; --line:#2f2957;
+    --title:#f6f4fd; --text:#c6c0dd; --muted:#9f99bb; --ink:#17112c;
+    --oro:#f5c451; --coral:#ff8d84; --cielo:#7cc7ff; --menta:#6fdcae; --lila:#b9a2ff;
+    --redonda:ui-rounded,"SF Pro Rounded","Nunito",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   }
-  footer { text-align:center; color:var(--muted); font-size:14px; padding:10px 16px 40px; }
+  .oro { --c:var(--oro); } .coral { --c:var(--coral); } .cielo { --c:var(--cielo); }
+  .menta { --c:var(--menta); } .lila { --c:var(--lila); }
+
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; scroll-padding-top:18px; -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  h1, h2, h3, summary, .indice a, .volver { font-family:var(--redonda); }
+  h1, h2, h3, p, ol, ul { margin:0; }
+  a { color:var(--oro); }
+  b { color:var(--title); font-weight:650; }
+  svg.i { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  :focus-visible { outline:3px solid var(--oro); outline-offset:3px; border-radius:12px; }
+
+  header { text-align:center; padding:34px 20px 22px; }
+  header img { width:76px; height:76px; border-radius:19px; display:block; margin:0 auto 12px; }
+  h1 { color:var(--title); font-size:30px; line-height:1.15; letter-spacing:-.01em; }
+  h1 span { color:var(--oro); }
+  header p { max-width:26em; margin:8px auto 0; }
+
+  .pagina { max-width:780px; margin:0 auto; padding:0 14px 90px; }
+
+  /* Índice: baldosas en el móvil, lista fija a la izquierda en el ordenador. */
+  .indice { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:26px; }
+  .indice a { display:flex; align-items:center; gap:9px; min-height:54px; padding:8px 11px; border-radius:15px; background:var(--c); color:var(--ink); text-decoration:none; font-weight:700; font-size:15px; line-height:1.15; }
+  .indice svg { font-size:21px; }
+
+  section { background:var(--card); border-radius:24px; margin:0 0 22px; overflow:hidden; }
+  .cab { background:var(--c); color:var(--ink); padding:20px 18px 18px; }
+  .cab h2 { display:flex; align-items:center; gap:10px; font-size:25px; line-height:1.15; font-weight:800; letter-spacing:-.01em; }
+  .cab h2 svg { font-size:27px; }
+  .cab .frase { margin-top:6px; font-size:17px; line-height:1.4; }
+  .dib { margin-top:16px; }
+
+  .cuerpo { padding:16px 14px 14px; }
+  .fichas { display:grid; gap:10px; }
+  .ficha { background:var(--card2); border-radius:16px; padding:14px 15px; }
+  .ficha h3 { color:var(--c); font-size:18px; line-height:1.25; font-weight:700; margin-bottom:3px; }
+  .ficha p + p { margin-top:8px; }
+  .ficha .n { display:inline-grid; place-items:center; width:24px; height:24px; margin-right:7px; border-radius:50%; background:var(--c); color:var(--ink); font-size:14px; font-weight:800; }
+
+  .ruta { margin-top:8px; font-size:16px; color:var(--title); }
+  .ruta em { font-style:normal; font-size:13px; font-weight:700; color:var(--c); border:1px solid currentColor; border-radius:7px; padding:1px 7px; margin-right:8px; white-space:nowrap; }
+  .tecla { display:inline-block; min-width:28px; padding:0 8px; border-radius:8px; background:#342c62; color:var(--title); font-weight:700; font-size:.88em; text-align:center; box-shadow:0 2px 0 #120e24; }
+
+  .mas { margin-top:16px; }
+  .mas > p { padding:0 4px 6px; color:var(--muted); font-size:15px; }
+  details { border-top:1px solid var(--line); }
+  summary { display:flex; align-items:center; gap:12px; min-height:50px; padding:10px 4px; cursor:pointer; list-style:none; color:var(--title); font-size:17px; font-weight:600; line-height:1.25; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; flex:none; width:9px; height:9px; margin:-4px 6px 0 auto; border:solid var(--c); border-width:0 2.5px 2.5px 0; transform:rotate(45deg); }
+  details[open] > summary { color:var(--c); }
+  details[open] > summary::after { transform:rotate(225deg); margin-top:4px; }
+  .r { padding:0 4px 16px; }
+  .r p + p, .r p + ul, .r ul + p, .r p + ol, .r ol + p { margin-top:9px; }
+  .r ul, .r ol { padding-left:22px; }
+  .r li + li { margin-top:5px; }
+  .r li::marker { color:var(--c); font-weight:700; }
+  .ficha img { display:block; width:100%; height:auto; border-radius:11px; margin-top:10px; }
+  .titulo { margin:22px 4px 10px; color:var(--title); font-size:20px; font-weight:700; }
+  .r img { display:block; width:100%; max-width:380px; border-radius:14px; margin-top:12px; }
+
+  /* Dibujos */
+  .tv { background:#0c0a18; color:#eeeafb; border-radius:16px; padding:12px; font-size:13px; line-height:1.3; overflow:hidden; position:relative; }
+  .tv b { color:inherit; } .tv .rojo { color:#ff7b7b; }
+  .foco { box-shadow:0 0 0 2px #0c0a18, 0 0 0 4px var(--oro); }
+  .boton { display:inline-block; background:#f6f4fd; color:#17112c; border-radius:7px; padding:4px 10px; font-weight:700; font-size:12px; }
+  .boton.dos { background:#2c2553; color:#eeeafb; }
+  .suave { color:#a9a3c6; }
+  .rojo { font-weight:700; }
+  .barra { display:block; height:4px; border-radius:4px; background:#3a3268; overflow:hidden; }
+  .barra i { display:block; height:100%; background:var(--oro); }
+
+  .pasos { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; list-style:none; padding:0; }
+  .pasos li { text-align:center; font-weight:700; font-size:15px; line-height:1.2; }
+  .pasos .tv { height:92px; margin-bottom:7px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; padding:9px; }
+  .campo { width:100%; height:16px; border-radius:5px; background:#2c2553; font-size:9px; line-height:16px; text-align:left; padding-left:6px; font-weight:400; }
+  .caras { display:flex; justify-content:center; gap:14px; margin:12px 0 4px; }
+  .caras div { text-align:center; }
+  .cara { display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:var(--c); color:#17112c; font-size:38px; margin:0 auto 7px; }
+  .tarjetas { display:flex; gap:8px; }
+  .tarj { flex:1 0 118px; display:flex; gap:8px; align-items:center; background:#221c42; border-radius:9px; overflow:hidden; padding-right:9px; min-width:0; }
+  .tarj svg { width:32px; height:46px; flex:none; }
+  .tarj span { flex:1; min-width:0; }
+  .tarj .barra { margin-top:5px; }
+  .logo { display:grid; place-items:center; width:26px; height:26px; margin:7px 0 7px 8px; flex:none !important; border-radius:6px; background:var(--c); color:#17112c; font-weight:800; }
+  .fila { font-weight:600; margin:12px 0 6px; }
+  .evento { display:flex; align-items:center; gap:10px; background:#221c42; border-radius:10px; padding:8px 11px; margin-top:7px; }
+  .evento time { font-weight:700; min-width:38px; }
+  .evento span { flex:1; }
+  .chapas { display:flex; flex-wrap:wrap; gap:6px; }
+  .chapas span { border-radius:99px; padding:3px 10px; background:#2c2553; }
+  .chapas .si { background:var(--oro); color:#17112c; font-weight:700; }
+  .portatil .tv { height:92px; margin:0 9px; border-radius:12px 12px 0 0; } .portatil::before { content:""; order:1; height:12px; border-radius:3px 3px 10px 10px; background:#2c2553; margin-bottom:7px; } .portatil { display:flex; flex-direction:column; } .portatil span.pie { order:2; }
+  .dos-tv .portatil .tv { margin-bottom:0; }
+  .dos-tv { display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:center; font-weight:700; font-size:15px; }
+  .dos-tv .tv { height:104px; margin-bottom:7px; padding:9px; text-align:left; font-weight:400; }
+  .escena { display:block; width:100%; height:100%; }
+  .peli { padding:0; aspect-ratio:16/8; }
+  .encima { position:absolute; }
+  .caja { background:rgba(12,10,24,.86); border:2px solid var(--oro); border-radius:11px; padding:8px 11px; }
+  .carteles { display:flex; gap:10px; justify-content:center; }
+  .carteles div { position:relative; width:74px; }
+  .carteles svg.p { display:block; width:74px; height:106px; border-radius:9px; }
+  .corazon { position:absolute; right:-6px; top:-6px; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#0c0a18; color:#ff5d7a; font-size:17px; }
+  .enlace { display:flex; align-items:center; justify-content:center; gap:8px; font-weight:800; font-family:var(--redonda); }
+  .enlace span { flex:1; max-width:150px; text-align:center; background:#0c0a18; color:#eeeafb; border-radius:12px; padding:14px 6px; font-size:15px; }
+  .enlace svg { font-size:24px; }
+  .sino { display:grid; gap:7px; margin-top:9px; font-size:14px; }
+  .sino div { display:flex; gap:9px; align-items:center; background:#221c42; border-radius:10px; padding:9px 11px; }
+  .sino svg { font-size:19px; }
+  .org { display:flex; align-items:center; gap:10px; background:#221c42; border-radius:9px; padding:8px 11px; }
+  .org + .org { margin-top:6px; }
+  .org small { margin-left:auto; font-size:12px; color:#a9a3c6; }
+  .org svg { font-size:17px; color:var(--oro); }
+  .peq { display:flex; align-items:center; justify-content:center; gap:clamp(12px,6vw,26px); padding:16px 12px; }
+  .reloj { width:96px; height:96px; flex:none; }
+  .pin { display:flex; gap:7px; margin-top:7px; }
+  .pin i { width:22px; height:28px; border-radius:6px; background:#2c2553; display:grid; place-items:center; }
+  .pin i::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--oro); }
+  .mando { display:flex; justify-content:center; }
+  .mando svg { width:190px; height:auto; }
+
+  .volver { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:5; display:flex; align-items:center; gap:8px; padding:11px 17px; border-radius:99px; background:var(--title); color:var(--ink); font-weight:700; font-size:16px; text-decoration:none; box-shadow:0 6px 22px rgba(0,0,0,.5); transition:opacity .2s; }
+  .volver.fuera { opacity:0; pointer-events:none; }
+  footer { text-align:center; color:var(--muted); font-size:14px; padding-top:8px; }
+
+  @media (max-width:359px) { .indice a { font-size:14px; padding:8px; gap:7px; } .caras { gap:8px; } .cara { width:44px; height:44px; font-size:32px; } }
+  @media (min-width:680px) {
+    .cab { padding:28px; display:grid; grid-template-columns:1fr 1.15fr; gap:28px; align-items:center; }
+    .cab h2 { font-size:30px; } .cab h2 svg { font-size:31px; } .cab .frase { font-size:18px; }
+    .cab.solo { display:block; }
+    .dib { margin-top:0; }
+    .cuerpo { padding:22px 24px 18px; }
+    .fichas { grid-template-columns:1fr 1fr; gap:12px; }
+    .ficha.ancha { grid-column:1/-1; }
+    .indice { grid-template-columns:repeat(3,1fr); }
+  }
+  @media (min-width:1040px) {
+    .pagina { max-width:1080px; display:grid; grid-template-columns:224px 1fr; gap:34px; align-items:start; padding-bottom:50px; }
+    .indice { position:sticky; top:18px; grid-template-columns:1fr; gap:1px; margin:0; max-height:calc(100vh - 36px); overflow-y:auto; }
+    .indice a { background:none; color:var(--text); min-height:39px; padding:4px 10px 4px 5px; font-weight:600; border-radius:12px; }
+    .indice a:hover { background:var(--card); color:var(--title); }
+    .indice a[aria-current] { background:var(--card2); color:var(--title); }
+    .indice svg { font-size:28px; padding:5px; border-radius:9px; background:var(--c); color:var(--ink); }
+    .volver { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .volver { transition:none; } }
 </style>
 </head>
 <body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></symbol>
+  <symbol id="i-gente" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M16 4.800a3.500 3.500 0 0 1 0 6.400M18.500 14.600c1.900.9 2.900 2.700 3 5.400"/></symbol>
+  <symbol id="i-mando" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="4"/><circle cx="12" cy="8" r="2.300"/><path d="M10.500 14h3M10.500 17.500h3"/></symbol>
+  <symbol id="i-casa" viewBox="0 0 24 24"><path d="M3 11.500 12 4l9 7.500M5.500 9.500V20h13V9.500M10 20v-5.500h4V20"/></symbol>
+  <symbol id="i-copa" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1.300 4.700 3.700 5M17 6h3.500c0 3-1.300 4.700-3.700 5M12 15v5M8 20h8"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2.500"/><path d="m8 3 4 4 4-4M8 22h8"/></symbol>
+  <symbol id="i-peli" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 9 4 4.500l16 .5-.3 4M9 4.800 8 9M14.800 5l-1 4"/></symbol>
+  <symbol id="i-voz" viewBox="0 0 24 24"><path d="M4 5h16v11h-8l-4.500 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-corazon" viewBox="0 0 24 24"><path d="M12 20C6 15.500 3 12.400 3 8.900A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.900c0 3.500-3 6.600-9 11.100z"/></symbol>
+  <symbol id="i-corazon-lleno" viewBox="0 0 24 24"><path fill="currentColor" d="M12 20C6 15.500 3 12.400 3 8.900A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.900c0 3.500-3 6.600-9 11.100z"/></symbol>
+  <symbol id="i-cadena" viewBox="0 0 24 24"><path d="M10 14a4.500 4.500 0 0 0 6.400 0l3-3A4.500 4.500 0 0 0 13 4.600l-1 1M14 10a4.500 4.500 0 0 0-6.400 0l-3 3A4.500 4.500 0 0 0 11 19.400l1-1"/></symbol>
+  <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 3v12M7 10.500l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-orden" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.500"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11M12 15v2"/></symbol>
+  <symbol id="i-peque" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.500 14c1.800 2.600 5.200 2.600 7 0M9 9.500v.1M15 9.500v.1M12 3c-1.200 1.500-.3 2.800 1 2.500"/></symbol>
+  <symbol id="i-cara" viewBox="0 0 24 24"><path d="M8 14c2 2.700 6 2.700 8 0M8.700 9.300v.1M15.300 9.300v.1"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="4.500" y="5" width="15" height="10.500" rx="2"/><path d="M2 19.500h20"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M4 10v4h3.500L18 19V5L7.500 10zM8 14.500 9.500 20M21 10.500v3"/></symbol>
+  <symbol id="i-ayuda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.300 9.500c.3-1.700 1.400-2.500 2.800-2.500 1.600 0 2.700 1 2.700 2.400 0 2-2.800 2.200-2.800 4.300M12 17v.1"/></symbol>
+  <symbol id="i-si" viewBox="0 0 24 24"><path d="m4.500 12.500 5 5 10-11"/></symbol>
+  <symbol id="i-no" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M3 12c2.300-4 5.300-6 9-6s6.700 2 9 6c-2.300 4-5.300 6-9 6s-6.700-2-9-6zM4 4l16 16"/></symbol>
+  <symbol id="i-estrella" viewBox="0 0 24 24"><path fill="currentColor" d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1.100 5.900-5.300-2.900-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/></symbol>
+  <symbol id="i-ida" viewBox="0 0 24 24"><path d="M4 8.500h15l-4-4M20 15.500H5l4 4"/></symbol>
+  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="escena" viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice"><path fill="#16324a" d="M0 0h320v160H0z"/><circle cx="222" cy="58" r="36" fill="#f3dfa0"/><path fill="#1d5566" d="M0 104c50-34 90-8 140-20s100-30 180 8v68H0z"/><path fill="#0f2b3a" d="M0 132c70-26 120 6 180-6s90-14 140 2v32H0z"/></symbol>
+  <symbol id="cartel" viewBox="0 0 74 106" preserveAspectRatio="xMidYMid slice"><path fill="var(--p1)" d="M0 0h74v106H0z"/><circle cx="37" cy="38" r="17" fill="var(--p2)"/><path fill="var(--p3)" d="M0 72c16-14 28 4 42-5s22-4 32 3v36H0z"/></symbol>
+</svg>
+
 <header>
   <img src="/assets/icons/icon-128.png" alt="">
-  <h1><b>Zenit</b> Play · Cómo funciona</h1>
-  <p class="lead">Todo lo que puedes hacer con la app en la tele (Android TV, Fire TV, Samsung y LG), el Mac y Windows. Échale un vistazo: hay muchas cosas que no se ven a primera vista.</p>
+  <h1><span>Zenit</span> Play · Cómo funciona</h1>
+  <p>Toca lo que quieras aprender. Lo importante se ve de un vistazo, y los detalles se abren al tocarlos.</p>
 </header>
 
-<nav>
-  <a href="#empezar">Empezar</a>
-  <a href="#samsung">Tele Samsung o LG</a>
-  <a href="#perfiles">Perfiles</a>
-  <a href="#mando">El mando</a>
-  <a href="#inicio">Inicio</a>
-  <a href="#deportes">Deportes hoy</a>
-  <a href="#directo">TV en directo</a>
-  <a href="#pelis">Películas y series</a>
-  <a href="#audio">Audio y subtítulos</a>
-  <a href="#favoritos">Favoritos e historial</a>
-  <a href="#grabar">Descargar y grabar</a>
-  <a href="#organizar">Organizar y PIN</a>
-  <a href="#peques">Modo peques</a>
-  <a href="#ordenador">Mac y Windows</a>
-  <a href="#avisos">Avisos</a>
-  <a href="#problemas">Si algo falla</a>
+<div class="pagina">
+
+<nav class="indice" id="indice" aria-label="Índice">
+  <a class="oro" href="#empezar"><svg class="i"><use href="#i-play"/></svg>Empezar</a>
+  <a class="coral" href="#samsung"><svg class="i"><use href="#i-tv"/></svg>Tele Samsung o LG</a>
+  <a class="cielo" href="#perfiles"><svg class="i"><use href="#i-gente"/></svg>Perfiles</a>
+  <a class="lila" href="#mando"><svg class="i"><use href="#i-mando"/></svg>El mando</a>
+  <a class="coral" href="#inicio"><svg class="i"><use href="#i-casa"/></svg>Inicio</a>
+  <a class="menta" href="#deportes"><svg class="i"><use href="#i-copa"/></svg>Deportes hoy</a>
+  <a class="cielo" href="#directo"><svg class="i"><use href="#i-tv"/></svg>TV en directo</a>
+  <a class="oro" href="#pelis"><svg class="i"><use href="#i-peli"/></svg>Películas y series</a>
+  <a class="lila" href="#audio"><svg class="i"><use href="#i-voz"/></svg>Audio y subtítulos</a>
+  <a class="coral" href="#favoritos"><svg class="i"><use href="#i-corazon"/></svg>Favoritos e historial</a>
+  <a class="menta" href="#simkl"><svg class="i"><use href="#i-cadena"/></svg>Simkl y Sofa Time</a>
+  <a class="oro" href="#grabar"><svg class="i"><use href="#i-bajar"/></svg>Descargar y grabar</a>
+  <a class="lila" href="#organizar"><svg class="i"><use href="#i-orden"/></svg>Organizar y PIN</a>
+  <a class="cielo" href="#peques"><svg class="i"><use href="#i-peque"/></svg>Peques</a>
+  <a class="menta" href="#ordenador"><svg class="i"><use href="#i-pc"/></svg>Mac y Windows</a>
+  <a class="oro" href="#avisos"><svg class="i"><use href="#i-aviso"/></svg>Avisos</a>
+  <a class="coral" href="#problemas"><svg class="i"><use href="#i-ayuda"/></svg>Si algo falla</a>
 </nav>
 
 <main>
 
-<section id="empezar">
-  <h2><span class="ico">🚀</span>Empezar</h2>
-  <ul>
-    <li><b>Instala la app</b> con lo que te haya pasado quien te dio la cuenta: en Android TV y Fire TV, con la app <b>Downloader</b> y su código; en una <b>tele Samsung o LG</b>, siguiendo <a href="#samsung" style="color:var(--gold)">estos pasos</a>; en el Mac o Windows, con el instalador.</li>
-    <li><b>Entra</b> con tu usuario y tu contraseña. No tienes que configurar nada más: la lista de canales, películas y series llega sola.</li>
-    <li><b>Cambiar de usuario</b>: en la tele, en <b>Mi cuenta</b> → <b>Cerrar sesión</b>; en el Mac y en Windows, en Ajustes → Acerca de Zenit Play → <b>Cerrar sesión</b> (o en el menú de tu lista, arriba a la izquierda). Luego entras con el usuario y la contraseña que quieras.</li>
-    <li>Tu usuario vale para <b>todos tus aparatos</b>: lo que marques en la tele lo tienes también en el ordenador.</li>
-    <li><b>Caducidad de tu lista</b>: la app te avisa 3 días antes de que caduque. La fecha la ves en la tele en <b>Mi cuenta</b>, y en el Mac o Windows en <b>Ajustes → Acerca de</b>.</li>
-    <li>La app <b>se actualiza sola</b>: cuando hay una versión nueva te lo dice al abrirla (como mucho una vez al día), con lo que trae de nuevo. En la tele, al pulsar <b>Actualizar ahora</b> verás una barra con cómo va la descarga y luego se abre el instalador: pulsa <b>Actualizar</b>. La primera vez Android pide permiso: activa <b>Zenit Play</b> y vuelve atrás con el mando; la actualización sigue sola. En la tele lo miras en <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>; en el ordenador y en el <b>móvil o tablet Android</b>, en Ajustes → Acerca de → <b>Buscar actualizaciones</b> (en el móvil también con el botón <b>Actualizar ahora</b>).<br>La primera vez en la tele sale esta pantalla: activa <b>Zenit Play</b> y vuelve atrás.<img src="/ayuda/zenit-permiso.jpg" alt="Pantalla «Instalar aplicaciones desconocidas» con Zenit Play" style="display:block;width:100%;max-width:420px;border-radius:12px;margin:10px 0"></li>
-    <li>Después de actualizar, la primera vez que la abres te enseña <b>las novedades</b> de esa versión (lo nuevo y lo que se ha mejorado). Pulsa <b>Vale</b> y listo.</li>
-  </ul>
+<section id="empezar" class="oro">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-play"/></svg>Empezar</h2>
+      <p class="frase">Tres pasos y a ver la tele. No hay que configurar nada más.</p>
+    </div>
+    <ol class="dib pasos">
+      <li><div class="tv" aria-hidden="true"><svg class="i" style="font-size:44px;color:var(--oro)"><use href="#i-bajar"/></svg></div>1. Instala</li>
+      <li><div class="tv" aria-hidden="true"><span class="campo">Usuario</span><span class="campo">••••••</span><span class="boton">Entrar</span></div>2. Entra</li>
+      <li><div class="tv" aria-hidden="true"><svg class="i" style="font-size:44px;color:var(--oro)"><use href="#i-tv"/></svg></div>3. Disfruta</li>
+    </ol>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Instala la app</h3><p>Con lo que te haya pasado quien te dio la cuenta.</p>
+        <p class="ruta"><em>Android TV y Fire TV</em>App Downloader y su código</p>
+        <p class="ruta"><em>Samsung y LG</em>Media Station X, <a href="#samsung">así se pone</a></p>
+        <p class="ruta"><em>Mac y Windows</em>El instalador</p></div>
+      <div class="ficha"><h3>Entra con tu usuario</h3><p>Pon tu usuario y tu contraseña. Los canales, las películas y las series llegan solos.</p></div>
+      <div class="ficha ancha"><h3>El mismo usuario en todos tus aparatos</h3><p>Lo que marques en la tele lo tienes también en el ordenador.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Actualizar la app</summary><div class="r">
+        <p>Cuando hay una versión nueva, la app te avisa al abrirla y te cuenta lo que trae. Pulsa <b>Actualizar ahora</b>, espera a que se llene la barra y, en el instalador, pulsa <b>Actualizar</b>. Si pulsas <b>Más tarde</b>, no vuelve a avisar hasta el día siguiente.</p>
+        <p>En las teles <b>Samsung y LG</b> no hay que hacer nada: siempre se abre la última.</p>
+        <p>También puedes buscarla tú:</p>
+        <p class="ruta"><em>Tele</em>Mi cuenta › <b>Buscar actualizaciones</b></p>
+        <p class="ruta"><em>Mac, Windows y móvil</em>Ajustes › Acerca de › <b>Buscar actualizaciones</b></p>
+        <p>La primera vez en la tele, Android pide permiso. Activa <b>Zenit Play</b>, vuelve atrás con el mando y sigue sola:</p>
+        <img loading="lazy" width="800" height="760" style="height:auto" src="/ayuda/zenit-permiso.jpg" alt="Pantalla «Instalar aplicaciones desconocidas» con Zenit Play marcado">
+      </div></details>
+      <details><summary>Ver las novedades</summary><div class="r">
+        <p>Después de actualizar, la primera vez que la abres te enseña lo nuevo y lo que ha mejorado. Pulsa <b>Vale</b> y listo.</p>
+      </div></details>
+      <details><summary>Cuándo caduca mi lista</summary><div class="r">
+        <p>La app te avisa 3 días antes. La fecha está siempre aquí:</p>
+        <p class="ruta"><em>Tele</em><b>Mi cuenta</b></p>
+        <p class="ruta"><em>Mac y Windows</em>Ajustes › <b>Acerca de</b></p>
+      </div></details>
+      <details><summary>Entrar con otro usuario</summary><div class="r">
+        <p>Cierra la sesión y entra con el usuario que quieras.</p>
+        <p class="ruta"><em>Tele</em>Mi cuenta › <b>Cerrar sesión</b></p>
+        <p class="ruta"><em>Mac y Windows</em>Ajustes › Acerca de Zenit Play › <b>Cerrar sesión</b></p>
+        <p>En el ordenador también está en el menú de tu lista, arriba a la izquierda.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="samsung">
-  <h2><span class="ico">📺</span>En una tele Samsung o LG</h2>
-  <p>En las teles Samsung y LG, Zenit Play se abre desde una app gratis que se llama <b>Media Station X</b>. Se prepara <b>una sola vez</b>, en unos minutos.</p>
-  <h3>Ponerla la primera vez</h3>
-  <ol>
-    <li>En la tienda de apps de la tele (en LG se llama <b>LG Content Store</b>) busca <b>Media Station X</b>, pulsa <b>Instalar</b> y luego <b>Abrir</b>.<img class="paso" loading="lazy" src="/ayuda/samsung-1-instalar.jpg" alt="Media Station X en la tienda, con el botón Instalar"></li>
-    <li>En el menú de la izquierda, entra en <b>Settings</b> (los ajustes; están en inglés).<img class="paso" loading="lazy" src="/ayuda/samsung-2-settings.jpg" alt="Menú de Media Station X con Settings marcado"></li>
-    <li>Baja hasta <b>Validate Links</b> y pulsa <span class="key">OK</span>.<img class="paso" loading="lazy" src="/ayuda/samsung-3-validate-links.jpg" alt="Ajustes con Validate Links marcado"></li>
-    <li>Elige <b>No</b>. Así no te preguntará cada vez que la abras.<img class="paso" loading="lazy" src="/ayuda/samsung-4-no.jpg" alt="Validate Links con No marcado"></li>
-    <li>Sube al primer cuadro, <b>Start Parameter</b>, y pulsa <b>Setup</b>.<img class="paso" loading="lazy" src="/ayuda/samsung-5-setup.jpg" alt="Start Parameter con Setup marcado"></li>
-    <li>Escribe <b>verzenit.com</b>, sin espacios y sin nada más, y pulsa el <b>✓</b> de abajo a la derecha.<img class="paso" loading="lazy" src="/ayuda/samsung-6-direccion.jpg" alt="Teclado con verzenit.com escrito y el botón ✓ marcado"></li>
-    <li>Tiene que poner <b>Zenit Play</b>. Pulsa <b>Yes</b>.<img class="paso" loading="lazy" src="/ayuda/samsung-7-yes.jpg" alt="Pantalla que pregunta si guardar, con Yes marcado"></li>
-    <li>Se abre Zenit Play. Entra con tu usuario y tu contraseña, y listo.</li>
-  </ol>
-  <h3>Los demás días</h3>
-  <ul>
-    <li>Abre <b>Media Station X</b> y Zenit Play sale sola, con tu cuenta ya puesta.</li>
-    <li><b>No hay que actualizar nada</b>: al abrirla tienes siempre la última versión.</li>
-  </ul>
-  <h3>Lo que cambia respecto a otras teles</h3>
-  <ul>
-    <li><b>Cambiar el audio</b>: mientras ves la película o el capítulo, pulsa <b>🔊 Audio</b>.</li>
-    <li><b>Poner subtítulos en Samsung</b>: pulsa <b>💬 Subtítulos</b> y luego <b>Ver con subtítulos</b>. En unos segundos sigue por donde ibas en otro reproductor: ahí el primer botón cambia los subtítulos y el segundo, el audio. Para volver a Zenit Play, pulsa <b>Atrás</b>.</li>
-    <li>Todavía no se puede descargar ni grabar.</li>
-  </ul>
-  <h3>Si algo no va</h3>
-  <ul>
-    <li><b>Sale «Link Validation»</b>: pulsa <b>Continue</b> y entras igual. Para que no vuelva a salir, pon <b>Validate Links</b> en <b>No</b> (pasos 2 a 4).</li>
-    <li><b>No se abre Zenit Play</b>: repasa la dirección en <b>Start Parameter</b>, letra por letra. Es <b>verzenit.com</b>.</li>
-    <li>Si borras Media Station X o restableces la tele, hay que repetir los pasos.</li>
-  </ul>
+<section id="samsung" class="coral">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-tv"/></svg>Tele Samsung o LG</h2>
+      <p class="frase">Zenit Play se abre desde una app gratis, <strong>Media Station X</strong>. Se prepara una sola vez, en unos minutos.</p>
+    </div>
+    <ol class="dib pasos">
+      <li><div class="tv" aria-hidden="true"><svg class="i" style="font-size:44px;color:var(--oro)"><use href="#i-bajar"/></svg></div>1. Media Station X</li>
+      <li><div class="tv" aria-hidden="true"><span class="campo">verzenit.com</span><span class="boton">✓</span></div>2. La dirección</li>
+      <li><div class="tv" aria-hidden="true"><svg class="i" style="font-size:44px;color:var(--oro)"><use href="#i-play"/></svg></div>3. Zenit Play</li>
+    </ol>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Los demás días</h3><p>Abre <b>Media Station X</b> y Zenit Play sale sola, con tu cuenta ya puesta.</p></div>
+      <div class="ficha"><h3>Siempre al día</h3><p>No hay que actualizar nada: al abrirla tienes la última versión.</p></div>
+    </div>
+    <h3 class="titulo">Ponerla la primera vez</h3>
+    <div class="fichas">
+      <div class="ficha"><h3><span class="n">1</span>Instala Media Station X</h3><p>Está en la tienda de apps de la tele (en LG, <b>LG Content Store</b>). Pulsa <b>Instalar</b> y luego <b>Abrir</b>.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-1-instalar.jpg" alt="Media Station X en la tienda, con el botón Instalar"></div>
+      <div class="ficha"><h3><span class="n">2</span>Entra en Settings</h3><p>Son los ajustes, en el menú de la izquierda. Están en inglés.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-2-settings.jpg" alt="Menú de Media Station X con Settings marcado"></div>
+      <div class="ficha"><h3><span class="n">3</span>Busca Validate Links</h3><p>Baja hasta ahí y pulsa <span class="tecla">OK</span>.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-3-validate-links.jpg" alt="Ajustes con Validate Links marcado"></div>
+      <div class="ficha"><h3><span class="n">4</span>Elige No</h3><p>Así no te preguntará cada vez que la abras.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-4-no.jpg" alt="Validate Links con No marcado"></div>
+      <div class="ficha"><h3><span class="n">5</span>Start Parameter y Setup</h3><p>Sube al primer cuadro, <b>Start Parameter</b>, ábrelo y pulsa <b>Setup</b>.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-5-setup.jpg" alt="Start Parameter con Setup marcado"></div>
+      <div class="ficha"><h3><span class="n">6</span>Escribe verzenit.com</h3><p>Sin espacios y sin nada más. Luego pulsa el <b>✓</b> de abajo a la derecha.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-6-direccion.jpg" alt="Teclado con verzenit.com escrito y el botón ✓ marcado"></div>
+      <div class="ficha"><h3><span class="n">7</span>Pulsa Yes</h3><p>Antes mira que ponga <b>Zenit Play</b>.</p>
+        <img loading="lazy" width="960" height="492" src="/ayuda/samsung-7-yes.jpg" alt="Pantalla que pregunta si guardar, con Yes marcado"></div>
+      <div class="ficha"><h3><span class="n">8</span>Entra con tu usuario</h3><p>Se abre Zenit Play. Pon tu usuario y tu contraseña, y listo.</p></div>
+    </div>
+    <div class="mas">
+      <details id="samsung-subtitulos"><summary>Cambiar el audio o poner subtítulos</summary><div class="r">
+        <p><b>Audio:</b> mientras ves la película o el capítulo, pulsa <b>🔊 Audio</b> y elige el idioma.</p>
+        <p><b>Subtítulos en Samsung:</b> pulsa <b>💬 Subtítulos</b> y luego <b>Ver con subtítulos</b>. En unos segundos sigue por donde ibas, en otro reproductor. Ahí, el primer botón cambia los subtítulos y el segundo, el audio. Para volver a Zenit Play, pulsa <b>Atrás</b>.</p>
+      </div></details>
+      <details><summary>Qué no se puede hacer todavía</summary><div class="r">
+        <p>Descargar y grabar.</p>
+      </div></details>
+      <details><summary>Sale «Link Validation»</summary><div class="r">
+        <p>Pulsa <b>Continue</b> y entras igual. Para que no vuelva a salir, pon <b>Validate Links</b> en <b>No</b> (pasos 2 a 4).</p>
+      </div></details>
+      <details><summary>Se abre Media Station X, pero no Zenit Play</summary><div class="r">
+        <p>Repasa la dirección en <b>Start Parameter</b>, letra por letra (pasos 5 a 7). Es <b>verzenit.com</b>.</p>
+        <p>Si has borrado Media Station X o has restablecido la tele, hay que repetir los pasos.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="perfiles">
-  <h2><span class="ico">👥</span>Perfiles</h2>
-  <p>Con una misma cuenta podéis tener <b>hasta 5 perfiles</b> (como en Netflix): cada uno con <b>sus favoritos, su «Seguir viendo», su historial, sus ⭐ Mis equipos y sus recordatorios</b>. Va muy bien para una familia, o si varias personas usáis el mismo usuario en casas distintas.</p>
-  <ul>
-    <li><b>Crear perfiles</b>: en la tele, en <b>Mi cuenta → Perfil → Añadir perfiles</b>; en el Mac y en Windows, en <b>Ajustes → Acerca de → Perfiles</b>. Pones el nombre y eliges si es <b>normal</b> o <b>de peques</b>.</li>
-    <li><b>Al abrir la app</b> sale <b>«¿Quién está viendo?»</b>: eliges tu perfil con las flechas y <span class="key">OK</span> (o con el ratón). Con un solo perfil no sale nada y todo sigue como siempre.</li>
-    <li><b>Entrar sin preguntar</b>: si en un aparato siempre ve la misma persona, en <b>Perfil → Al abrir la app…</b> elige <b>«Entrar siempre como…»</b> y ya no pregunta. Se puede volver a poner <b>«Preguntar»</b> cuando quieras. Esto vale solo para ese aparato, y aunque lo tengas puesto puedes cambiar de perfil cuando quieras: al volver a abrir la app entrará otra vez con el elegido.</li>
-    <li><b>¿Entra sola en el perfil de peques?</b> Era un fallo y está arreglado: actualiza la app, elige tu perfil al abrir y pon el PIN una vez. Si aún no puedes actualizar, ve a <b>Perfil → Al abrir la app…</b> y elige <b>«Preguntar»</b>. Si era la tele de los niños y quieres que siga entrando directa, vuelve a elegir ahí «Entrar siempre como» su perfil.</li>
-    <li><b>Cambiar de perfil</b>: en <b>Perfil → Cambiar de perfil</b>. Hace falta internet para cambiar.</li>
-    <li>En <b>Gestionar perfiles</b> puedes cambiar el nombre, hacer un perfil de peques o <b>borrar</b> un perfil (se borran sus favoritos, historial y demás en todos los aparatos). El primer perfil, el de siempre, no se puede borrar.</li>
-    <li>Lo que haya en tu cuenta de antes es tu primer perfil: no se pierde nada. La primera vez que abras la app después de actualizar, te ofrece <b>crear perfiles</b> (o «Ahora no», y lo haces luego).</li>
-    <li>El <b>PIN</b>, lo bloqueado, lo oculto y ★ Mis categorías son de <b>toda la cuenta</b>: valen para todos los perfiles. Los ajustes de <b>audio y subtítulos</b>, en cambio, son de cada perfil.</li>
-    <li>Los perfiles <b>no añaden conexiones</b>: ver cosas distintas a la vez en varios aparatos depende de cuántas conexiones tenga tu línea.</li>
-    <li>En el móvil o tablet Android de momento no hay perfiles.</li>
-  </ul>
+<section id="perfiles" class="cielo">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-gente"/></svg>Perfiles</h2>
+      <p class="frase">Una cuenta y hasta 5 perfiles. Cada persona con lo suyo, sin mezclarse.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true" style="text-align:center">
+      <b style="font-size:16px">¿Quién está viendo?</b>
+      <div class="caras">
+        <div class="oro"><span class="cara foco"><svg class="i"><use href="#i-cara"/></svg></span>Ana</div>
+        <div class="coral"><span class="cara"><svg class="i"><use href="#i-cara"/></svg></span>Luis</div>
+        <div class="lila"><span class="cara"><svg class="i"><use href="#i-cara"/></svg></span>Abuela</div>
+        <div class="menta"><span class="cara"><svg class="i"><use href="#i-peque"/></svg></span>Peques</div>
+      </div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Qué tiene cada perfil</h3><p>Sus favoritos, su «Seguir viendo», su historial, sus ⭐ Mis equipos, sus recordatorios y sus ajustes de audio y subtítulos. Va bien para una familia, o si usáis el mismo usuario en casas distintas.</p></div>
+      <div class="ficha"><h3>Al abrir, eliges el tuyo</h3><p>Con las flechas y <span class="tecla">OK</span>, o con el ratón. Si solo hay un perfil, no pregunta.</p></div>
+      <div class="ficha ancha"><h3>Crear un perfil</h3><p>Pon el nombre y elige si es normal o de peques.</p>
+        <p class="ruta"><em>Tele</em>Mi cuenta › Perfil › <b>Añadir perfiles</b></p>
+        <p class="ruta"><em>Mac y Windows</em>Ajustes › Acerca de › <b>Perfiles</b></p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Entrar siempre con el mismo, sin preguntar</summary><div class="r">
+        <p>Si en un aparato siempre ve la misma persona:</p>
+        <p class="ruta">Perfil › Al abrir la app… › <b>Entrar siempre como…</b></p>
+        <p>Vale solo para ese aparato. Puedes cambiar de perfil cuando quieras, pero al volver a abrir la app entrará con el elegido. Para que vuelva a preguntar, pon <b>Preguntar</b>.</p>
+      </div></details>
+      <details><summary>Cambiar de perfil</summary><div class="r">
+        <p class="ruta">Perfil › <b>Cambiar de perfil</b></p>
+        <p>Hace falta internet.</p>
+      </div></details>
+      <details><summary>Cambiar el nombre o borrar un perfil</summary><div class="r">
+        <p>En <b>Gestionar perfiles</b> puedes cambiar el nombre, hacerlo de peques o borrarlo. Al borrarlo se van sus favoritos, su historial y lo demás, en todos los aparatos. El primer perfil no se puede borrar.</p>
+      </div></details>
+      <details><summary>¿Se pierde lo que ya tenía?</summary><div class="r">
+        <p>No. Lo que había en tu cuenta pasa a ser tu primer perfil. La primera vez que abras la app después de actualizar te ofrece <b>crear perfiles</b>; si pulsas <b>Ahora no</b>, los haces luego.</p>
+      </div></details>
+      <details><summary>Lo que comparten todos los perfiles</summary><div class="r">
+        <p>El <b>PIN</b>, lo bloqueado, lo oculto y <b>★ Mis categorías</b> son de toda la cuenta.</p>
+      </div></details>
+      <details><summary>¿Podemos ver cosas distintas a la vez?</summary><div class="r">
+        <p>Depende de cuántas conexiones tenga tu línea. Los perfiles no añaden conexiones.</p>
+      </div></details>
+      <details><summary>¿Y en el móvil?</summary><div class="r">
+        <p>En el móvil y la tablet Android, de momento, no hay perfiles.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="mando">
-  <h2><span class="ico">🎮</span>El mando (en la tele)</h2>
-  <table>
-    <tr><td><span class="key">▲</span> <span class="key">▼</span> <span class="key">◀</span> <span class="key">▶</span></td><td>Moverte por la pantalla.</td></tr>
-    <tr><td><span class="key">OK</span></td><td>Elegir, abrir o ver.</td></tr>
-    <tr><td>Mantener <span class="key">OK</span></td><td>Sobre una película, serie o canal: lo añade a <b>favoritos</b> (sale un <span class="heart">♥</span>). Otra vez, lo quita.</td></tr>
-    <tr><td><span class="key">◀</span> en el borde</td><td>Abre el menú de la izquierda (Inicio, TV, Películas, Series…).</td></tr>
-    <tr><td><span class="key">Atrás</span></td><td>Vuelve a lo anterior: del vídeo a la lista, de la lista a las categorías.</td></tr>
-    <tr><td><span class="key">⏯</span> <span class="key">⏪</span> <span class="key">⏩</span></td><td>Pausa, retroceder y avanzar mientras ves algo.</td></tr>
-    <tr><td>Mantener <span class="key">OK</span> viendo un canal</td><td><b>Canal anterior</b>: a pantalla completa, salta al canal que veías antes. Otra vez, vuelve. Las primeras veces que cambias de canal te lo recuerda.</td></tr>
-    <tr><td><span class="key">≡</span> viendo un canal</td><td>También vuelve al canal anterior, si tu mando tiene este botón. (Y está el botón «Canal anterior» arriba al sacar los controles con <span class="key">OK</span>.)</td></tr>
-  </table>
-  <p class="muted">En Ajustes → Tu mando tienes este resumen en la propia tele.</p>
+<section id="mando" class="lila">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-mando"/></svg>El mando de la tele</h2>
+      <p class="frase">Casi todo se hace con las flechas, OK y Atrás. El truco está en <strong>mantener pulsado OK</strong>.</p>
+    </div>
+    <div class="dib mando">
+      <svg viewBox="0 0 190 300" role="img" aria-label="Mando con cinco teclas numeradas: 1 flechas, 2 OK, 3 Atrás, 4 menú y 5 pausa, retroceder y avanzar">
+        <rect x="38" y="4" width="114" height="292" rx="40" fill="#0c0a18"/>
+        <circle cx="95" cy="84" r="46" fill="#2c2553"/>
+        <g fill="#eeeafb"><path d="M95 45l7 9H88zM95 123l7-9H88zM56 84l9-7v14zM134 84l-9-7v14z"/></g>
+        <circle cx="95" cy="84" r="23" fill="#b9a2ff"/><text x="95" y="90" text-anchor="middle" font-size="16" font-weight="800" fill="#17112c" font-family="system-ui,sans-serif">OK</text>
+        <g fill="#2c2553"><circle cx="69" cy="162" r="17"/><circle cx="121" cy="162" r="17"/><rect x="56" y="206" width="78" height="32" rx="16"/></g>
+        <g fill="none" stroke="#eeeafb" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M65 156l-5 5 5 5M60 161h12a5 5 0 0 1 0 9h-4M114 156h14M114 162h14M114 168h14"/></g>
+        <g fill="#eeeafb"><path d="M73 216v12l-8-6zM81 216v12l-8-6zM109 216v12l8-6zM117 216v12l8-6zM90 215h4v14h-4zM97 215h4v14h-4z"/></g>
+        <g font-family="system-ui,sans-serif" font-size="15" font-weight="800" text-anchor="middle">
+          <g stroke="#17112c" stroke-width="2"><path d="M26 54l34 12M164 100l-48-10M26 162h24M164 162h-24M164 222h-28"/></g>
+          <g fill="#17112c"><circle cx="16" cy="50" r="14"/><circle cx="174" cy="102" r="14"/><circle cx="16" cy="162" r="14"/><circle cx="174" cy="162" r="14"/><circle cx="174" cy="222" r="14"/></g>
+          <g fill="#fff"><text x="16" y="55">1</text><text x="174" y="107">2</text><text x="16" y="167">3</text><text x="174" y="167">4</text><text x="174" y="227">5</text></g>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3><span class="n">1</span>Flechas</h3><p>Te mueves por la pantalla. Con <span class="tecla">◀</span> en el borde se abre el menú de la izquierda (Inicio, TV, Películas, Series…).</p></div>
+      <div class="ficha"><h3><span class="n">2</span>OK</h3><p>Elige, abre o empieza a ver.</p></div>
+      <div class="ficha"><h3><span class="n">2</span>Mantener OK en una carátula o canal</h3><p>Lo guarda en <b>favoritos</b> y sale un ♥. Otra vez, lo quita.</p></div>
+      <div class="ficha"><h3><span class="n">2</span>Mantener OK viendo un canal</h3><p>Vuelve al <b>canal anterior</b>. Otra vez, regresa al de antes.</p></div>
+      <div class="ficha"><h3><span class="n">3</span>Atrás</h3><p>Del vídeo a la lista, y de la lista a las categorías.</p></div>
+      <div class="ficha"><h3><span class="n">4</span>El botón ≡, si lo tienes</h3><p>Viendo un canal, también vuelve al canal anterior.</p></div>
+      <div class="ficha ancha"><h3><span class="n">5</span>Pausa, retroceder y avanzar</h3><p>Mientras ves algo.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Más formas de volver al canal anterior</summary><div class="r">
+        <p>Pulsa <span class="tecla">OK</span> para sacar los controles: arriba está el botón <b>Canal anterior</b>. Las primeras veces que cambias de canal, la app te recuerda el truco.</p>
+      </div></details>
+      <details><summary>Ver este resumen en la tele</summary><div class="r">
+        <p class="ruta"><em>Tele</em>Ajustes › <b>Tu mando</b></p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="inicio">
-  <h2><span class="ico">🏠</span>Inicio</h2>
-  <ul>
-    <li><b>Seguir viendo</b>: lo que dejaste a medias. Al abrirlo sigue justo donde lo paraste, en cualquier aparato.</li>
-    <li><b>Baja para ver más</b>: debajo de «Seguir viendo» tienes tus canales recientes, tus canales favoritos, lo que has guardado y lo último que ha llegado.</li>
-    <li><b>Capítulos nuevos</b>: si de una serie viste hasta el último capítulo que había y después sale uno nuevo (o una temporada nueva), la serie vuelve sola a «Seguir viendo» con ese capítulo (en la tele pone «Capítulo nuevo»). Solo pasa con las series que tenías al día en la app: si viste temporadas en otro sitio o la dejaste a medias, no sale. Se mira cada pocas horas, cuando no estás viendo nada.</li>
-    <li><b>Nuevos capítulos en tus series</b>: si una serie de tus favoritos tiene capítulos nuevos, sale aquí. Al abrirla deja de salir.</li>
-    <li><b>Películas recién añadidas</b> y <b>Series con novedades</b>: lo último que ha entrado.</li>
-    <li>Las películas y series nuevas llevan la etiqueta <span class="tag">NUEVA</span> y, debajo, cuándo se añadieron.</li>
-  </ul>
+<section id="inicio" class="coral">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-casa"/></svg>Inicio</h2>
+      <p class="frase">Lo que tienes a medias, tus canales y lo último que ha llegado.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true">
+      <span class="suave">Sigue donde lo dejaste</span><br><b style="font-size:19px">La casa del acantilado</b>
+      <div style="margin-top:7px"><span class="boton foco">Seguir viendo</span></div>
+      <div class="fila">Seguir viendo</div>
+      <div class="tarjetas">
+        <div class="tarj"><svg style="--p1:#2c5a3b;--p2:#f0e6ae;--p3:#142c22"><use href="#cartel"/></svg><span>Quedan 40 min<span class="barra"><i style="width:62%"></i></span></span></div>
+        <div class="tarj"><svg style="--p1:#a0496b;--p2:#ffc2ad;--p3:#3b1836"><use href="#cartel"/></svg><span>Capítulo nuevo<span class="barra"><i style="width:4%"></i></span></span></div>
+      </div>
+      <div class="fila">Canales recientes</div>
+      <div class="tarjetas">
+        <div class="tarj coral"><span class="logo">C</span><span>Canal Uno</span></div>
+        <div class="tarj cielo"><span class="logo">H</span><span>Historia</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Seguir viendo</h3><p>Sigue justo donde lo paraste, aunque lo empezaras en otro aparato.</p></div>
+      <div class="ficha"><h3>Baja para ver más</h3><p>Debajo tienes tus canales recientes y favoritos, lo que has guardado y lo recién llegado.</p></div>
+      <div class="ficha"><h3>Capítulos nuevos</h3><p>Si ibas al día con una serie y sale un capítulo, vuelve sola a «Seguir viendo». En la tele pone «Capítulo nuevo».</p></div>
+      <div class="ficha"><h3>Lo recién añadido</h3><p>Mira las filas <b>Películas recién añadidas</b> y <b>Series con novedades</b>. Lo nuevo lleva la etiqueta <b>NUEVA</b> y la fecha en que llegó.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>¿Por qué no me sale un capítulo nuevo?</summary><div class="r">
+        <p>Solo vuelven a «Seguir viendo» las series de las que viste en la app hasta el último capítulo que había. Si la dejaste a medias o viste temporadas en otro sitio, no sale. Se mira cada pocas horas, cuando no estás viendo nada.</p>
+      </div></details>
+      <details><summary>Nuevos capítulos en tus series favoritas</summary><div class="r">
+        <p>Las series de tus favoritos con capítulos nuevos tienen su propia fila en Inicio. Al abrir una, deja de salir ahí.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="deportes">
-  <h2><span class="ico">🏆</span>Deportes hoy</h2>
-  <ul>
-    <li>En el menú de la izquierda, <b>🏆 Deportes hoy</b>: todo el deporte que echan hoy por la tele, con la hora y el canal. Arriba eliges el deporte (fútbol, baloncesto, motor…) o «Todos». Pulsa <span class="key">OK</span> en un evento y se pone a pantalla completa el canal de tu lista que lo emite; con <span class="key">Atrás</span> vuelves a Deportes hoy. Lo que ya ha empezado sale en rojo («En directo»). La hora la saca de internet, así que aunque la tele tenga la hora mal, el «En directo» y los avisos salen a su hora. Si no encuentra el canal en tu lista, te pregunta cuál es una vez y lo recuerda en todos tus aparatos.</li>
-    <li><b>En el móvil o la tablet Android</b> también está: pulsa la copa 🏆 de la barra de arriba. Toca un evento y se abre su canal; para verlo por otro, toca <b>⇄ Cambiar canal</b> en la tarjeta. Los canales que elijas y ⭐ Mis equipos se guardan en ese móvil, y los avisos antes del partido salen en la tele y en el ordenador.</li>
-    <li><b>⇄ Elegir otro canal</b>: si un partido va por varios canales (o tu lista tiene varias versiones, FHD, HD…), <b>mantén pulsado OK</b> sobre él y elige por cuál verlo. Se pone al momento y se recuerda en todos tus aparatos: la próxima vez, los partidos de ese canal irán directos al que elegiste. Para cambiarlo, vuelve a hacer lo mismo.</li>
-    <li>Si un partido va por varios canales, se pone el bueno: por ejemplo, entre «LaLiga TV Bar» y «DAZN LaLiga» o «Movistar LaLiga», te lleva a DAZN o Movistar. Solo usa el de bares si es el único que lo echa o si el otro no está en tu lista; entonces te avisa con un mensaje, y puedes elegir otro canal manteniendo pulsado OK en el partido.</li>
-    <li>Si un canal de la agenda no está en tu lista con el mismo nombre, la primera vez te pregunta cuál es (o lo buscas por su nombre). Se queda guardado en tu cuenta, también para tus otros aparatos. En <b>📺 Canales</b> (al final de la fila de deportes) puedes revisar y cambiar a qué canal lleva cada uno.</li>
-    <li><b>⭐ Mis equipos</b> (al final de la fila de deportes): elige tus equipos de entre los que juegan hoy o búscalos por su nombre aunque ese día no jueguen (salen todos los que han aparecido alguna vez en la agenda). Sus partidos salen los primeros, con una ⭐, y te avisa cinco minutos antes de que empiecen, con <b>Ver ahora</b>. Vale para todos tus aparatos. Si eliges, por ejemplo, <b>Real Madrid</b>, solo cuenta el primer equipo: no salen la cantera, el filial ni el femenino (Academy, Castilla, Sub-19…); si también los quieres, búscalos y añádelos por su nombre. Para quitar un equipo, entra otra vez y pulsa sobre él. Si no quieres los avisos, en el mismo sitio pulsa <b>🔔 Avisarme de sus partidos</b> para ponerlo en <b>No</b>: sus partidos seguirán saliendo los primeros, pero sin avisar (los recordatorios que pongas tú desde la guía siguen avisando).</li>
-  </ul>
+<section id="deportes" class="menta">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-copa"/></svg>Deportes hoy</h2>
+      <p class="frase">Todo el deporte que echan hoy, con su hora y su canal. Pulsas en el partido y lo ves.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true">
+      <div class="chapas"><span class="si">Todos</span><span>Fútbol</span><span>Baloncesto</span><span>Motor</span></div>
+      <div class="evento foco" style="margin-top:12px"><time>18:30</time><span><b>⭐ Tu equipo · Rival</b><br><span class="suave">DAZN LaLiga</span></span><b class="rojo">En directo</b></div>
+      <div class="evento" style="margin-top:11px"><time>21:00</time><span><b>Baloncesto: Liga Endesa</b><br><span class="suave">Movistar</span></span></div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha ancha"><h3>Dónde está</h3><p>En el menú de la izquierda, <b>🏆 Deportes hoy</b>. Arriba eliges el deporte, o <b>Todos</b>.</p></div>
+      <div class="ficha"><h3>Ver un partido</h3><p>En la tele, pulsa <span class="tecla">OK</span> y se abre su canal a pantalla completa. Con <span class="tecla">Atrás</span> vuelves a la lista. En rojo, lo que ya ha empezado.</p></div>
+      <div class="ficha"><h3>⇄ Verlo por otro canal</h3><p>Mantén pulsado <span class="tecla">OK</span> sobre el partido y elige. Se recuerda para la próxima vez, en todos tus aparatos.</p></div>
+      <div class="ficha ancha"><h3>⭐ Mis equipos</h3><p>Está al final de la fila de deportes. Sus partidos salen los primeros y te avisa 5 minutos antes, con <b>Ver ahora</b>. Vale para todos tus aparatos.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Me pregunta qué canal es</summary><div class="r">
+        <p>Pasa la primera vez, si ese canal no está en tu lista con el mismo nombre. Elígelo o búscalo por su nombre, y queda guardado en tu cuenta para todos tus aparatos.</p>
+        <p>En <b>📺 Canales</b>, al final de la fila de deportes, puedes revisar y cambiar a qué canal lleva cada uno.</p>
+      </div></details>
+      <details><summary>Si el partido va por varios canales</summary><div class="r">
+        <p>La app elige el bueno. Entre «LaLiga TV Bar» y «DAZN LaLiga» o «Movistar LaLiga», abre DAZN o Movistar. El de bares solo lo usa si es el único que lo echa o si el otro no está en tu lista, y entonces te avisa.</p>
+        <p>Si prefieres otro, o tu lista tiene varias versiones (FHD, HD…), mantén pulsado <span class="tecla">OK</span> sobre el partido y elige. Los siguientes partidos de ese canal irán directos al que elegiste. Para cambiarlo, haz lo mismo otra vez.</p>
+      </div></details>
+      <details><summary>Buscar, añadir y quitar equipos</summary><div class="r">
+        <p>Elige entre los que juegan hoy o búscalos por su nombre: salen todos los que han aparecido alguna vez en la agenda. Para quitar uno, entra otra vez y pulsa sobre él.</p>
+        <p>Si eliges <b>Real Madrid</b>, por ejemplo, solo cuenta el primer equipo. Si también quieres el filial, la cantera o el femenino, añádelos por su nombre.</p>
+      </div></details>
+      <details><summary>Quitar los avisos de mis equipos</summary><div class="r">
+        <p>En ⭐ Mis equipos, pon <b>🔔 Avisarme de sus partidos</b> en <b>No</b>. Sus partidos seguirán saliendo los primeros. Los recordatorios que pongas tú en la guía de programación siguen avisando.</p>
+      </div></details>
+      <details><summary>En el móvil o la tablet Android</summary><div class="r">
+        <p>Pulsa la copa 🏆 de la barra de arriba y toca un evento. Para verlo por otro canal, toca <b>⇄ Cambiar canal</b> en la tarjeta.</p>
+        <p>Los canales que elijas y ⭐ Mis equipos se guardan solo en ese móvil. Los avisos antes del partido salen en la tele y en el ordenador.</p>
+      </div></details>
+      <details><summary>¿Y si la tele tiene mal la hora?</summary><div class="r">
+        <p>No pasa nada: aquí la hora se saca de internet, así que «En directo» y los avisos salen cuando toca.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="directo">
-  <h2><span class="ico">📺</span>TV en directo</h2>
-  <ul>
-    <li>A la izquierda están las <b>categorías</b>. Si hay más arriba o abajo de las que caben, la app te lo indica.</li>
-    <li>El primer <span class="key">OK</span> sobre un canal lo pone en pequeño con su programación; el segundo, a pantalla completa.</li>
-    <li><b>★ Mis categorías</b>: tus propias listas de canales, arriba del todo (se crean en Ajustes → Organizar).</li>
-    <li><b>⏪ Con lo emitido</b>: los canales que guardan lo que ya se ha emitido. En el canal, pulsa <b>⏪ Lo emitido</b> y elige un programa de días anteriores para verlo desde el principio.</li>
-    <li>La <b>guía de programación</b> se actualiza sola. Si un canal no la muestra, es que ese canal no envía su programación: no es cosa de la app.</li>
-    <li><b>🔔 Recordatorios</b>: en la guía de programación, sobre un programa que aún no ha empezado, pulsa <b>🔔 Recordar</b> (en el Mac y en Windows, la campanita del programa). Cuando vaya a empezar sale un aviso; con <b>Ver ahora</b> te cambia a ese canal. Se guarda en tu cuenta: si lo pones en el Mac, también te avisa la tele. Avisa con la app abierta; si la abres cuando el programa ya ha empezado, te avisa al abrirla.</li>
-    <li><b>↩ Canal anterior</b>: salta entre los dos últimos canales que has visto. En la tele, manteniendo pulsado <span class="key">OK</span> mientras ves el canal (o con <span class="key">≡</span> si tu mando lo tiene, o con «Canal anterior» en los controles); en el Mac y en Windows, con el botón de arriba a la derecha o la tecla <span class="key">⌫</span> (borrar).</li>
-  </ul>
+<section id="directo" class="cielo">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-tv"/></svg>TV en directo</h2>
+      <p class="frase">Un OK y ves el canal en pequeño, con su programación. Otro OK y lo ves a lo grande.</p>
+    </div>
+    <div class="dib dos-tv" aria-hidden="true">
+      <div><div class="tv" style="display:flex;gap:8px">
+        <span style="flex:1.1;display:grid;gap:5px;align-content:center"><span class="barra" style="height:13px"></span><span class="barra foco" style="height:13px;background:#4b4185"></span><span class="barra" style="height:13px"></span><span class="barra" style="height:13px"></span></span>
+        <span style="flex:1;align-self:center;height:46px;border-radius:6px;overflow:hidden"><svg class="escena"><use href="#escena"/></svg></span></div>Primer OK</div>
+      <div><div class="tv" style="padding:0"><svg class="escena"><use href="#escena"/></svg></div>Segundo OK</div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>⏪ Ver lo ya emitido</h3><p>En los canales que lo guardan, pulsa <b>⏪ Lo emitido</b> y elige un programa de días anteriores. Lo ves desde el principio.</p></div>
+      <div class="ficha"><h3>🔔 Que te avise</h3><p>En la guía de programación, pulsa <b>🔔 Recordar</b> sobre un programa. Cuando empiece, <b>Ver ahora</b> te lleva a él.</p></div>
+      <div class="ficha"><h3>↩ Canal anterior</h3><p>Salta entre los dos últimos canales.</p>
+        <p class="ruta"><em>Tele</em>Mantén pulsado OK</p>
+        <p class="ruta"><em>Mac y Windows</em>Tecla ⌫ o el botón de arriba a la derecha</p></div>
+      <div class="ficha"><h3>★ Mis categorías</h3><p>Tus propias listas de canales, arriba del todo. Se crean en <a href="#organizar">Organizar</a>.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Moverse por las categorías</summary><div class="r">
+        <p>Están a la izquierda. Si hay más arriba o abajo de las que caben, la app te lo indica. En <b>⏪ Con lo emitido</b> tienes juntos los canales que guardan lo que ya han echado.</p>
+      </div></details>
+      <details><summary>Más sobre los recordatorios</summary><div class="r">
+        <p>Se ponen en programas que aún no han empezado. En el Mac y en Windows, con la campanita del programa.</p>
+        <p>Se guardan en tu cuenta: si lo pones en el Mac, también te avisa la tele. Avisa con la app abierta; si la abres cuando ya ha empezado, te lo dice al abrirla.</p>
+      </div></details>
+      <details><summary>Un canal no enseña su programación</summary><div class="r">
+        <p>La guía de programación se actualiza sola. Si un canal no la muestra, es que ese canal no la envía: no es cosa de la app.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="pelis">
-  <h2><span class="ico">🎬</span>Películas y series</h2>
-  <ul>
-    <li>La <b>ficha</b> tiene la sinopsis en español, el reparto y cuándo se añadió.</li>
-    <li><b>Ver ahora</b> empieza o sigue por donde ibas. En las series, poco antes de que acabe un capítulo sale el aviso <b>«A continuación»</b> con el siguiente (por ejemplo «T1 · E3», temporada 1, capítulo 3) y cuánto falta; al acabar empieza solo. En la tele, con <span class="key">OK</span> lo ves ya y con <span class="key">Atrás</span> quitas el aviso; en el ordenador, haz clic en él o en la ✕. Se puede quitar del todo en Ajustes → Reproducción.</li>
-    <li>Las que tienes en favoritos llevan el <span class="heart">♥</span> en la carátula.</li>
-    <li><b>Ventana flotante (móvil o tablet Android)</b>: si sales de la app mientras ves un canal, una peli o una serie (botón de inicio o gesto de salir), el vídeo sigue en una ventanita encima de lo demás. Arrástrala donde quieras, tócala para pausar o para volver a la app, y llévala abajo hasta la ✕ para cerrarla. Si no sale, mira en los ajustes del móvil → Aplicaciones → Zenit Play → <b>Imagen en imagen</b> (o «Pantalla en pantalla») que esté permitido.</li>
-  </ul>
+<section id="pelis" class="oro">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-peli"/></svg>Películas y series</h2>
+      <p class="frase">Al acabar un capítulo, el siguiente empieza solo.</p>
+    </div>
+    <div class="dib tv peli" aria-hidden="true">
+      <svg class="escena"><use href="#escena"/></svg>
+      <div class="encima caja" style="right:12px;bottom:12px"><b style="color:var(--oro)">A continuación</b><br><b>T1 · E3 · Las hermanas del puerto</b><br><span class="suave">OK para ver · Atrás para quitar</span></div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Ver ahora</h3><p>Empieza la película, o sigue por donde ibas.</p></div>
+      <div class="ficha"><h3>La ficha</h3><p>Sinopsis en español, reparto y cuándo se añadió. Si la tienes en favoritos, lleva un ♥ en la carátula.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>El aviso «A continuación»</summary><div class="r">
+        <p>Sale poco antes de acabar el capítulo, con el siguiente y lo que falta. «T1 · E3» quiere decir temporada 1, capítulo 3.</p>
+        <p class="ruta"><em>Tele</em>OK lo pone ya, Atrás quita el aviso</p>
+        <p class="ruta"><em>Mac y Windows</em>Haz clic en él, o en la ✕</p>
+        <p>Para que no salga nunca: Ajustes › <b>Reproducción</b>.</p>
+      </div></details>
+      <details><summary>Ventana flotante (móvil y tablet Android)</summary><div class="r">
+        <p>Si sales de la app mientras ves algo, el vídeo sigue en una ventana pequeña. Arrástrala donde quieras, tócala para pausar o volver, y llévala abajo hasta la ✕ para cerrarla.</p>
+        <p>¿No sale? Mira que esté permitido en los ajustes del móvil: Aplicaciones › Zenit Play › <b>Imagen en imagen</b> (o «Pantalla en pantalla»).</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="audio">
-  <h2><span class="ico">🗣️</span>Audio y subtítulos</h2>
-  <ul>
-    <li>Mientras ves algo, puedes cambiar el idioma del audio y los subtítulos desde el reproductor.</li>
-    <li><b>Fútbol con la radio</b>: algunos canales (por ejemplo, Movistar LaLiga) a veces mandan la narración de la radio como otro audio. Depende de lo que envíe el canal ese día. Mira en el botón de audio si hay más de una pista y prueba. Si eliges una y no se oye nada, vuelve a la de antes.</li>
-    <li>En Ajustes → <b>Audio y subtítulos</b> eliges tu idioma preferido y el tamaño y color de los subtítulos.</li>
-    <li>Si tenéis varios <a href="#perfiles">perfiles</a>, <b>cada perfil tiene sus propios ajustes</b> de audio y subtítulos: si uno los cambia, los de los demás no cambian. Se guardan en cada aparato (en otra tele los eliges otra vez).</li>
-    <li>Cuando la película trae subtítulos «forzados» en español (los que solo traducen carteles o frases en otro idioma), se ponen solos.</li>
-  </ul>
+<section id="audio" class="lila">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-voz"/></svg>Audio y subtítulos</h2>
+      <p class="frase">Cambia el idioma mientras ves algo, desde el propio reproductor.</p>
+    </div>
+    <div class="dib tv peli" aria-hidden="true">
+      <svg class="escena"><use href="#escena"/></svg>
+      <div class="encima chapas" style="left:12px;top:12px"><span class="si">Audio: español</span><span>Subtítulos</span></div>
+      <div class="encima" style="left:0;right:0;bottom:14px;text-align:center;font-size:17px;font-weight:700;color:#fff;text-shadow:0 1px 4px #000">Nos vemos en el puerto.</div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Déjalo a tu gusto</h3><p>Tu idioma preferido, y el tamaño y color de los subtítulos.</p><p class="ruta">Ajustes › <b>Audio y subtítulos</b></p></div>
+      <div class="ficha"><h3>Fútbol con la radio</h3><p>Algunos canales mandan la narración de la radio como otro audio. Mira en el botón de audio si hay más de uno.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>La radio no se oye o no sale</summary><div class="r">
+        <p>Depende de lo que envíe el canal ese día; Movistar LaLiga, por ejemplo, lo hace a veces. Si eliges un audio y no se oye nada, vuelve al de antes.</p>
+      </div></details>
+      <details><summary>En una tele Samsung o LG</summary><div class="r">
+        <p>Se hace un poco distinto. Lo tienes en <a href="#samsung">Tele Samsung o LG</a>.</p>
+      </div></details>
+      <details><summary>Cada perfil, con sus ajustes</summary><div class="r">
+        <p>Si uno cambia el audio o los subtítulos, a los demás no les cambia. Se guardan en cada aparato: en otra tele los eliges otra vez.</p>
+      </div></details>
+      <details><summary>Han salido subtítulos sin pedirlos</summary><div class="r">
+        <p>Son los «forzados» en español: solo traducen carteles o frases en otro idioma. Si la película los trae, se ponen solos.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="favoritos">
-  <h2><span class="ico"><span class="heart">♥</span></span>Favoritos e historial</h2>
-  <ul>
-    <li>Favoritos, historial y por dónde vas se guardan <b>en tu cuenta, en tu perfil</b>: los tienes en todos tus aparatos, y cada perfil tiene los suyos (mira <a href="#perfiles">Perfiles</a>).</li>
-    <li>En <b>Historial</b> puedes borrar <b>una cosa</b> (desde su menú), <b>varias</b> («Elegir para borrar» y marcarlas) o <b>todo</b> («Borrar todo»). Se borra en todos tus aparatos.</li>
-    <li>El historial <b>se limpia solo</b>: los canales y lo ya terminado se quitan a las 2 semanas; lo que dejaste a medias aguanta 2 meses en «Seguir viendo».</li>
-  </ul>
+<section id="favoritos" class="coral">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-corazon"/></svg>Favoritos e historial</h2>
+      <p class="frase">Se guardan en tu cuenta, así que los tienes en todos tus aparatos.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true"><div class="carteles" style="padding:8px 0 4px">
+      <div><svg class="p" style="--p1:#2f6f86;--p2:#ffe3a3;--p3:#123243"><use href="#cartel"/></svg><span class="corazon"><svg class="i"><use href="#i-corazon-lleno"/></svg></span></div>
+      <div><svg class="p" style="--p1:#a0496b;--p2:#ffc2ad;--p3:#3b1836"><use href="#cartel"/></svg></div>
+      <div><svg class="p" style="--p1:#c9793f;--p2:#fff0c4;--p3:#54283a"><use href="#cartel"/></svg><span class="corazon"><svg class="i"><use href="#i-corazon-lleno"/></svg></span></div>
+    </div></div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Guardar en favoritos</h3><p>En la tele, mantén pulsado <span class="tecla">OK</span> sobre la carátula o el canal. Cada <a href="#perfiles">perfil</a> tiene los suyos.</p></div>
+      <div class="ficha"><h3>Borrar del historial</h3><p>Una cosa desde su menú, varias con <b>Elegir para borrar</b>, o todo con <b>Borrar todo</b>.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>¿Se borra solo?</summary><div class="r">
+        <p>Sí. Los canales y lo que ya has terminado se quitan a las 2 semanas. Lo que dejaste a medias aguanta 2 meses en «Seguir viendo».</p>
+      </div></details>
+      <details><summary>¿Se borra en todos los aparatos?</summary><div class="r">
+        <p>Sí. Lo que borres del historial en uno desaparece también en los demás.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="simkl">
-  <h2><span class="ico">🔗</span>Simkl y Sofa Time (opcional)</h2>
-  <p>Si apuntas lo que ves en <b>Simkl</b>, o en <b>Sofa Time</b> u otra app conectada a Simkl, puedes enlazarlo con tu perfil de Zenit Play. Es gratis y no afecta a la reproducción.</p>
-  <ol>
-    <li>En la tele: <b>Mi cuenta → Vincular con Simkl</b>. En el Mac o Windows: <b>Ajustes → Acerca de → Vincular con Simkl</b>.</li>
-    <li>Sale un código. En el móvil entra en <b>simkl.com/pin</b> con tu cuenta de Simkl, escríbelo y da permiso. Con hacerlo en un aparato vale para todos los de ese perfil.</li>
-  </ol>
-  <ul>
-    <li>Cuando <b>acabas una película o un capítulo</b>, se marca como visto en Simkl al momento (y de ahí en Sofa Time). Cuenta como visto aunque te saltes los créditos: en las pelis, si quedan 15 minutos o menos; en los capítulos, 5 o menos.</li>
-    <li>Tus <b>favoritos</b> de pelis y series pasan a <b>Pendientes</b> de Simkl, si allí no los tenías ya.</li>
-    <li>Lo que tengas en <b>Pendientes</b> o <b>Viendo</b> en Simkl o Sofa Time aparece en tus <b>favoritos</b>, si está en tu lista. Si aún no está, se vuelve a buscar cada día y aparece cuando lo suban.</li>
-    <li>Funciona como Sofa Time: cuando acabas una peli o una serie (o la quitas de Pendientes en Sofa Time), <b>deja de estar en favoritos</b>. Y si quitas un favorito en Zenit que aún no habías visto, se quita de Pendientes. Lo que ya has visto nunca se borra.</li>
-    <li>Si una serie que acabaste estrena temporada (o empiezas una en Sofa Time), vuelve a tus favoritos, si está en tu lista.</li>
-    <li>Tarda unos minutos en pasar de un lado a otro. Si tienes prisa, pulsa <b>Sincronizar ahora</b>.</li>
-    <li>Se buscan por su nombre en Simkl y por el nombre en español; algún título con un nombre muy distinto puede no pasar. Los canales en directo no cuentan.</li>
-    <li>Cada perfil vincula su propia cuenta de Simkl. El perfil de peques no puede vincular. En el móvil Android no está.</li>
-  </ul>
-  <p class="tip">💡 En Sofa Time: Ajustes → Sincronización → Simkl. Si conectas una cuenta de Simkl vacía, Sofa Time enseña lo de Simkl y parece que lo tuyo ha desaparecido: no se ha borrado, vuelve al desconectar. Pide ayuda a quien te dio la cuenta para pasar antes tu biblioteca a Simkl.</p>
+<section id="simkl" class="menta">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-cadena"/></svg>Simkl y Sofa Time</h2>
+      <p class="frase">¿Apuntas lo que ves en Simkl, o en una app conectada a Simkl como Sofa Time? Únela a tu perfil y se marca sola. Es gratis y opcional.</p>
+    </div>
+    <div class="dib enlace" aria-hidden="true"><span>Zenit Play</span><svg class="i"><use href="#i-ida"/></svg><span>Simkl</span><svg class="i"><use href="#i-ida"/></svg><span>Sofa Time</span></div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha ancha"><h3><span class="n">1</span>Pide el código</h3>
+        <p class="ruta"><em>Tele</em>Mi cuenta › <b>Vincular con Simkl</b></p>
+        <p class="ruta"><em>Mac y Windows</em>Ajustes › Acerca de › <b>Vincular con Simkl</b></p></div>
+      <div class="ficha ancha"><h3><span class="n">2</span>Escríbelo en el móvil</h3><p>Entra en <b>simkl.com/pin</b> con tu cuenta de Simkl, pon el código y da permiso. Hazlo en un aparato y vale para todos los de ese perfil.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Cuándo se marca algo como visto</summary><div class="r">
+        <p>Al acabar una película o un capítulo, al momento, y de ahí pasa a Sofa Time. Puedes saltarte los créditos: cuenta si quedan 15 minutos o menos de película, o 5 o menos de capítulo.</p>
+      </div></details>
+      <details><summary>Qué pasa con mis favoritos</summary><div class="r">
+        <ul>
+          <li>Tus películas y series favoritas pasan a <b>Pendientes</b> de Simkl, si no estaban ya.</li>
+          <li>Lo que tengas allí en <b>Pendientes</b> o <b>Viendo</b> aparece en tus favoritos, si está en tu lista. Si aún no está, se busca cada día hasta que lo suban.</li>
+          <li>Cuando acabas algo, o lo quitas de Pendientes en Sofa Time, deja de estar en favoritos.</li>
+          <li>Si quitas un favorito que no habías visto, se quita también de Pendientes. Lo ya visto nunca se borra.</li>
+          <li>Si una serie que acabaste estrena temporada, o empiezas una en Sofa Time, vuelve a favoritos si está en tu lista.</li>
+        </ul>
+      </div></details>
+      <details><summary>Todavía no me ha pasado algo</summary><div class="r">
+        <p>Tarda unos minutos. Si tienes prisa, pulsa <b>Sincronizar ahora</b>. Se busca por el nombre en Simkl y en español, así que algún título con un nombre muy distinto puede no pasar. Los canales en directo no cuentan.</p>
+      </div></details>
+      <details><summary>He conectado Sofa Time y parece vacía</summary><div class="r">
+        <p>No se ha borrado nada. Si tu cuenta de Simkl está vacía, Sofa Time enseña lo de Simkl; al desconectar, vuelve lo tuyo. Pide ayuda a quien te dio la cuenta para pasar antes tu biblioteca a Simkl.</p>
+        <p class="ruta"><em>Sofa Time</em>Ajustes › Sincronización › <b>Simkl</b></p>
+      </div></details>
+      <details><summary>Con varios perfiles, peques y móvil</summary><div class="r">
+        <p>Cada perfil vincula su propia cuenta de Simkl. El de peques no puede. En el móvil Android no está. Nada de esto afecta a cómo se ve el vídeo.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="grabar">
-  <h2><span class="ico">⏺</span>Descargar y grabar</h2>
-  <h3>Descargar películas y capítulos (tele, Mac, Windows y móvil Android)</h3>
-  <ul>
-    <li>En la ficha, pulsa <b>⬇ Descargar</b>. Luego lo ves <b>sin internet</b>: cuando la conexión va mal, en el avión, en el coche, en una casa sin wifi…</li>
-    <li>Todo lo descargado está en <b>Descargas</b>, en el menú. La app se abre aunque no haya internet.</li>
-    <li><b>Para el viaje</b>: lo más fácil es descargarlo en el portátil (Mac o Windows) antes de salir y verlo desde Descargas. Con la tele, elige guardarlo en un <b>pen</b> y llévatelo: son archivos de vídeo normales y se ven en un portátil o una tablet con un reproductor como VLC. En el pen están dentro de la carpeta <b>Android → data</b>, en la carpeta de la app, en <b>files → Movies</b> (lo grabado, en Movies → Grabaciones).</li>
-    <li>En la tele eliges si se guarda en la tele, en un pen o en una tarjeta.</li>
-    <li><b>En el móvil o la tablet Android</b>: en la ficha de la película, o junto a cada capítulo, pulsa <b>Descargar</b>. Se guarda en la memoria del móvil. Lo descargado está en <b>Descargas</b> (en el menú): al darle a ver, el móvil te pregunta con qué app abrirlo (por ejemplo VLC o el reproductor del móvil). Si desinstalas Zenit Play, lo descargado se borra.</li>
-  </ul>
-  <h3>Grabar un canal</h3>
-  <ul>
-    <li><b>En la tele</b> (Android TV y Fire TV): en TV en directo, sobre el canal, pulsa <b>⏺ Grabar</b>. Puedes <b>grabar ahora</b> (hasta que lo pares, hasta que acabe el programa o hasta la hora que digas) o <b>programar</b> un programa de la guía o una hora de inicio y fin. Se guarda en la tele, en un pen o en una tarjeta.</li>
-    <li><b>En el Mac</b>: con el reproductor «MPV integrado» (Ajustes → Reproducción), mientras ves un canal tienes el botón de grabar en el propio reproductor. Graba hasta que lo pares.</li>
-    <li>En Windows, de momento no se puede grabar.</li>
-  </ul>
-  <h3>⚠️ Mientras grabas o descargas, no veas otra cosa</h3>
-  <p>Tu lista deja ver <b>una sola cosa a la vez</b>. Grabar un canal o descargar una película cuenta como si la estuvieras viendo. Por eso, mientras graba o descarga:</p>
-  <ul>
-    <li><b>No abras otro canal, película o serie</b>: se puede cortar la grabación o la descarga, o no cargar lo que abres.</li>
-    <li><b>El canal que estás grabando sí lo puedes ver</b>: la app te lo enseña desde la propia grabación, sin gastar otra conexión.</li>
-    <li>Si intentas ver otra cosa mientras graba o descarga, la app te avisa y te deja elegir: abrirlo igualmente, parar la grabación (o pausar la descarga, que luego reanudas en Descargas) o cancelar.</li>
-    <li>Lo mejor: programa las grabaciones o deja las descargas para cuando no vayas a ver nada (por ejemplo, por la noche).</li>
-    <li><b>Para que sigan, el aparato tiene que estar encendido</b>. En la tele puedes salir de la app y la descarga sigue, pero si apagas la tele se pausa (al volver, la sigues en Descargas). Las grabaciones programadas también necesitan la tele encendida a esa hora, aunque no tengas la app abierta. En el Mac y en Windows, el ordenador encendido (que no se duerma) y la app abierta.</li>
-  </ul>
-  <p class="tip">Las películas y grabaciones ocupan bastante: si la tele tiene poco espacio, mejor guárdalas en un pen.</p>
+<section id="grabar" class="oro">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-bajar"/></svg>Descargar y grabar</h2>
+      <p class="frase">Mientras grabas o descargas, no veas otra cosa: tu lista deja ver <strong>una sola cosa a la vez</strong>.</p>
+    </div>
+    <div class="dib tv">
+      <b><span class="rojo">●</span> Grabando Canal Uno</b>
+      <div class="sino">
+        <div><svg class="i" style="color:var(--menta)"><use href="#i-si"/></svg>Ver ese mismo canal</div>
+        <div><svg class="i" style="color:var(--coral)"><use href="#i-no"/></svg>Abrir otro canal, película o serie</div>
+      </div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>⬇ Descargar</h3><p>En la ficha de la película, o junto al capítulo, pulsa <b>Descargar</b>. Luego lo ves sin internet desde <b>Descargas</b>, en el menú.</p></div>
+      <div class="ficha"><h3>⏺ Grabar un canal en la tele</h3><p>En TV en directo, sobre el canal, pulsa <b>⏺ Grabar</b>. Puedes empezar ya o dejarlo programado.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>En una tele Samsung o LG</summary><div class="r">
+        <p>De momento no se puede descargar ni grabar.</p>
+      </div></details>
+      <details><summary>Opciones para grabar en la tele</summary><div class="r">
+        <p><b>Grabar ahora:</b> hasta que lo pares, hasta que acabe el programa o hasta la hora que digas.</p>
+        <p><b>Programar:</b> un programa de la guía, o una hora de inicio y de fin.</p>
+        <p>Se guarda en la tele, en un pen o en una tarjeta.</p>
+      </div></details>
+      <details><summary>Grabar en el Mac y en Windows</summary><div class="r">
+        <p><b>Mac:</b> pon el reproductor <b>MPV integrado</b> en Ajustes › Reproducción. Al ver un canal tendrás el botón de grabar en el propio reproductor. Graba hasta que lo pares.</p>
+        <p><b>Windows:</b> de momento no se puede grabar.</p>
+      </div></details>
+      <details><summary>Por qué no puedo ver otra cosa a la vez</summary><div class="r">
+        <p>Grabar o descargar cuenta como si lo estuvieras viendo. Si abres otra cosa, se puede cortar la grabación o la descarga, o no cargar lo que abres. El canal que grabas sí puedes verlo: la app te lo enseña desde la propia grabación.</p>
+        <p>Si lo intentas, la app te avisa y te deja elegir: abrirlo igualmente, parar la grabación (o pausar la descarga, que luego sigues en Descargas) o cancelar.</p>
+        <p>Lo mejor es dejarlo para cuando no vayas a ver nada, por ejemplo por la noche.</p>
+      </div></details>
+      <details><summary>¿Tiene que estar encendido el aparato?</summary><div class="r">
+        <p><b>Tele:</b> sí. Puedes salir de la app y la descarga sigue. Si apagas la tele, se pausa, y al volver la sigues en Descargas. Las grabaciones programadas necesitan la tele encendida a esa hora, aunque la app esté cerrada.</p>
+        <p><b>Mac y Windows:</b> el ordenador encendido, sin dormirse, y la app abierta.</p>
+      </div></details>
+      <details><summary>Llevármelo de viaje</summary><div class="r">
+        <p>Lo más fácil es descargarlo en el portátil antes de salir y verlo desde Descargas. La app se abre aunque no haya internet.</p>
+        <p>Desde la tele, guárdalo en un <b>pen</b>. Son vídeos normales y se ven en un portátil o una tablet con un reproductor como VLC. Están aquí:</p>
+        <p class="ruta"><em>Pen</em>Android › data › carpeta de la app › files › <b>Movies</b></p>
+        <p>Lo grabado está dentro de Movies, en <b>Grabaciones</b>.</p>
+      </div></details>
+      <details><summary>Descargar en el móvil o la tablet Android</summary><div class="r">
+        <p>Se guarda en la memoria del móvil. Al darle a ver en <b>Descargas</b>, el móvil te pregunta con qué app abrirlo, por ejemplo VLC. Si desinstalas Zenit Play, lo descargado se borra.</p>
+      </div></details>
+      <details><summary>Dónde se guarda y cuánto ocupa</summary><div class="r">
+        <p>En la tele eliges si va a la propia tele, a un pen o a una tarjeta. Las películas y grabaciones ocupan bastante: si la tele tiene poco espacio, mejor en un pen.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="organizar">
-  <h2><span class="ico">🗂️</span>Organizar y control parental</h2>
-  <p>En <b>Ajustes → Organizar y control parental</b>:</p>
-  <ul>
-    <li><b>Ocultar</b> categorías o canales que no te interesan.</li>
-    <li>Crear <b>Mis categorías</b> con tus canales favoritos, en el orden que quieras.</li>
-    <li>Poner un <b>PIN</b> y <b>bloquear</b> categorías o canales: no se ven hasta que se mete el PIN.</li>
-  </ul>
-  <p class="tip">Todo esto es de tu usuario: lo que organices en la tele también lo tienes en el Mac y en Windows.</p>
+<section id="organizar" class="lila">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-orden"/></svg>Organizar y PIN</h2>
+      <p class="frase">Quita lo que no ves, junta lo que te gusta y bloquea lo que no quieras que abran.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true">
+      <div class="org"><svg class="i"><use href="#i-estrella"/></svg>Mis canales de siempre<small>Tu categoría</small></div>
+      <div class="org" style="opacity:.6"><svg class="i"><use href="#i-ojo"/></svg>Teletienda<small>Oculta</small></div>
+      <div class="org"><svg class="i"><use href="#i-orden"/></svg>Cine de terror<small>Con PIN</small></div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha ancha"><h3>Dónde está</h3>
+        <p class="ruta"><em>Tele</em>Ajustes › <b>Organizar y control parental</b></p>
+        <p class="ruta"><em>Mac y Windows</em>Ajustes › Control parental › <b>Mis categorías y canales</b></p></div>
+      <div class="ficha"><h3>Ocultar</h3><p>Categorías o canales que no te interesan.</p></div>
+      <div class="ficha"><h3>★ Mis categorías</h3><p>Tus canales favoritos juntos, en el orden que quieras.</p></div>
+      <div class="ficha"><h3>Bloquear con PIN</h3><p>Lo bloqueado no se ve hasta que se mete el PIN.</p></div>
+      <div class="ficha"><h3>Una vez para todo</h3><p>Lo que organices en la tele también lo tienes en el Mac y en Windows.</p></div>
+    </div>
+  </div>
 </section>
 
-<section id="peques">
-  <h2><span class="ico">👶</span>Modo peques (perfil de peques)</h2>
-  <ul>
-    <li><b>Lo primero</b>: en Organizar, marca con <b>👶 Peques</b> las categorías infantiles (de canales, películas o series). Sin ninguna marcada no se puede crear un perfil de peques (la app te avisa).</li>
-    <li>Crea un <b>perfil de peques</b>: en <b>Perfil → Añadir perfiles</b>, pon su nombre y elige <b>«De peques»</b>. En ese perfil solo se ven esas categorías, sin búsqueda, Deportes hoy ni descargas. Abajo sale «👶». En la tele tienen sus propios favoritos y «Seguir viendo».</li>
-    <li>Para <b>salir</b> del perfil de peques (o cambiar sus opciones) hace falta el <b>PIN</b>. Si aún no tienes, la app te pide crear uno.</li>
-    <li>En la tele de los niños, pon en <b>Perfil → Al abrir la app…</b> «Entrar siempre como» su perfil: así entra directo y no pueden elegir otro. Cambiar esa opción también pide el PIN.</li>
-    <li>Si ya tenías el modo peques puesto en un aparato, al actualizar se convierte solo en un perfil «Peques» y ese aparato sigue entrando con él.</li>
-    <li><b>Tiempo al día</b>: en Organizar eliges cuánto puede ver al día cada perfil de peques (30 min, 1 h, 2 h…) o lo dejas en <b>Sin límite</b>, que es como viene, y lo ven sin tiempo. Cinco minutos antes avisa; al acabarse se para lo que se ve y hace falta el <b>PIN</b> para dar más tiempo (30 minutos, 1 hora o sin límite ese día). El tiempo se suma entre todos tus aparatos (si ven media hora en la tele del salón, en la otra les queda menos) y el tiempo extra que des con el PIN también vale en todos. Al día siguiente empieza de cero.</li>
-  </ul>
+<section id="peques" class="cielo">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-peque"/></svg>Peques</h2>
+      <p class="frase">Un perfil para ellos: solo lo infantil, con el tiempo que tú decidas y cerrado con PIN.</p>
+    </div>
+    <div class="dib tv peq" aria-hidden="true">
+      <svg class="reloj" viewBox="0 0 96 96"><circle cx="48" cy="48" r="40" fill="none" stroke="#2c2553" stroke-width="10"/><circle cx="48" cy="48" r="40" fill="none" stroke="#7cc7ff" stroke-width="10" stroke-linecap="round" stroke-dasharray="168 252" transform="rotate(-90 48 48)"/><text x="48" y="46" text-anchor="middle" fill="#eeeafb" font-size="20" font-weight="800" font-family="system-ui,sans-serif">1 h</text><text x="48" y="62" text-anchor="middle" fill="#a9a3c6" font-size="12" font-family="system-ui,sans-serif">al día</text></svg>
+      <div><b style="font-size:15px">PIN para salir</b><div class="pin"><i></i><i></i><i></i><i></i></div></div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha ancha"><h3><span class="n">1</span>Marca lo infantil</h3><p>En <a href="#organizar">Organizar</a>, pon <b>👶 Peques</b> en las categorías de canales, películas o series que puedan ver. Sin ninguna marcada no se puede crear el perfil.</p></div>
+      <div class="ficha ancha"><h3><span class="n">2</span>Crea su perfil</h3><p>Pon su nombre y elige <b>De peques</b>.</p><p class="ruta">Perfil › <b>Añadir perfiles</b></p></div>
+      <div class="ficha ancha"><h3><span class="n">3</span>Ponle tiempo, si quieres</h3><p>En Organizar eliges cuánto puede ver al día cada perfil de peques: 30 minutos, 1 hora, 2 horas… Viene <b>Sin límite</b>.</p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Qué ven y qué no</summary><div class="r">
+        <p>Solo las categorías marcadas. No tienen búsqueda, Deportes hoy ni descargas. Abajo sale «👶». En la tele tienen sus propios favoritos y «Seguir viendo».</p>
+      </div></details>
+      <details><summary>Salir del perfil de peques</summary><div class="r">
+        <p>Hace falta el <b>PIN</b>, igual que para cambiar sus opciones. Si aún no tienes, la app te pide crear uno.</p>
+      </div></details>
+      <details><summary>Qué pasa cuando se acaba el tiempo</summary><div class="r">
+        <p>Avisa 5 minutos antes. Al acabarse, se para lo que se ve. Con el <b>PIN</b> puedes dar 30 minutos más, 1 hora o sin límite ese día. Al día siguiente empieza de cero.</p>
+        <p>El tiempo se suma entre todos tus aparatos: si ven media hora en el salón, en la otra tele les queda menos. El tiempo extra también vale en todos.</p>
+      </div></details>
+      <details><summary>La tele de los niños, directa a su perfil</summary><div class="r">
+        <p class="ruta">Perfil › Al abrir la app… › <b>Entrar siempre como</b></p>
+        <p>Elige su perfil. Así entra directo y no pueden escoger otro. Cambiar esa opción también pide el PIN.</p>
+      </div></details>
+      <details><summary>Ya usaba el modo peques de antes</summary><div class="r">
+        <p>Al actualizar se convierte solo en un perfil «Peques», y ese aparato sigue entrando con él.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="ordenador">
-  <h2><span class="ico">💻</span>En el Mac y en Windows</h2>
-  <ul>
-    <li>Funciona igual que en la tele, con ratón y teclado: favoritos, historial, «Seguir viendo», ★ Mis categorías, ⏪ Con lo emitido, fichas con reparto y sinopsis en español…</li>
-    <li>Lo de organizar, el control parental y las categorías de peques está en <b>Ajustes → Control parental → Mis categorías y canales</b>. Los perfiles, en <b>Ajustes → Acerca de → Perfiles</b>.</li>
-    <li>Lo que veas en el ordenador sigue en la tele y al revés.</li>
-    <li>Se entra igual que en la tele, con tu usuario y tu contraseña, y la lista llega sola: no hay que añadir nada. Si alguna vez no carga, sale «No se ha podido cargar tu lista» con <b>Reintentar</b> y <b>Entrar con otro usuario</b>.</li>
-    <li><b>Deportes hoy</b> está en la barra de la izquierda (el icono de la copa 🏆, como en la tele). Al pulsar un evento se abre su canal en TV en directo. Con <b>⭐ Mis equipos</b> eliges tus equipos (escribe en el buscador para encontrar cualquiera, aunque hoy no juegue). Para verlo por otro canal, pulsa <b>⇄ Cambiar canal</b> en la tarjeta (o clic derecho sobre ella).</li>
-  </ul>
+<section id="ordenador" class="menta">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-pc"/></svg>Mac y Windows</h2>
+      <p class="frase">Lo mismo que en la tele, con ratón y teclado. Empiezas en uno y sigues en el otro.</p>
+    </div>
+    <div class="dib dos-tv" aria-hidden="true">
+      <div><div class="tv" style="padding:0"><svg class="escena"><use href="#escena"/></svg><span class="barra encima" style="left:10px;right:10px;bottom:10px"><i style="width:55%"></i></span></div>Tele</div>
+      <div class="portatil"><div class="tv" style="padding:0"><svg class="escena"><use href="#escena"/></svg><span class="barra encima" style="left:10px;right:10px;bottom:10px"><i style="width:55%"></i></span></div><span class="pie">Ordenador</span></div>
+    </div>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha"><h3>Entra igual</h3><p>Con tu usuario y tu contraseña. La lista llega sola: no hay que añadir nada.</p></div>
+      <div class="ficha"><h3>🏆 Deportes hoy</h3><p>Es la copa de la barra de la izquierda. Al pulsar un partido se abre su canal en TV en directo. Para ver un partido por otro canal, pulsa <b>⇄ Cambiar canal</b> en la tarjeta, o clic derecho sobre ella.</p></div>
+      <div class="ficha ancha"><h3>Dónde está cada cosa</h3>
+        <p class="ruta"><em>Perfiles</em>Ajustes › Acerca de › <b>Perfiles</b></p>
+        <p class="ruta"><em>Organizar, PIN y peques</em>Ajustes › Control parental › <b>Mis categorías y canales</b></p></div>
+    </div>
+    <div class="mas">
+      <details><summary>Elegir mis equipos</summary><div class="r">
+        <p>En Deportes hoy, pulsa <b>⭐ Mis equipos</b> y escribe en el buscador. Encuentras cualquiera, aunque hoy no juegue.</p>
+      </div></details>
+      <details><summary>«No se ha podido cargar tu lista»</summary><div class="r">
+        <p>Pulsa <b>Reintentar</b>, o <b>Entrar con otro usuario</b>.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-<section id="avisos">
-  <h2><span class="ico">📢</span>Avisos</h2>
-  <p>A veces el administrador manda un aviso (por ejemplo, si va a haber cortes por mantenimiento). Sale al abrir la app, en la tele, el Mac o Windows, hasta que pulsas <b>Entendido</b>.</p>
+<section id="avisos" class="oro">
+  <div class="cab">
+    <div>
+      <h2><svg class="i"><use href="#i-aviso"/></svg>Avisos</h2>
+      <p class="frase">Si va a haber cortes por mantenimiento, por ejemplo, te lo contamos al abrir la app. Sale en la tele, el Mac y Windows hasta que pulsas <strong>Entendido</strong>.</p>
+    </div>
+    <div class="dib tv" aria-hidden="true"><b style="font-size:15px">📢 Aviso</b><p style="margin:4px 0 10px">Esta noche habrá mantenimiento.</p><span class="boton foco">Entendido</span></div>
+  </div>
 </section>
 
-<section id="problemas">
-  <h2><span class="ico">🛠️</span>Si algo falla</h2>
-  <ul>
-    <li><b>«Reconectando…»</b>: si se corta la conexión o falla el servidor, la app vuelve a conectar sola y, si hace falta, pasa a otro servidor y sigue por donde ibas. No tienes que hacer nada.</li>
-    <li><b>Se corta o va a saltos</b>: comprueba que la tele tenga espacio libre (más de 1 GB) y prueba a reiniciar el router. Si solo pasa con un canal o una película, prueba otro: puede que ese esté mal subido. Avisa a quien te dio la cuenta para que lo revise.</li>
-    <li><b>Una película o serie no arranca, o se ve sin sonido</b> (en la tele): algunos aparatos no pueden con ciertos vídeos (por ejemplo, 4K o audio DTS). Instala <b>VLC</b> desde la tienda de apps de la tele (es gratis; también vale MX Player). No hace falta que lo abras: cuando Zenit Play no pueda con un vídeo, lo intentará otra vez en un modo más compatible y, si tampoco puede, lo abrirá solo en VLC por donde ibas. Al terminar, pulsa Atrás para volver. Si aun así no se ve y el aviso trae un <b>código</b>, mándaselo a quien te dio la cuenta: con él se sabe qué ha pasado.</li>
-    <li><b>No arranca, no se ve o no se oye</b> (en el móvil o la tablet Android): instala <b>VLC</b> desde Play Store (es gratis). Si el móvil no puede con una película o serie, a los pocos segundos Zenit Play la abre sola en VLC por donde ibas. Al terminar, pulsa Atrás para volver, y Zenit Play recuerda por dónde te quedaste. Si no tienes VLC, se abre en otro reproductor de la propia app. Si es un canal en directo que no suena, sale el botón <b>Abrir con sonido</b>. Si lo que falla es el servidor, verás un aviso: prueba más tarde.</li>
-    <li><b>No carga nada</b>: cierra la app del todo y ábrela otra vez. Mira si hay una versión nueva en Ajustes → Acerca de.</li>
-    <li><b>La hora sale mal</b> (por ejemplo, «acabas a las…» una hora más tarde o la guía desplazada): la tele tiene mal la hora o la zona horaria. La app te avisa al abrirla y «acabas a las…» ya sale bien de todas formas, pero para la guía arréglalo en los ajustes de la tele: <b>Fecha y hora</b> → hora automática y zona horaria Madrid (o Canarias).</li>
-    <li><b>No puedo entrar</b>: revisa el usuario y la contraseña. Si tu cuenta está desactivada, habla con quien te la dio.</li>
-    <li>Si te piden más datos para arreglarlo: Ajustes → <b>Diagnóstico</b> → «Ver registro técnico». No guarda direcciones ni contraseñas.</li>
-  </ul>
+<section id="problemas" class="coral">
+  <div class="cab solo">
+    <h2><svg class="i"><use href="#i-ayuda"/></svg>Si algo falla</h2>
+    <p class="frase">Prueba primero estas tres cosas. Si sigue igual, busca abajo lo que te pasa.</p>
+  </div>
+  <div class="cuerpo">
+    <div class="fichas">
+      <div class="ficha ancha"><h3><span class="n">1</span>Cierra la app del todo y ábrela otra vez</h3></div>
+      <div class="ficha ancha"><h3><span class="n">2</span>Mira si hay una versión nueva</h3>
+        <p class="ruta"><em>Tele</em>Mi cuenta › <b>Buscar actualizaciones</b></p>
+        <p class="ruta"><em>Mac, Windows y móvil</em>Ajustes › <b>Acerca de</b></p></div>
+      <div class="ficha ancha"><h3><span class="n">3</span>Reinicia el router</h3></div>
+    </div>
+    <div class="mas">
+      <details><summary>Se corta o va a saltos</summary><div class="r">
+        <p>Comprueba que la tele tenga más de 1 GB libre y reinicia el router.</p>
+        <p>Si solo pasa con un canal o una película, prueba otro: puede que ese esté mal subido. Avisa a quien te dio la cuenta para que lo revise.</p>
+      </div></details>
+      <details><summary>Pone «Reconectando…»</summary><div class="r">
+        <p>No tienes que hacer nada. Se ha cortado la conexión o falla el servidor: la app vuelve a conectar sola, pasa a otro servidor si hace falta y sigue por donde ibas.</p>
+      </div></details>
+      <details><summary>No se abre en una tele Samsung o LG</summary><div class="r">
+        <p>Mira lo que hay al final de <a href="#samsung">Tele Samsung o LG</a>.</p>
+      </div></details>
+      <details><summary>En la tele, una película no arranca o no se oye</summary><div class="r">
+        <p><b>Con Android TV, Google TV o Fire TV:</b></p>
+        <p>Instala <b>VLC</b> desde la tienda de apps de la tele. Es gratis, y también vale MX Player. No hace falta que lo abras.</p>
+        <p>Algunos aparatos no pueden con ciertos vídeos, como los 4K o el audio DTS. Zenit Play lo intenta otra vez en un modo más compatible y, si tampoco puede, lo abre solo en VLC por donde ibas. Al terminar, pulsa Atrás para volver.</p>
+        <p>Si aun así no se ve y el aviso trae un <b>código</b>, mándaselo a quien te dio la cuenta: con él se sabe qué ha pasado.</p>
+      </div></details>
+      <details><summary>En el móvil, no arranca, no se ve o no se oye</summary><div class="r">
+        <p>Instala <b>VLC</b> desde Play Store. Es gratis. Si el móvil no puede con una película o serie, a los pocos segundos se abre sola en VLC por donde ibas. Al terminar, pulsa Atrás: Zenit Play recuerda por dónde te quedaste. Sin VLC, se abre en otro reproductor de la propia app.</p>
+        <p>Si es un canal en directo que no suena, sale el botón <b>Abrir con sonido</b>. Si lo que falla es el servidor, verás un aviso: prueba más tarde.</p>
+      </div></details>
+      <details><summary>No carga nada</summary><div class="r">
+        <p>Cierra la app del todo y ábrela otra vez. Mira también si hay una versión nueva.</p>
+      </div></details>
+      <details><summary>No puedo entrar</summary><div class="r">
+        <p>Revisa el usuario y la contraseña. Si tu cuenta está desactivada, habla con quien te la dio.</p>
+      </div></details>
+      <details><summary>Entra sola en el perfil de peques</summary><div class="r">
+        <p>Era un fallo y está arreglado. Actualiza la app, elige tu perfil al abrir y pon el PIN una vez.</p>
+        <p>Si aún no puedes actualizar, ve a Perfil › Al abrir la app… y elige <b>Preguntar</b>.</p>
+        <p>Si era la tele de los niños y quieres que siga entrando directa, vuelve a elegir ahí <b>Entrar siempre como</b> su perfil.</p>
+      </div></details>
+      <details><summary>La hora sale mal</summary><div class="r">
+        <p>Si la guía de programación sale desplazada, la tele tiene mal la hora o la zona horaria. La app te avisa al abrirla. Arréglalo en los ajustes de la tele:</p>
+        <p class="ruta"><em>Tele</em>Fecha y hora › <b>hora automática y zona horaria Madrid</b> (o Canarias)</p>
+        <p>«Acabas a las…» sale bien de todas formas.</p>
+      </div></details>
+      <details><summary>Me piden más datos para arreglarlo</summary><div class="r">
+        <p class="ruta">Ajustes › Diagnóstico › <b>Ver registro técnico</b></p>
+        <p>No guarda direcciones ni contraseñas.</p>
+      </div></details>
+    </div>
+  </div>
 </section>
 
-</main>
 <footer>Zenit Play · uso privado</footer>
+</main>
+</div>
+
+<a class="volver" href="#indice"><svg class="i"><use href="#i-lista"/></svg>Índice</a>
+
+<script>
+  // Solo adorno: marca en el índice la parte que se está leyendo y esconde «Índice» cuando ya se ve.
+  // Sin esto la guía funciona igual.
+  (function () {
+    if (!('IntersectionObserver' in window)) return;
+    var volver = document.querySelector('.volver');
+    new IntersectionObserver(function (e) {
+      volver.classList.toggle('fuera', e[0].isIntersecting || e[0].boundingClientRect.top > 0);
+    }).observe(document.getElementById('indice'));
+    var ver = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var a = document.querySelector('.indice a[href="#' + e.target.id + '"]');
+        if (e.isIntersecting) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
+    }, { rootMargin: '-25% 0px -74% 0px' });
+    document.querySelectorAll('main section').forEach(function (s) { ver.observe(s); });
+  })();
+</script>
 </body>
 </html>

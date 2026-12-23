@@ -35,6 +35,12 @@ usan la app de escritorio (Angular + Electron); en Mac también el reproductor �
 - Toda mejora se hace solo si no hace que la app vaya peor, ni pierda fluidez, ni moleste al ver el contenido (regla del dueño, 20-12-2026): lo que trabaje en segundo plano, poco a poco y nunca mientras se ve algo.
 - **Cada novedad se añade también a la guía** (`panel/public/guia/index.html`) y, si toca, a la pantalla
   «Cómo funciona» de la tele (`libs/tv/feature/src/zenit-guide.tsx`).
+- **La guía se lee de un vistazo** (rediseñada el 23-12-2026: «tanta letra blanca es agobiante»). Cada parte es un cartel
+  de color con una frase y un dibujo hecho con HTML/SVG, de 2 a 4 fichas cortas y el resto plegado en `<details>`. Una
+  novedad entra como ficha de una o dos frases o como un `<details>` más, nunca como párrafo largo. Las piezas están
+  explicadas en el comentario del principio del fichero. Si se añade una parte, ponerla también en el índice.
+- La parte `#samsung` ya está en la guía de `main` con el formato nuevo (23-12-2026). La rama `iphone-http` lleva la guía
+  antigua: al juntar `main`, quedarse con la guía de `main`.
 
 ## Cómo está montado el repositorio
 
@@ -129,6 +135,7 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Simkl (y Sofa Time a través de Simkl): vincular por perfil con código (simkl.com/pin), visto al acabar, favoritos → «Pendientes», «Pendientes» → favoritos; nunca borra | bloque en `zenit-account.tsx` (`window.__zenitSimkl`, en `zenit-sync.ts`); catálogo con `__zenitTv.allTitles` → `XtreamProvider.zenitAll` (parche) | bloque en `zenit-about.component.ts`; catálogo con `dbGetContent` (sin tmdb, solo por título). Común: `apps/web/src/zenit-simkl.ts` (va en el documento sincronizado como `simkl`: vínculo, `sent`, `fav`, `imp`). App de Simkl «Zenit Play» del dueño, tipo TV (sin secreto). Sin móvil Android ni perfil de peques |
 | Capítulos nuevos en «Seguir viendo» (series que tenías al día: viste el último capítulo que había y luego llega otro) | `installSync` en `zenit-sync.ts` lanza la comprobación (90 s tras abrir, luego cada 20 min si toca); la ficha con `__zenitTv.seriesInfo` (`app.tsx`); «sacarla» = subir ese último capítulo arriba del historial (`updated` = ahora) y el «Seguir viendo» de IPTVnator enseña el siguiente; la tarjeta pone «Capítulo nuevo» 14 días (`__zenitFreshSeries`, `viewing-card.tsx` → `ResumeCard next` admite texto) | `zenit-new-episodes-desktop.ts` (ficha con `XtreamApiService.getSeriesInfo`; lo visto = `syncedPositions()` de la última sincronización; sacarla = `bumpSeriesRecent` → `dbAddRecentItem` de la serie, y el panel de inicio de IPTVnator busca el siguiente). Común: `apps/web/src/zenit-new-episodes-check.ts`: como mucho cada 6 h, nunca viendo algo ni con la app oculta, 15 series por vuelta con 3 s entre una y otra, máx. 3 avisos por vuelta; «al día» = ya se vio aquí que no había más (`d: 1`, se vuelve a mirar cada 12 h) o el capítulo siguiente tiene `added` posterior a cuando viste el último. Estado por aparato en `zenit.aldia:<usuario~perfil>`. Sin móvil Android (no sincroniza). Pedido el 20-12-2026 con la regla de no hacer la app más lenta |
 | Inicio: «Seguir viendo» en tarjetas bajas para que se vea lo de debajo (23-12-2026) | solo estilos, final de `zenit-tv.css` (`.home-page`): la portada sube al hueco de la cabecera, sin «Mi lista»; en `es.ts` se quita «acabas a las…» de esas tarjetas porque no cabe | final de `styles.scss` (parche): `section.rail[data-test-id='dashboard-continue-watching-rail']`, también móvil y iPhone. Medido en Chrome con datos falsos: a 1920×1080 «Canales recientes» pasa de empezar en 1268 px a 762 |
+| Sin «Fuentes usadas recientemente» en Inicio (23-12-2026) | la tele no tiene esa fila | `workspace-dashboard-rails.component.ts` (`recentSources: false` siempre) y su ajuste quitado de Ajustes → Panel y del buscador de ajustes (`settings-search-entries.ts`) |
 | Tiempo límite del modo peques | `zenit-kids-time-tv.ts` (`kidsLimit` en Organizar) | `zenit-kids-time-desktop.ts` (común: `zenit-kids-time.ts`) |
 
 Panel: los usuarios están en KV (`u2:<id>`), los proveedores en `p2:<id>` (cifrados). Avisos en KV `notices`
@@ -226,7 +233,8 @@ Por hacer (cuando el dueño avise, no antes):
   `app-iphone` (modo `/app/` con la interfaz de Mac/Windows, `zenit-web.ts`; se compila con
   `nx build web --configuration=pwa --base-href /app/`). `/prueba-iphone` del panel comprueba si un proveedor
   valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
-- **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026, rama `teles-samsung-lg` (no está en `main`).
+- **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026 en la rama `teles-samsung-lg` y pasado a `main`
+  esa noche, cuando el dueño decidió hacerlo público. LG de verdad: SIN probar (solo simulado).
   El dueño eligió que la gente entre con **Media Station X** (app gratis de las tiendas de Samsung y LG; que salga
   en España y en cada modelo está SIN comprobar): se escribe una dirección una vez y abre nuestra página.
   Instalar un paquete propio (.wgt/.ipk; IPTVnator ya los sabe hacer: `tv:package-tizen`, `tv:package`) pide modo
@@ -280,8 +288,8 @@ Por hacer (cuando el dueño avise, no antes):
   dado algún canal en `.m3u8` no se apunta, así que el proveedor 1 no cambia. Solo simulado, sin probar en una tele.
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
-  Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: avisos de texto que hablan de
-  Android/VLC, y publicar la guía (apartado «En una tele Samsung o LG» ya escrito en la rama, con fotos sacadas del vídeo del dueño: `panel/public/ayuda/samsung-*.jpg`).
+  Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Las fotos de
+  la guía y del bot salen del vídeo del dueño: `panel/public/ayuda/samsung-*.jpg`.
 - En su Samsung (Tizen 5.5, compilación 58) pedir trozos falla (`Failed to fetch`: `Range` obliga a una pregunta previa que
   el servidor no contesta). Desde la 59, antes se piden los subtítulos sueltos que sacan muchos paneles Xtream:
   `/subtitle/usuario/clave/N/ID.srt` (N = 0, 1, 2…; película o capítulo), petición normal, sin gastar conexión; el idioma

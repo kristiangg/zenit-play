@@ -419,7 +419,11 @@ export const EXACT: Record<string, string> = {
     'System language': 'Idioma del sistema',
     Application: 'Aplicación',
     'This device': 'Este dispositivo',
-    'Web browser': 'Android TV',
+    'Web browser': /Tizen/.test(navigator.userAgent)
+        ? 'Tele Samsung'
+        : /Web0S/i.test(navigator.userAgent)
+          ? 'Tele LG'
+          : 'Android TV',
     English: 'Inglés',
     Deutsch: 'Alemán',
     Français: 'Francés',
