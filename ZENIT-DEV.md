@@ -256,6 +256,10 @@ Por hacer (cuando el dueño avise, no antes):
   se vigilaba): `watchLive` en `zenit-webtv-video.ts` vuelve a abrir el canal si la hora o los fotogramas no avanzan en
   8 s (luego 16, 32 y 60), o si el directo «acaba» o falla tras haberse visto; también mira si se ha caído el servidor.
   Tiempos medidos en su vídeo (55): primer canal ~4,8 s, los siguientes 1,6 a 2,4 s. Se deja así.
+  **Proveedor 2**: anuncia HLS, pero `/live/…/ID.m3u8` redirige a un `.ts` (comprobado el 23-12 desde el Mac del dueño).
+  Si un canal no llega a verse (falla, o 12 s sin nada) se prueba en `.ts` y, en Samsung, por AVPlay (`nextWay`). El
+  servidor que solo va en `.ts` se apunta en `zenit.live.ts` (localStorage) para abrir los demás directamente; el que ha
+  dado algún canal en `.m3u8` no se apunta, así que el proveedor 1 no cambia. Solo simulado, sin probar en una tele.
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
   Dominio: **verzenit.com** (en `teles/wrangler.toml`; se publica con `npx wrangler deploy`). Falta: avisos de texto que hablan de

@@ -531,7 +531,89 @@ const FROZEN_MS = 8_000;
 const FROZEN_MAX_MS = 60_000;
 /** AVPlay avisa cuando está cargando: esto es solo por si no dice nada. */
 const AV_FROZEN_MS = 20_000;
-const live = { url: '', played: false, time: 0, frames: 0, moved: 0, drawn: 0, since: 0, tries: 0, busy: false };
+/** Sin empezar a verse en este tiempo, se prueba el otro formato. */
+const START_MS = 12_000;
+const live = {
+    url: '',
+    /** El canal tal y como lo pide la página, aunque se vea por otro formato. */
+    item: '',
+    id: undefined as string | undefined,
+    /** 0 = como siempre, 1 = otro formato, 2 = AVPlay (Samsung). */
+    stage: 0,
+    played: false,
+    time: 0,
+    frames: 0,
+    moved: 0,
+    drawn: 0,
+    since: 0,
+    tries: 0,
+    busy: false,
+};
+
+/**
+ * Hay proveedores que dicen dar los canales en .m3u8 y mandan .ts: no arrancan.
+ * Solo si un canal no llega a verse se prueba en el otro formato, y si así va,
+ * ese servidor se queda apuntado para abrir los demás directamente. A los que
+ * funcionan en .m3u8 no les cambia nada.
+ */
+const TS_KEY = 'zenit.live.ts';
+const goodHls = new Set<string>();
+const hostOf = (url: string) => attempt(() => new URL(url).host) ?? '';
+const tsHosts = (): string[] =>
+    attempt(() => JSON.parse(localStorage.getItem(TS_KEY) || '[]') as string[]) ?? [];
+
+function rememberFormat(url: string): void {
+    const host = hostOf(url);
+    const known = tsHosts();
+    const rest = known.filter((h) => h !== host);
+    const ts = /\.ts$/i.test(url);
+    if (!ts) goodHls.add(host);
+    const next = ts && !goodHls.has(host) ? [...rest, host] : ts ? known : rest;
+    if (next.join() !== known.join())
+        attempt(() => localStorage.setItem(TS_KEY, JSON.stringify(next)));
+}
+
+const otherFormat = (url: string) =>
+    /\.m3u8$/i.test(url) ? url.replace(/\.m3u8$/i, '.ts') : url.replace(/\.ts$/i, '.m3u8');
+
+/** Cambia la dirección del <video> sin perder los avisos que escucha la página. */
+function setSource(el: HTMLVideoElement, url: string): void {
+    const source = el.querySelector('source');
+    if (!source) {
+        el.src = url;
+        return;
+    }
+    source.src = url;
+    // Con el tipo de .ts puesto, algunas teles ni lo intentan: que lo miren ellas.
+    if (/\.m3u8$/i.test(url)) source.type = 'application/vnd.apple.mpegurl';
+    else source.removeAttribute('type');
+}
+
+/** Un canal que no arranca: el siguiente modo. false = ya no quedan. */
+function nextWay(el: HTMLVideoElement): boolean {
+    const url = live.url;
+    if (live.stage === 0 && /\.(m3u8|ts)$/i.test(url)) {
+        live.stage = 1;
+        live.url = otherFormat(url);
+        live.since = Date.now();
+        setSource(el, live.url);
+        el.load();
+        el.play().catch(nothing);
+        console.warn('[zenit] El canal no arranca: pruebo el otro formato');
+        return true;
+    }
+    if (live.stage < 2 && canWiden(live.item)) {
+        live.stage = 2;
+        openWide(el, live.item);
+        return true;
+    }
+    live.stage = 3;
+    return false;
+}
+
+function canWiden(url: string): boolean {
+    return !!url && !!avplay() && !refused.has(url) && isProviderUrl(url);
+}
 
 function liveUrl(el: HTMLVideoElement): string {
     const url = el.querySelector('source')?.src || el.getAttribute('src') || '';
@@ -546,7 +628,8 @@ function framesOf(el: HTMLVideoElement): number {
 function watchLive(el: HTMLVideoElement): void {
     const url = liveUrl(el);
     const now = Date.now();
-    if (url !== live.url) Object.assign(live, { url, played: false, tries: 0, busy: false });
+    if (url !== live.url)
+        Object.assign(live, { url, played: false, tries: 0, busy: false, since: Date.now() });
     if (!url || live.busy) return;
     if (el.paused || document.hidden) {
         live.moved = live.drawn = live.since = now;
@@ -555,7 +638,11 @@ function watchLive(el: HTMLVideoElement): void {
     const time = el.currentTime;
     const frames = framesOf(el);
     if (!live.played) {
-        if (!(el.readyState > 2 && time > 0)) return;
+        if (!(el.readyState > 2 && time > 0)) {
+            if (el.readyState < 2 && live.stage < 3 && now - live.since > START_MS) nextWay(el);
+            return;
+        }
+        rememberFormat(url);
         Object.assign(live, { played: true, time, frames, moved: now, drawn: now, since: now });
         return;
     }
@@ -580,9 +667,7 @@ async function reopenLive(el: HTMLVideoElement, why: string): Promise<void> {
         return; // ya se ve otra cosa o está en pausa
     }
     const next = other ? tvRewrite(url) : url;
-    const source = el.querySelector('source');
-    if (source) source.src = next;
-    else el.src = next;
+    setSource(el, next);
     const now = Date.now();
     Object.assign(live, { url: next, time: 0, frames: 0, moved: now, drawn: now, since: now, busy: false });
     el.load();
@@ -595,7 +680,13 @@ function onCut(event: Event): void {
     const el = page();
     const target = event.target as Node | null;
     if (!el || !(target === el || target?.parentNode === el)) return;
-    if (!live.played || !live.url || liveUrl(el) !== live.url || live.tries > 2) return;
+    if (!liveUrl(el) || live.tries > 2) return;
+    if (liveUrl(el) !== live.url)
+        Object.assign(live, { url: liveUrl(el), played: false, tries: 0, busy: false });
+    if (!live.played) {
+        if (event.type === 'error' && nextWay(el)) event.stopImmediatePropagation();
+        return;
+    }
     event.stopImmediatePropagation();
     if (!live.busy) void reopenLive(el, event.type);
 }
@@ -608,8 +699,26 @@ function wantsAvPlay(kind: string, url: string): boolean {
     return kind === 'live' ? wide.has(url) : /\/(movie|series)\//i.test(url);
 }
 
+/** El vídeo de ahora va por AVPlay y no por el <video>. */
+let native = false;
+
+/** Vuelve a abrir este canal con AVPlay (y las próximas veces también). */
+function openWide(el: HTMLVideoElement, url: string): void {
+    wide.add(url);
+    // Primero se suelta el canal: la lista solo deja ver una cosa a la vez.
+    el.pause();
+    el.removeAttribute('src');
+    el.querySelectorAll('source').forEach((source) => source.remove());
+    el.load();
+    adoptVideo(el);
+    native = true;
+    openingVideo(url, live.id);
+    el.src = url;
+    el.load();
+    void el.play();
+}
+
 export function installWebTvVideo(samsung: boolean): void {
-    let native = false;
     setVideoSink((op, data) => {
         if (op === 'rect') {
             rect = { ...rect, x: 0, y: 0, ...(data as Partial<typeof rect>) };
@@ -630,23 +739,12 @@ export function installWebTvVideo(samsung: boolean): void {
         },
         search: () => {
             const el = page();
-            const url = el?.querySelector('source')?.src || el?.getAttribute('src') || '';
-            if (native || !el || !/\/live\//i.test(url) || htmlAudio(el).length > 1) return null;
-            if (!avplay() || refused.has(url) || !isProviderUrl(url)) return null;
+            const url = live.item;
+            if (native || !el || !liveUrl(el) || htmlAudio(el).length > 1 || !canWiden(url)) return null;
             return () => {
-                wide.add(url);
                 showAudio = true;
                 netToast('Buscando otros audios…', 4000);
-                // Primero se suelta el canal: la lista solo deja ver una cosa a la vez.
-                el.pause();
-                el.removeAttribute('src');
-                el.querySelectorAll('source').forEach((source) => source.remove());
-                el.load();
-                adoptVideo(el);
-                native = true;
-                el.src = url;
-                el.load();
-                void el.play();
+                openWide(el, url);
             };
         },
     });
@@ -661,6 +759,25 @@ export function installWebTvVideo(samsung: boolean): void {
                 native = true;
             } else if (native) releaseVideo();
             openingVideo(url, id);
+            const channel = kind === 'live' && /\/live\//i.test(url);
+            Object.assign(live, { url: '', item: channel ? url : '', id, stage: 0, played: false });
+            if (el && !native && channel) {
+                // Al cambiar de formato, el primer intento «falla»: que no salga un aviso.
+                el.play = () => {
+                    delete (el as unknown as { play?: unknown }).play;
+                    return el.play().catch((error) => {
+                        if (live.item !== url || live.stage < 1 || live.stage > 2) throw error;
+                    });
+                };
+            }
+            if (el && !native && channel && tsHosts().includes(hostOf(url))) {
+                // Se cambia justo antes de cargar, para no pedir el canal dos veces.
+                el.load = () => {
+                    delete (el as unknown as { load?: unknown }).load;
+                    if (liveUrl(el)) setSource(el, liveUrl(el).replace(/\.m3u8$/i, '.ts'));
+                    el.load();
+                };
+            }
         },
     };
     document.addEventListener('playing', () => !native && watchLg(), true);
