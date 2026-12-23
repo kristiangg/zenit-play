@@ -6,10 +6,13 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // Safari suele probar antes con https: se le manda a http una sola vez. Si aun así
-    // insiste, la página lo dice (así sabemos que en ese iPhone no se puede).
-    if (url.protocol === "https:" && url.pathname === "/" && !url.searchParams.has("h"))
-      return new Response(null, { status: 302, headers: { location: `http://${url.host}/?h=1`, "cache-control": "no-store" } });
+    // Safari cambia http por https por su cuenta. Solo vuelve a http si https falla o le devuelve a la
+    // MISMA dirección en http (lo toma por un bucle y deja de insistir). Por eso aquí nunca se sirve nada
+    // por https: si se sirviera, la app abierta desde la pantalla de inicio se quedaría en https.
+    if (url.protocol === "https:") {
+      url.protocol = "http:";
+      return new Response(null, { status: 302, headers: { location: url.href, "cache-control": "no-store" } });
+    }
     const reply = await env.ASSETS.fetch(request);
     const headers = new Headers(reply.headers);
     headers.set("cache-control", "no-cache");
