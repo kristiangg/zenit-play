@@ -137,6 +137,11 @@ function watchVideoJs(player: VjsPlayer): void {
         clear();
         const t = player.currentTime() || 0;
         const live = !Number.isFinite(player.duration());
+        // Si el canal se vuelve a pedir en .ts (zenit-live-ts.ts), este reproductor se quita enseguida.
+        if (player.error()) {
+            await new Promise((resolve) => setTimeout(resolve, 150));
+            if (player.isDisposed?.()) return;
+        }
         toast('Reconectando…');
         const next = await serverTrouble(src);
         busy = false;

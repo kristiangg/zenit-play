@@ -4,6 +4,10 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+- 📺 Arreglado: con algunas cuentas no se veían los canales de televisión en el móvil y la tablet Android (las películas y series sí). El mismo arreglo está en Mac y Windows.
+
+## Compilación 52
+
 - [tele] 🎬 Si una película o serie falla en algún aparato (por ejemplo, en algunos TV Box), Zenit Play lo intenta otra vez sola en un modo más compatible y, si tampoco puede, la abre en VLC si lo tienes instalado.
 - [tele] ℹ️ Cuando algo no se puede ver, el aviso enseña un código. Si nos lo mandas, sabremos qué ha pasado.
 

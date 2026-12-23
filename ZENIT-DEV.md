@@ -204,6 +204,18 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   pide antes los primeros bytes (`ZenitVideo.served`) y, si el servidor no lo da, contesta null y queda el panel con botones.
   La prueba «keeps web recovery after Media3…» de IPTVnator falla a propósito: ese caso ahora pasa solo.
 
+### Canales: HLS o TS (23-12-2026)
+
+El «proveedor 2» anuncia `m3u8` y `ts`, pero al pedir `/live/…/ID.m3u8` redirige (302) y manda el vídeo en TS, no una lista HLS
+(comprobado con su cuenta, H264 + AAC); con `.ts` va directo y con `Access-Control-Allow-Origin: *`. La tele siempre pide los
+canales en `.ts` (`playableUrl`), así que no le afecta. La interfaz de Mac/Windows/móvil Android pide `.m3u8`: salía «El reproductor
+del navegador reportó un error de reproducción» y el reproductor integrado del móvil también fallaba. Películas y series no usan esto.
+Arreglo (`zenit-live-ts.ts` + `WebPlayerLiveAutoFormat` de IPTVnator): si un canal NO ha llegado a arrancar en HLS, se pide una vez en
+`.ts`; el que arranca en HLS (proveedor 1) sigue igual. A partir de ahí «Abrir en el reproductor integrado» también usa el `.ts`. No
+se recuerda entre canales: cada uno prueba antes el HLS. El MPV integrado no pasa por aquí. Probado en Chrome con la app del móvil
+simulada y dos proveedores falsos; sin probar en aparato ni en Mac/Windows. Para mirar cómo da los canales un proveedor:
+`probar-canales.mjs` (carpeta `pruebas/` de los archivos del proyecto; no enseña ni guarda la cuenta en el resultado).
+
 ## Pendiente
 
 Por hacer (cuando el dueño avise, no antes):
