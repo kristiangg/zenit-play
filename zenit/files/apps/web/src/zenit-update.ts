@@ -93,8 +93,9 @@ export async function newsSinceLastOpen(
 }
 
 const SNOOZE_KEY = 'zenit.update.snooze';
-// El aviso sale solo como mucho una vez cada 24 h, aunque haya varias versiones
-// nuevas ese día («Buscar actualizaciones» siempre mira al momento).
+// «Más tarde» calla el aviso 24 h, aunque haya varias versiones nuevas ese día
+// («Buscar actualizaciones» siempre mira al momento). Cerrar la app sin contestar
+// no cuenta: el aviso vuelve a salir al abrirla.
 const SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 export function currentBuild(): number {
@@ -112,14 +113,11 @@ export async function checkForUpdate(
     const build = Number(info?.build);
     if (!info || !Number.isFinite(build) || build <= ZENIT_BUILD) return null;
     const urgent = Number(info.urgent) > ZENIT_BUILD;
-    if (!ignoreSnooze && !urgent) {
-        if (isSnoozed(build)) return null;
-        snoozeUpdate(build); // ya se ha avisado: hasta dentro de 24 h, nada
-    }
+    if (!ignoreSnooze && !urgent && isSnoozed(build)) return null;
     return { ...info, build };
 }
 
-/** ¿Se avisó (o pulsaron «Más tarde») hace menos de 24 h? Vale para cualquier versión. */
+/** ¿Pulsaron «Más tarde» hace menos de 24 h? Vale para cualquier versión. */
 function isSnoozed(_build: number): boolean {
     try {
         const saved = JSON.parse(localStorage.getItem(SNOOZE_KEY) || 'null') as {
@@ -207,7 +205,10 @@ export async function desktopUpdateCheck({ manual = false } = {}): Promise<boole
         if (manual) toast(`Tienes la última versión (compilación ${ZENIT_BUILD}).`);
         return false;
     }
-    document.getElementById('zenit-update')?.remove();
+    const shown = document.getElementById('zenit-update');
+    // Ya está puesto (quizá descargando): la comprobación automática no lo toca.
+    if (shown && !manual) return true;
+    shown?.remove();
     const box = document.createElement('div');
     box.id = 'zenit-update';
     box.setAttribute(
