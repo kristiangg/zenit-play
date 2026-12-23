@@ -264,6 +264,12 @@ Por hacer (cuando el dueño avise, no antes):
   El menú de Audio dice abajo con qué reproductor va y cuántas pistas ve: quitarlo cuando esté confirmado.
   Probado solo con AVPlay y LG simulados en Chrome. FALTA confirmar en la Samsung del dueño que AVPlay está disponible
   entrando por Media Station X, y después cambiar en la guía «no se puede elegir el audio y los subtítulos».
+  Resultado en su Samsung (compilación 57, fotos del 23-12): el audio se elige bien con `audioTracks` (español = «esa»), pero
+  entrando por Media Station X **no hay AVPlay**, así que no salían subtítulos. Plan B (`zenit-mkv-subs.ts`): se leen del
+  propio .mkv con peticiones `Range` de ~2 KB por frase, usando el índice (Cues); también dice cuáles son forzados. Solo
+  empieza al abrir el menú Subtítulos. Necesita que el servidor dé CORS y trozos (206) en `/movie/` y `/series/`, y que
+  deje pedirlos mientras se ve: SIN comprobar; el menú enseña abajo lo que ha pasado. No vale para .mp4 ni subtítulos de
+  imagen. `publish.mjs --teles` pide AVPlay al cargar la página, por si así la tele sí lo da.
   **Canales que se quedan parados** (visto por el dueño en su Samsung con la compilación 55; en Android no pasa porque ya
   se vigilaba): `watchLive` en `zenit-webtv-video.ts` vuelve a abrir el canal si la hora o los fotogramas no avanzan en
   8 s (luego 16, 32 y 60), o si el directo «acaba» o falla tras haberse visto; también mira si se ha caído el servidor.

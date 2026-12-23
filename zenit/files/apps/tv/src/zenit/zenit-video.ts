@@ -688,7 +688,7 @@ const LANGUAGES: Record<string, string> = {
     glg: 'Gallego', eus: 'Euskera', baq: 'Euskera', eng: 'Inglés', en: 'Inglés',
     fra: 'Francés', fre: 'Francés', fr: 'Francés', deu: 'Alemán', ger: 'Alemán',
     de: 'Alemán', ita: 'Italiano', it: 'Italiano', por: 'Portugués', pt: 'Portugués',
-    und: 'Sin idioma', mul: 'Varios idiomas',
+    und: 'Sin idioma', mul: 'Varios idiomas', esa: 'Español', esl: 'Español',
 };
 
 function audioName(t: AudioTrack, n: number): string {
@@ -707,7 +707,7 @@ function audioName(t: AudioTrack, n: number): string {
 /** Samsung y LG (zenit-webtv-video.ts): pistas del <video> y avisos. */
 interface WebTvHooks {
     /** Vuelve a mirar las pistas del vídeo que se está viendo. */
-    tracks(): void;
+    tracks(kind: 'audio' | 'subs'): void;
     /** Con qué se está viendo: para saber qué pasa si faltan pistas. */
     note(): string;
     released(): void;
@@ -718,7 +718,11 @@ let hooks: WebTvHooks | undefined;
 
 export function setTracks(audio: AudioTrack[], subs: SubTrack[]): void {
     const now = JSON.stringify([audio, subs]);
-    if (now === JSON.stringify([st.audio, st.subs])) return;
+    if (now === JSON.stringify([st.audio, st.subs])) {
+        const note = audioDialog?.body.querySelector('.zenit-tracks-note');
+        if (note) note.textContent = tracksNote();
+        return;
+    }
     st.audio = audio;
     st.subs = subs;
     refreshAudioDialog();
@@ -729,7 +733,7 @@ let audioDialog: { body: HTMLElement; close: () => void; kind: 'audio' | 'subs' 
 function subName(t: SubTrack, n: number): string {
     const code = (t.language ?? '').trim().toLowerCase();
     const label = (t.label ?? '').trim();
-    const lang = LANGUAGES[code] ?? (code && code !== 'und' ? code : '');
+    const lang = LANGUAGES[code] ?? LANGUAGES[code.split('-')[0]] ?? (code && code !== 'und' ? code : '');
     let name = label || lang || `Subtítulos ${n}`;
     if (label && lang && !label.toLowerCase().includes(lang.toLowerCase())) name = `${lang} · ${label}`;
     if (t.forced) name += ' (forzados)';
@@ -795,10 +799,13 @@ function refreshAudioDialog(): void {
         if (searching || !body.contains(document.activeElement)) b.focus();
     }
     const p = document.createElement('p');
-    p.className = 'muted';
-    p.textContent = `${hooks.note()} · audios: ${st.audio.length} · subtítulos: ${st.subs.length}`;
+    p.className = 'muted zenit-tracks-note';
+    p.textContent = tracksNote();
     audioDialog.body.append(p);
 }
+
+const tracksNote = () =>
+    `audios: ${st.audio.length} · subtítulos: ${st.subs.length} · ${hooks?.note()}`;
 
 function fillAudioDialog({ body, close, kind }: NonNullable<typeof audioDialog>): void {
     if (kind === 'subs') {
@@ -870,7 +877,7 @@ export function openAudio(kind: 'audio' | 'subs' = 'audio'): void {
         event.stopImmediatePropagation();
         close();
     };
-    const watching = hooks && setInterval(hooks.tracks, 1000);
+    const watching = hooks && setInterval(() => hooks?.tracks(kind), 1000);
     const close = () => {
         clearInterval(watching);
         document.removeEventListener('keydown', onKey, true);
@@ -881,7 +888,7 @@ export function openAudio(kind: 'audio' | 'subs' = 'audio'): void {
     document.addEventListener('keydown', onKey, true);
     closeButton.addEventListener('click', close);
     audioDialog = { body, close, kind };
-    hooks?.tracks();
+    hooks?.tracks(kind);
     refreshAudioDialog();
     if (!body.contains(document.activeElement)) closeButton.focus();
 }

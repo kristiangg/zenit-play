@@ -7,6 +7,8 @@
  *   (zenit-video.ts): la página manda órdenes y el vídeo va detrás. Los
  *   subtítulos los pinta la página, con el tamaño y color de Ajustes. Si AVPlay
  *   no está o no puede con un vídeo, se sigue con el <video> de siempre.
+ * - Si AVPlay no está (entrando por Media Station X la tele puede no darlo), los
+ *   subtítulos de un .mkv se leen del propio fichero (zenit-mkv-subs.ts).
  * - Directo y «lo emitido», y todo en LG: el <video> de siempre. El audio se
  *   elige con audioTracks y en LG también se pregunta a su servicio de vídeo.
  * - Samsung, canales con varios audios (fútbol con la radio): en .m3u8 la tele
@@ -14,6 +16,8 @@
  *   .ts con AVPlay; los demás canales siguen como siempre.
  */
 import { isProviderUrl, netToast, serverTrouble, tvRewrite } from './zenit-failover';
+import { MkvSubtitles } from './zenit-mkv-subs';
+import type { MkvTrack } from './zenit-mkv-subs';
 import {
     adoptVideo,
     nativeEvent,
@@ -76,7 +80,7 @@ function attempt<T>(run: () => T): T | undefined {
 }
 
 const SHORT: Record<string, string> = {
-    spa: 'es', esp: 'es', eng: 'en', fra: 'fr', fre: 'fr', ita: 'it',
+    spa: 'es', esp: 'es', esa: 'es', esl: 'es', eng: 'en', fra: 'fr', fre: 'fr', ita: 'it',
     por: 'pt', deu: 'de', ger: 'de', cat: 'ca',
 };
 function lang(code?: string | null): string {
@@ -122,6 +126,15 @@ const wide = new Set<string>();
 let showAudio = false;
 
 const avplay = () => tv().webapis?.avplay;
+
+/** Qué da la tele a esta página, para el aviso del menú (mientras se prueba). */
+let asked = 'no pedido';
+function probe(): string {
+    const w = window as unknown as { tizen?: object; webapis?: object };
+    const version = /Tizen (\d+(\.\d+)?)/.exec(navigator.userAgent)?.[1] ?? '?';
+    const has = (value?: object) => (value ? Object.keys(value).length || 'sí' : 'no');
+    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${window.top === window ? '' : ', dentro de otra'}`;
+}
 
 function report(type: string, more: Record<string, unknown> = {}): void {
     nativeEvent({ type, url: av.url, ...more });
@@ -493,7 +506,14 @@ function pageAudio(index: number): void {
 }
 
 function pageSubs(index: number): void {
-    if (!lg.subs.length) return;
+    if (!lg.subs.length) {
+        file.on = readable()[index];
+        file.shown = '';
+        file.failures = 0;
+        showSub('');
+        pageTracks();
+        return;
+    }
     lg.subOn = index;
     if (index >= 0) luna('selectTrack', { mediaId: lg.id, type: 'text', index });
     luna('setSubtitleEnable', { mediaId: lg.id, enable: index >= 0 });
@@ -509,14 +529,129 @@ function pageTracks(): void {
           }));
     setTracks(
         audio.map((t, i) => ({ supported: true, group: 0, track: i, ...t })),
-        lg.subs.map((t, i) => ({
-            group: 0,
-            track: i,
-            language: t.language,
-            selected: i === lg.subOn,
-            supported: true,
-        }))
+        lg.subs.length
+            ? lg.subs.map((t, i) => ({
+                  group: 0,
+                  track: i,
+                  language: t.language,
+                  selected: i === lg.subOn,
+                  supported: true,
+              }))
+            : readable().map((t, i) => ({
+                  group: 0,
+                  track: i,
+                  language: t.language,
+                  label: t.name,
+                  codec: t.codec,
+                  forced: t.forced,
+                  selected: t === file.on,
+                  supported: true,
+              }))
     );
+}
+
+// --------------------------------------------- subtítulos leídos del fichero
+
+const file = {
+    url: '',
+    /** Cambia con cada película: lo que llegue de otra no cuenta. */
+    turn: 0,
+    mkv: undefined as MkvSubtitles | undefined,
+    on: undefined as MkvTrack | undefined,
+    shown: '',
+    loading: false,
+    failures: 0,
+    note: '',
+};
+const readable = () => file.mkv?.tracks.filter((t) => t.readable) ?? [];
+
+function resetFile(url: string): void {
+    file.turn += 1;
+    Object.assign(file, { url, mkv: undefined, on: undefined, shown: '', loading: false, failures: 0, note: '' });
+    showSub('');
+}
+
+/** Un trozo del fichero. Nunca se baja entero: si el servidor no da trozos, se deja. */
+async function readPart(url: string, from: number, length: number): Promise<Uint8Array> {
+    const stop = typeof AbortController === 'function' ? new AbortController() : undefined;
+    const timer = setTimeout(() => stop?.abort(), 15_000);
+    try {
+        const answer = await fetch(url, {
+            headers: { Range: `bytes=${from}-${from + length - 1}` },
+            signal: stop?.signal,
+        });
+        if (answer.status !== 206) {
+            stop?.abort();
+            throw new Error(`respuesta ${answer.status}`);
+        }
+        return new Uint8Array(await answer.arrayBuffer());
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Mira qué subtítulos trae la película. Solo al abrir el menú de subtítulos. */
+function searchFile(): void {
+    const { url, turn } = file;
+    if (!url || file.note || lg.subs.length) return;
+    file.note = 'mirando el fichero…';
+    MkvSubtitles.open((from, length) => readPart(url, from, length))
+        .then((mkv) => {
+            if (turn !== file.turn) return;
+            file.mkv = mkv;
+            const all = mkv.tracks.map((t) => t.codec.replace('S_', '') + (t.readable ? '' : ' no'));
+            file.note = `mkv: ${all.join(', ') || 'sin subtítulos'}`;
+        })
+        .catch((error: Error) => {
+            if (turn === file.turn) file.note = `fichero: ${error.message || error.name}`;
+        })
+        .then(() => turn === file.turn && pageTracks());
+}
+
+/** Pone la frase que toca y va pidiendo las del minuto siguiente, de una en una. */
+function fileSubs(el: HTMLVideoElement): void {
+    const { on, mkv, turn } = file;
+    if (!on || !mkv) return;
+    const now = el.currentTime * 1000;
+    const text = on.cues
+        .filter((c) => c.text && c.start <= now && c.end > now)
+        .map((c) => c.text)
+        .join('\n');
+    if (text) placePage();
+    if (text !== file.shown) {
+        file.shown = text;
+        showSub(text);
+    }
+    if (file.loading || file.failures > 4 || el.seeking) return;
+    file.loading = true;
+    mkv.loadNext(on, now - 8_000, now + 60_000)
+        .then((more) => {
+            file.failures = 0;
+            return more ? 100 : 1000;
+        })
+        .catch((error: Error) => {
+            file.failures += 1;
+            if (turn === file.turn) file.note += ` · ${error.message}`;
+            return 3000;
+        })
+        .then((wait) => setTimeout(() => turn === file.turn && (file.loading = false), wait));
+}
+
+/** Dónde está el <video> en la página, para poner debajo los subtítulos. */
+function placePage(): void {
+    const box = page()?.getBoundingClientRect();
+    if (box) rect = { x: box.left, y: box.top, w: box.width, h: box.height, vw: innerWidth };
+    placeSubs();
+}
+
+/** Samsung, película con el <video>: el idioma de audio de Ajustes, si lo trae. */
+function preferAudio(): void {
+    const want = subsPrefs().audioLang;
+    const tracks = htmlAudio(page());
+    if (!want || tracks.length < 2) return;
+    const langs = tracks.map((t) => lang(t.language));
+    const now = tracks.map((t) => t.enabled).indexOf(true);
+    if (langs[now] !== want && langs.indexOf(want) >= 0) pageAudio(langs.indexOf(want));
 }
 
 // ------------------------------------------------------- canales parados
@@ -729,11 +864,15 @@ export function installWebTvVideo(samsung: boolean): void {
         else if (op === 'subtitles') pageSubs(data.off ? -1 : Number(data.track));
     });
     startNativeVideo({
-        tracks: () => {
-            if (!native) pageTracks();
+        tracks: (kind) => {
+            if (native) return;
+            if (kind === 'subs') searchFile();
+            pageTracks();
         },
         note: () =>
-            native && av.url ? 'Reproductor de la tele' : `Reproductor normal${avplay() ? '' : ' (sin AVPlay)'}`,
+            native && av.url
+                ? 'Reproductor de la tele'
+                : `Reproductor normal (${samsung ? probe() : 'LG'})${file.note ? ` · ${file.note}` : ''}`,
         released: () => {
             native = false;
         },
@@ -760,6 +899,7 @@ export function installWebTvVideo(samsung: boolean): void {
             } else if (native) releaseVideo();
             openingVideo(url, id);
             const channel = kind === 'live' && /\/live\//i.test(url);
+            resetFile(!native && /\/(movie|series)\//i.test(url) ? url : '');
             Object.assign(live, { url: '', item: channel ? url : '', id, stage: 0, played: false });
             if (el && !native && channel) {
                 // Al cambiar de formato, el primer intento «falla»: que no salga un aviso.
@@ -780,7 +920,21 @@ export function installWebTvVideo(samsung: boolean): void {
             }
         },
     };
-    document.addEventListener('playing', () => !native && watchLg(), true);
+    let heard = 0;
+    document.addEventListener(
+        'playing',
+        () => {
+            if (native) return;
+            watchLg();
+            if (samsung && file.url && heard !== file.turn) preferAudio();
+            heard = file.turn;
+        },
+        true
+    );
+    setInterval(() => {
+        const el = native ? null : page();
+        if (el && file.on) fileSubs(el);
+    }, 250);
     for (const name of ['error', 'ended'])
         document.addEventListener(name, (event) => !native && onCut(event), true);
     setInterval(() => {
@@ -793,20 +947,22 @@ export function installWebTvVideo(samsung: boolean): void {
             report('error', { message: 'parado' });
         } else av.alive = Date.now();
     }, 1000);
+    subsBox = document.createElement('div');
+    subsBox.id = 'zenit-tv-subs';
+    document.body.append(subsBox);
     if (!samsung) return;
 
     screen = document.createElement('object');
     screen.id = 'zenit-avplay';
     screen.setAttribute('type', 'application/avplayer');
-    subsBox = document.createElement('div');
-    subsBox.id = 'zenit-tv-subs';
     document.body.prepend(screen);
-    document.body.append(subsBox);
     place();
     if (!avplay()) {
         // Lo da la propia tele al pedir esta dirección especial; si no, error 404 y nada cambia.
         const script = document.createElement('script');
         script.src = '$WEBAPIS/webapis/webapis.js';
+        script.onload = () => (asked = 'cargado');
+        script.onerror = () => (asked = 'no está');
         document.head.append(script);
     }
     document.addEventListener('visibilitychange', () => {

@@ -19,7 +19,7 @@
  *   DROPBOX_ANDROID_NAME  nombre del .apk en Dropbox (por defecto Zenit-Play-Android.apk)
  *   ZENIT_PANEL_URL       por defecto https://zenit-play-app.pages.dev
  */
-import { readdirSync, readFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -246,6 +246,18 @@ if (process.argv[2] === '--teles') {
         .filter((f) => kinds[f.split('.').pop()])
         .sort((a, b) => Number(a === 'index.html') - Number(b === 'index.html'));
     if (!files.includes('index.html')) fail('No está compilada la interfaz de las teles.');
+    // Samsung: su reproductor (AVPlay) solo lo puede dar la propia tele, con esta dirección especial.
+    // Escrito al cargar la página, porque pedido después puede no hacer caso (zenit-webtv-video.ts).
+    const page = join(web, 'index.html');
+    writeFileSync(
+        page,
+        readFileSync(page, 'utf8')
+            .replace(/<title>.*?<\/title>/, '<title>Zenit Play</title>')
+            .replace(
+                '</title>',
+                `</title>\n        <script>if(/Tizen/.test(navigator.userAgent))document.write('<script src="$WEBAPIS/webapis/webapis.js"><\\/script>')</script>`
+            )
+    );
     for (const file of files) await r2Put(join(web, file), `teles/${file}`, kinds[file.split('.').pop()]);
     notice(`Publicada la compilación ${build} para teles Samsung y LG.`);
     process.exit(0);
