@@ -302,6 +302,8 @@ Por hacer (cuando el dueño avise, no antes):
   `[release:panel|panel:request:…]`. Caben 6 filas por página: con más, dos columnas, y primero el idioma de Ajustes.
   Si se cerraba y abría Media Station X antes de 45 s, salía «Volver a Zenit Play» un momento (seguía el aviso de
   `/msx/vuelvo`): desde la 64 el plugin lo quita al llegar (`/msx/listo`, hace falta publicar el Worker).
+  Bot de ayuda: guía `g:msx` (mismos pasos y fotos que la guía), `msx:s` (audio y subtítulos) y `msx:p` (problemas).
+  Si cambian los pasos, cambiarlos en los dos sitios.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

@@ -2308,9 +2308,24 @@ const GUIDES = {
     extra: [[["🔄 Cómo se actualiza Zenit Play", "g:zupd:0"]], [["😕 Sigue sin verse", "pr:o"]]],
     back: "pr:p",
   },
+  // Teles Samsung y LG: Zenit Play se abre desde Media Station X (gratis, en la tienda de la tele).
+  msx: {
+    steps: [
+      ["samsung-1-instalar", "⬇ <b>Instalar Zenit Play en una tele Samsung o LG</b>\n📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>\n\nSe abre desde una app gratis que se llama <b>Media Station X</b>. Se prepara <b>una sola vez</b>, en unos minutos. Las fotos son de una Samsung; en LG los pasos son los mismos.\n\n<b>1.</b> En la tienda de apps de la tele (en LG se llama <b>LG Content Store</b>) busca <b>Media Station X</b>, pulsa <b>Instalar</b> y luego <b>Abrir</b>."],
+      ["samsung-2-settings", "<b>2.</b> En el menú de la izquierda entra en <b>Settings</b> (son los ajustes; están en inglés)."],
+      ["samsung-3-validate-links", "<b>3.</b> Baja hasta <b>Validate Links</b> y pulsa <b>OK</b> en el mando."],
+      ["samsung-4-no", "<b>4.</b> Elige <b>No</b>. Así no te preguntará cada vez que la abras."],
+      ["samsung-5-setup", "<b>5.</b> Sube al primer cuadro, <b>Start Parameter</b>, ábrelo y pulsa <b>Setup</b>."],
+      ["samsung-6-direccion", "<b>6.</b> Escribe <b>verzenit.com</b>, sin espacios y sin nada más, y pulsa el <b>✓</b> de abajo a la derecha."],
+      ["samsung-7-yes", "<b>7.</b> Tiene que poner <b>Zenit Play</b>. Pulsa <b>Yes</b>."],
+      ["zenit-login", "<b>8.</b> Se abre Zenit Play. Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\n📺 <b>Los demás días</b> abre <b>Media Station X</b> y Zenit Play sale sola, con tu cuenta ya puesta. No hay que actualizar nada: siempre tienes la última versión."],
+    ],
+    extra: [[["💬 Cambiar el audio o poner subtítulos", "msx:s"]], [["😕 No me funciona", "msx:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
+    back: "ap:i:sl",
+  },
   zupd: {
     steps: [
-      ["zenit-actualizar", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nCuando te salga este aviso, pulsa <b>Actualizar ahora</b> (el botón amarillo), espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
+      ["zenit-actualizar", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n<i>En teles Samsung y LG no hace falta: se actualiza sola.</i>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nCuando te salga este aviso, pulsa <b>Actualizar ahora</b> (el botón amarillo), espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
       ["zenit-permiso", "<b>Solo la primera vez</b>, sale esta pantalla de <b>«Instalar aplicaciones desconocidas»</b>:\n\n1. Baja hasta <b>Zenit Play</b> y pulsa OK para activarlo (pasa a <b>Autorizadas</b>).\n2. Vuelve atrás con el mando ↩.\n3. La actualización sigue sola. Si no se abre el instalador, pulsa otra vez <b>Actualizar ahora</b> (o <b>Mi cuenta → Buscar actualizaciones</b>).\n\nLas siguientes veces ya no te lo pide. 🎉"],
     ],
     extra: [[["📖 Guía de Zenit Play", AYUDA_GUIA]]],
@@ -2327,6 +2342,8 @@ const IPTV_ONLY = "━━━━━━━━━━━━━━━\n📡 Aquí sol
 const P2_NOTE = "━━━━━━━━━━━━━━━\n🧩 <b>ESTAS SON APPS DE P2PTV</b>\nSolo funcionan con una cuenta de <b>P2PTV</b>.\nSi tu cuenta es de <b>IPTV</b> (Zenit Play, Ibérica o MaxPlayer), estas <b>no te van a funcionar</b>.\n━━━━━━━━━━━━━━━\n\n";
 const TWO_APPS = "━━━━━━━━━━━━━━━\n⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.\n━━━━━━━━━━━━━━━\n\n";
 const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
+// En Samsung y LG no se puede descargar ni grabar.
+const D_ZEN_TV = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… En estas teles es nueva y todavía no deja descargar ni grabar.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
 const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los aparatos (teles Samsung y LG, iPhone, Mac…). Ya incluida en tu servicio: no tienes que pagar nada.</i>";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
@@ -2366,6 +2383,7 @@ async function screen(env, id, origin) {
           [["🎬 Una película o serie no se ve", "pr:p"]],
           [["🔑 No me deja entrar", "pr:e"]],
           [["📥 No se instala (Error de análisis)", "pr:i"]],
+          [["📺 Zenit Play en tele Samsung o LG", "msx:p"]],
           [["🔄 Actualizar Zenit Play", "g:zupd:0"]],
           [["💬 Es otra cosa: hablar con nosotros", AYUDA_CONTACTO]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
@@ -2469,9 +2487,38 @@ async function screen(env, id, origin) {
     case "ap:i:sl":
       return {
         text:
-          "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY + "✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele." + D_MAX + "\n\n" +
-          "💡 Para tener <b>Zenit Play</b>, <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
-        rows: [[["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["🛒 ¿Qué TV Box me compro?", "co"]], [["⬅ Atrás", "in"], HOME_BTN]],
+          "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "").replace("\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.", "") +
+          "✅ <b>Zenit Play</b> · se abre desde <b>Media Station X</b>, una app gratis de la tienda de la tele" + D_ZEN_TV + "\n\n" +
+          "✅ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele" + D_MAX + "\n\n" +
+          "💡 Para tener <b>Ibérica</b> y <b>P2PTV</b>, o descargar y grabar con Zenit Play, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
+        rows: [
+          [["⬇ Cómo instalar Zenit Play (IPTV)", "g:msx:0"]],
+          [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
+          [["💬 Audio y subtítulos en Zenit Play", "msx:s"]],
+          [["😕 No me funciona Zenit Play", "msx:p"]],
+          [["🛒 ¿Qué TV Box me compro?", "co"]],
+          [["⬅ Atrás", "in"], HOME_BTN],
+        ],
+      };
+    case "msx:s":
+      return {
+        text:
+          "💬 <b>Audio y subtítulos de Zenit Play en una tele Samsung o LG</b>\n\n" +
+          "🔊 <b>Cambiar el audio</b>\nMientras ves la película o el capítulo, pulsa <b>🔊 Audio</b> y elige el idioma.\n\n" +
+          "💬 <b>Poner subtítulos</b>\n1. Pulsa <b>💬 Subtítulos</b>.\n2. En Samsung, pulsa <b>Ver con subtítulos</b>: en unos segundos sigue por donde ibas, en otro reproductor.\n3. Ahí, el <b>primer botón</b> cambia los subtítulos y el <b>segundo</b>, el audio.\n4. Para volver a Zenit Play, pulsa <b>Atrás</b> en el mando.\n\n" +
+          "<i>Solo salen los idiomas que trae cada película o serie.</i>",
+        rows: [[["⬇ Cómo instalar Zenit Play (IPTV)", "g:msx:0"]], [["⬅ Atrás", "ap:i:sl"], HOME_BTN]],
+      };
+    case "msx:p":
+      return {
+        text:
+          "😕 <b>Zenit Play no me funciona en mi tele Samsung o LG</b>\n\n" +
+          "🔗 <b>Sale «Link Validation»</b>\nPulsa <b>Continue</b> y entras igual. Para que no vuelva a salir, pon <b>Validate Links</b> en <b>No</b> (pasos 2 a 4 de la instalación).\n\n" +
+          "🚪 <b>Se abre Media Station X, pero no Zenit Play</b>\nMira que en <b>Settings → Start Parameter</b> la dirección esté bien, letra por letra: <b>verzenit.com</b> (pasos 5 a 7).\n\n" +
+          "♻ <b>Antes iba y ahora no sale</b>\nSi has borrado Media Station X o has restablecido la tele, hay que repetir los pasos.\n\n" +
+          "⏸ <b>Se corta o se queda parado</b>\nDesenchufa la tele y el router <b>2 minutos</b> y vuelve a probar.\n\n" +
+          "📲 Mientras tanto puedes entrar por <b>MaxPlayer</b>. Si sigue igual, escríbenos con una foto de la pantalla.",
+        rows: [[["⬇ Ver los pasos de la instalación", "g:msx:0"]], [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [CONTACT_BTN], [["⬅ Atrás", "ap:i:sl"], HOME_BTN]],
       };
     case "ap:i:an":
       return {
@@ -2582,6 +2629,7 @@ async function screen(env, id, origin) {
         rows: [
           [["📡 IPTV: ⭐ Zenit Play", "g:d-zen:0"]],
           [["📡 IPTV: Ibérica", "g:d-ibe:0"], ["📡 IPTV: MaxPlayer", "g:max:0"]],
+          [["📡 IPTV: Zenit Play en tele Samsung o LG", "g:msx:0"]],
           [["📡 IPTV: Zenit Play en Mac o Windows", "zpc"]],
           [["🧩 Apps de P2PTV", "ap:p"]],
           [["📱 No sé cuál me sirve", "in"], HOME_BTN],
@@ -2734,6 +2782,7 @@ const AYUDA_GUESS = [
   [/iphone|ipad|\bios\b|apple ?tv/, "ap:i:ap"],
   [/movil|telefono|tablet|celular/, "dv:an"],
   [/fire|amazon|tv ?box|android ?tv|google ?tv|xiaomi|chromecast|mi box/, "dv:tv"],
+  [/media ?station|verzenit/, "g:msx:0"],
   [/samsung|\blg\b|smart ?tv|televisi|\btele\b/, "ap:i:sl"],
   [/ordenador|\bpc\b|portatil|windows|\bmac\b|macbook|imac/, "ap:i:pc"],
   [/actualiz/, "g:zupd:0"],
