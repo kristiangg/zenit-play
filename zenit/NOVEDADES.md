@@ -2,7 +2,7 @@
 
 Lo que hay bajo «## Próxima versión
 
-## Próxima versión
+## Compilación 75
 
 - 📺 Zenit Play llega a las teles Samsung y LG. Los pasos, con fotos, están en la guía, en «Tele Samsung o LG».
 - 📱 Zenit Play llega al iPhone y al iPad. Se añade a la pantalla de inicio desde Safari, sin App Store. Los pasos están en la guía, en «iPhone o iPad».
