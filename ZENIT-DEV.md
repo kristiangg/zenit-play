@@ -221,6 +221,10 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   primer fallo sería del aparato (`doubtful`); el modo compatible la reabría al instante, el proveedor aún contaba la conexión anterior (la
   cuenta tiene una) y contestaba 2004, que tapaba el fallo de verdad y quitaba el paso a VLC. Ahora espera 1,5 s antes de reabrir (y 4 s la segunda vez) y, si tras un
   fallo del aparato el servidor sigue rechazando, va a VLC sin preguntar. El aviso enseña los dos: «(código 5001 y 2004-403)».
+  Con la 77 (23-12, 23:36): la de Harry Potter ya arranca; «The Chosen - Los tres reyes» da **2004-429**, «demasiadas peticiones». Media3 repite lo
+  que falla a 0, 1 y 2 s, y nuestros reintentos lo multiplicaban. `BusyPolicy` (solo películas y series, solo con 429) espera lo que diga
+  `Retry-After` (máx. 20 s por vez) o 3, 6 y 12 s sin cerrar el vídeo (evento `busy`: aviso y sin el reintento de los 20 s); si no basta, una vez
+  en otro servidor del proveedor y, si tampoco, aviso de esperar un minuto. El código lleva detrás los segundos que pidió: «(código 2004-429/60)».
 - `zenit-servers.ts`: un servidor puesto en el panel con «:80» no se reconocía en las direcciones de vídeo de la tele (`new URL()` quita el
   :80), así que no había reintento ni cambio de servidor. `plain()` los iguala.
 - Móvil/tablet Android (22-12-2026; antes solo estaba en la tele): reproduce el WebView, que no trae Dolby ni DTS. Si a los

@@ -2,6 +2,10 @@
 
 Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
+## Próxima versión
+
+- [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
+
 ## Compilación 77
 
 - [tele] 🎬 Menos películas y capítulos con «No se puede ver ahora mismo»: si el servidor rechaza uno, Zenit prueba solo otras formas de pedirlo antes de rendirse y, si a VLC sí se lo da, lo abre en VLC.

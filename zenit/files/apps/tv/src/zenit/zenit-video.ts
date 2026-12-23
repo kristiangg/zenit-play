@@ -43,6 +43,10 @@ interface NativeState {
     http?: number;
     /** Si antes ya había fallado por el aparato, con qué código. */
     device?: number;
+    /** Con 429 («demasiadas peticiones»): los segundos que pide esperar el servidor. */
+    retryAfter?: number;
+    /** 'busy': lo que Android va a esperar antes de pedirlo otra vez. */
+    waitMs?: number;
     /** 'external': otro reproductor instalado (VLC, MX Player…) que lo ha abierto. */
     app?: string;
     /** El aparato no puede con este vídeo: 'codec' (no arranca) o 'audio' (sin sonido). */
@@ -388,10 +392,14 @@ export function releaseVideo(): { element: HTMLVideoElement; src: string; paused
     return was;
 }
 
-/** « (código 5002)» o « (código 2004-403)» al final de un aviso, para saber qué ha fallado. */
-const codeText = (code?: number, http?: number, device?: number) =>
+type Failure = Pick<NativeState, 'code' | 'http' | 'device' | 'retryAfter'>;
+
+/** « (código 5002)» o « (código 5001 y 2004-429/30)» al final de un aviso, para saber qué ha fallado. */
+const codeText = ({ code, http, device, retryAfter }: Failure) =>
     code
-        ? ` (código ${device && device !== code ? `${device} y ` : ''}${code}${http ? `-${http}` : ''})`
+        ? ` (código ${device && device !== code ? `${device} y ` : ''}${code}${http ? `-${http}` : ''}${
+              retryAfter ? `/${retryAfter}` : ''
+          })`
         : '';
 
 /** Lo que cuenta el reproductor de Android (o el de la tele Samsung). */
@@ -485,6 +493,11 @@ export function nativeEvent(state: NativeState): void {
             clearStall();
             console.warn('[zenit] Segundo intento');
             break;
+        case 'busy':
+            // «Demasiadas peticiones»: Android espera y sigue solo; reabrirlo lo alargaría.
+            clearStall();
+            netToast('El servidor está ocupado. Espera un momento…', (state.waitMs ?? 5000) + 3000);
+            break;
         case 'external':
             // Este aparato no podía con el vídeo y se ha abierto en VLC / MX Player.
             clearStall();
@@ -509,7 +522,7 @@ export function nativeEvent(state: NativeState): void {
                 // Es el aparato, no el servidor: reintentar o cambiar de servidor no sirve.
                 clearStall();
                 netToast(
-                    `Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.${codeText(state.code, state.http, state.device)}`,
+                    `Este aparato no puede reproducir este vídeo. Instala VLC (gratis, en la tienda de apps) y se abrirá allí solo.${codeText(state)}`,
                     12000
                 );
                 st.error = { code: 4, message: state.message ?? 'error' };
@@ -517,7 +530,7 @@ export function nativeEvent(state: NativeState): void {
                 break;
             }
             if (canRecover()) {
-                void recover('error', state.code, state.http, state.device);
+                void recover('error', state);
                 break;
             }
             st.error = { code: 4, message: state.message ?? 'error' };
@@ -544,6 +557,7 @@ let playingSince = 0;
 let copyUrl = '';
 /** Direcciones de este vídeo que el servidor ya ha rechazado. */
 let refused: string[] = [];
+let deviceFailure: number | undefined;
 
 interface ListedMovie {
     kind: string;
@@ -594,6 +608,7 @@ function resetRecovery(): void {
     clearStall();
     copyUrl = '';
     refused = [];
+    deviceFailure = undefined;
     attempts = 0;
     recovering = false;
     playingSince = 0;
@@ -627,33 +642,42 @@ function canRecover(): boolean {
 
 async function recover(
     reason: 'error' | 'ended' | 'stall',
-    code?: number,
-    http?: number,
-    device?: number
+    failure: Failure = {}
 ): Promise<void> {
+    const { code, http } = failure;
+    // El primer fallo del aparato se recuerda aunque luego se pruebe otra dirección.
+    deviceFailure = failure.device ?? deviceFailure;
     const loaded = st.loadedUrl;
     const failed = expected;
     const live = isLive(loaded);
+    const busy = http === 429 && !live;
     const at = st.time;
     recovering = true;
     attempts += 1;
     playingSince = 0;
     clearStall();
     netToast('Reconectando…', 8000);
-    const next = await serverTrouble(failed);
-    const copy = !next && !live && http ? await currentCopy(loaded) : null;
+    // Un servidor ocupado responde: ni se comprueba ni se busca nada en él.
+    const next = busy ? null : await serverTrouble(failed);
+    const copy = !next && !busy && !live && http ? await currentCopy(loaded) : null;
     recovering = false;
     if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
     if (copy) copyUrl = copy;
     // Rechazada dos veces: el mismo vídeo en otro servidor del proveedor.
     if (http && !live) refused.push(failed);
     const elsewhere =
-        http && !live && !next && !copy && attempts === 2
+        http && !live && !next && !copy && attempts === (busy ? 1 : 2)
             ? onOtherServers(failed).find((url) => !refused.includes(url))
             : undefined;
-    if (!copy && !next && !elsewhere && reason === 'error' && attempts > 1) {
+    if (!copy && !next && !elsewhere && reason === 'error' && (attempts > 1 || busy)) {
         // El servidor responde: es este canal o película. Se avisa como siempre.
-        netToast(`No se puede ver ahora mismo${codeText(code, http, device)}`, code ? 8000 : 3000);
+        const text = codeText({ ...failure, device: deviceFailure });
+        netToast(
+            busy
+                ? `El servidor está ocupado ahora mismo. Espera un minuto y pulsa Reintentar${text}`
+                : `No se puede ver ahora mismo${text}`,
+            code ? 8000 : 3000
+        );
         st.error = { code: 4, message: 'error' };
         fire('error');
         return;

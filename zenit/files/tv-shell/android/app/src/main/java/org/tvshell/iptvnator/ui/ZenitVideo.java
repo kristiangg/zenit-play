@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.audio.AudioOffloadSupport;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -176,6 +177,7 @@ final class ZenitVideo {
         started = false;
         lastCode = 0;
         lastHttp = 0;
+        lastRetryAfter = 0;
         audioChecked = false;
         // Lo que ya falló así en este aparato se vuelve a abrir en modo compatible.
         final boolean safe = target.equals(safeTried);
@@ -202,9 +204,11 @@ final class ZenitVideo {
             .setTargetBufferBytes((safe ? 48 : 160) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build();
+        final DefaultMediaSourceFactory sources = new DefaultMediaSourceFactory(dataSource);
+        if (!local && !live) sources.setLoadErrorHandlingPolicy(new BusyPolicy(target));
         player = new ExoPlayer.Builder(activity, renderers)
             .setLoadControl(loadControl)
-            .setMediaSourceFactory(new DefaultMediaSourceFactory(dataSource))
+            .setMediaSourceFactory(sources)
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .setUsePlatformDiagnostics(false)
@@ -397,13 +401,78 @@ final class ZenitVideo {
     /** Lo que contestó el servidor en el último fallo (403, 404…); 0 si no fue eso. */
     private int lastHttp;
 
-    private static int httpStatus(Throwable error) {
+    /** «Demasiadas peticiones»: el servidor pide que se espere. */
+    private static final int HTTP_BUSY = 429;
+    private static final long[] BUSY_WAITS_MS = { 3_000, 6_000, 12_000 };
+    private static final int BUSY_MAX_WAIT_S = 20;
+    /** Segundos que pidió esperar el servidor (Retry-After) la última vez; 0 si no lo dijo. */
+    private volatile int lastRetryAfter;
+
+    private static HttpDataSource.InvalidResponseCodeException httpError(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t instanceof HttpDataSource.InvalidResponseCodeException) {
-                return ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+                return (HttpDataSource.InvalidResponseCodeException) t;
+            }
+        }
+        return null;
+    }
+
+    private static int httpStatus(Throwable error) {
+        HttpDataSource.InvalidResponseCodeException http = httpError(error);
+        return http == null ? 0 : http.responseCode;
+    }
+
+    /** Segundos de la cabecera Retry-After; 0 si no viene o es una fecha. */
+    static int retryAfter(Map<String, List<String>> headers) {
+        if (headers == null) return 0;
+        for (Map.Entry<String, List<String>> header : headers.entrySet()) {
+            if (!"Retry-After".equalsIgnoreCase(header.getKey())
+                || header.getValue() == null || header.getValue().isEmpty()) continue;
+            try {
+                return Math.max(0, Integer.parseInt(header.getValue().get(0).trim()));
+            } catch (NumberFormatException e) {
+                return 0;
             }
         }
         return 0;
+    }
+
+    /** Cuánto esperar tras el fallo número errorCount (1, 2, 3…) de «demasiadas peticiones». */
+    static long busyWaitMs(int errorCount, int retryAfter) {
+        if (retryAfter > 0) return Math.min(retryAfter, BUSY_MAX_WAIT_S) * 1000L;
+        return BUSY_WAITS_MS[Math.min(Math.max(errorCount, 1), BUSY_WAITS_MS.length) - 1];
+    }
+
+    /**
+     * Media3 repite lo que falla enseguida (a 0, 1 y 2 s). Con un servidor que
+     * contesta «demasiadas peticiones» eso lo alarga: se espera lo que pida, o
+     * 3, 6 y 12 s, sin cerrar el vídeo. Los demás fallos, como siempre.
+     */
+    private final class BusyPolicy extends DefaultLoadErrorHandlingPolicy {
+        private final String target;
+
+        BusyPolicy(String target) {
+            this.target = target;
+        }
+
+        @Override
+        public long getRetryDelayMsFor(LoadErrorInfo info) {
+            HttpDataSource.InvalidResponseCodeException http = httpError(info.exception);
+            if (http == null || http.responseCode != HTTP_BUSY) return super.getRetryDelayMsFor(info);
+            final int asked = retryAfter(http.headerFields);
+            final long wait = busyWaitMs(info.errorCount, asked);
+            final boolean last = info.errorCount > BUSY_WAITS_MS.length;
+            handler.post(() -> {
+                if (released || !target.equals(url)) return;
+                lastRetryAfter = asked;
+                if (last) return; // Media3 se rinde: llega onPlayerError
+                if (player != null && player.isPlaying()) return; // sigue con lo ya descargado
+                Map<String, Object> extra = new LinkedHashMap<>();
+                extra.put("waitMs", wait);
+                send("busy", extra);
+            });
+            return wait;
+        }
     }
 
     /** Sin conexiones guardadas ni cookies de lo anterior. */
@@ -423,6 +492,11 @@ final class ZenitVideo {
         final ExoPlayer failed = player;
         if (target == null || failed == null) {
             sendError(error.getErrorCodeName());
+            return;
+        }
+        if (lastHttp == HTTP_BUSY) {
+            // Ya se ha esperado (BusyPolicy): pedirlo más veces aquí solo lo empeora.
+            if (!target.equals(safeTried) || !openedOutside(target, "codec")) sendError(error.getErrorCodeName());
             return;
         }
         if (!target.equals(rejectedTried)) {
@@ -497,6 +571,7 @@ final class ZenitVideo {
         extra.put("unplayable", why);
         if (lastCode != 0) extra.put("code", lastCode);
         if (lastHttp != 0) extra.put("http", lastHttp);
+        if (lastRetryAfter != 0) extra.put("retryAfter", lastRetryAfter);
         if (deviceCode != 0 && url != null && url.equals(safeTried)) extra.put("device", deviceCode);
         if ("audio".equals(why)) send("noaudio", extra); // el vídeo sigue, sin sonido
         else send("error", extra);
@@ -805,6 +880,7 @@ final class ZenitVideo {
         extra.put("message", message == null ? "error" : message);
         if (lastCode != 0) extra.put("code", lastCode);
         if (lastHttp != 0) extra.put("http", lastHttp);
+        if (lastRetryAfter != 0) extra.put("retryAfter", lastRetryAfter);
         if (deviceCode != 0 && url != null && url.equals(safeTried)) extra.put("device", deviceCode);
         send("error", extra);
     }
