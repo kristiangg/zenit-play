@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión
 
 ## Próxima versión
 
+## Compilación 68
+
 - 🏠 Inicio más claro: debajo de la portada ya se ven tus canales, y «Seguir viendo» va en tarjetas más bajas para que sepas de un vistazo lo que tienes a medias.
 
 ## Compilación 56
