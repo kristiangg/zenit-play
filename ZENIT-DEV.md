@@ -241,7 +241,7 @@ Por hacer (cuando el dueño avise, no antes):
   Media Station X enseña «Link Validation» (Continue/Cancel) cada vez que abre un enlace: se quita en la tele, una vez,
   en Settings → Validate Links → No. Va en la guía ANTES de Start Parameter. La sesión se queda guardada al apagar.
   Falta: dominio (en `teles/wrangler.toml`), elegir audio/subtítulos en la tele, avisos de texto que hablan de
-  Android/VLC, y la guía.
+  Android/VLC, y publicar la guía (apartado «En una tele Samsung» ya escrito en la rama; faltan fotos de los ajustes).
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
