@@ -1481,9 +1481,16 @@ const TWO_APPS_CLIENT =
   "Si un día tu app falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\n" +
   "\n" +
   "📺 <b>Fire TV, TV Box o tele Android</b>\nInstala otra app más en el mismo aparato.\n\n" +
-  "📺 <b>Tele Samsung o LG</b>\nUsa <b>MaxPlayer</b> como principal y ten también <b>Zenit Play</b>, nuestra app más completa. Prueba las dos y quédate con la que más te guste.\n\n" +
-  "📱 <b>iPhone o iPad</b>\nLo mismo: <b>MaxPlayer</b> como principal y también <b>Zenit Play</b>, que se añade a la pantalla de inicio.\n\n" +
-  "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.\n" +
+  "📺 <b>Tele Samsung o LG, iPhone o iPad</b>\n<b>MaxPlayer</b> como principal y <b>Zenit Play</b> como segunda.\n\n" +
+  "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cómo instalarlas, paso a paso y con fotos.\n" +
+  "━━━━━━━━━━━━━━━\n" +
+  "🚀 <b>NUEVO: ZENIT PLAY EN SAMSUNG, LG, iPHONE Y iPAD</b>\n" +
+  "Es nuestra app más completa, y es muy buena:\n\n" +
+  "🏆 <b>Deportes de hoy</b>: pulsas el partido y te lleva al canal\n" +
+  "▶️ <b>Seguir viendo</b>: sigues justo donde lo dejaste\n" +
+  "👨‍👩‍👧 <b>Perfiles</b>: uno para cada uno de la casa\n\n" +
+  "Como en estos aparatos es nueva, todavía no te la recomendamos como principal. Pero <b>anímate a probarla</b>, ¡tiene muchas ventajas! 😉\n\n" +
+  "📖 <b>Mira todo lo que hace:</b>\nhttps://zenit-play-app.pages.dev/guia\n" +
   "━━━━━━━━━━━━━━━";
 
 // Va primero en las pruebas de tele Samsung o LG: puede empezar ya; el TV Box es solo una recomendación.
