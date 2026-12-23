@@ -347,6 +347,159 @@ index deaf967..59274e8 100644
          }
      });
      if (unsubscribe) lifetime.onDestroy(unsubscribe);
+diff --git a/apps/web/src/app/services/pwa-xtream-request.ts b/apps/web/src/app/services/pwa-xtream-request.ts
+index 72177e4..22410b9 100644
+--- a/apps/web/src/app/services/pwa-xtream-request.ts
++++ b/apps/web/src/app/services/pwa-xtream-request.ts
+@@ -1,7 +1,9 @@
+ import type { HttpClient } from '@angular/common/http';
+ import type { TranslateService } from '@ngx-translate/core';
+ import type { NotificationService } from '@iptvnator/services/notifications';
+-import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
++import { firstValueFrom, from, fromEvent, takeUntil } from 'rxjs';
++import { isZenitIphone } from '../../zenit-iphone';
++import { zenitDirectXtream } from './zenit-direct-xtream';
+ import type { ProviderTargetClient } from './provider-target-client';
+ import {
+     ERROR,
+@@ -28,7 +30,7 @@ export interface PwaXtreamRequest {
+     suppressErrorLog?: boolean;
+ }
+ 
+-interface PwaXtreamResponse {
++export interface PwaXtreamResponse {
+     readonly code?: string;
+     readonly payload?: unknown;
+     readonly status?: number;
+@@ -91,41 +93,41 @@ export async function forwardPwaXtreamRequest(
+     try {
+         // Registration is shared; unsubscribing cancels this caller's wait and
+         // its own GET, without aborting another reader's registration.
+-        const request = transport.providerTargets.request(
+-            payload.url,
+-            (targetId) => {
+-                signal?.throwIfAborted();
+-                const params = {
+-                    targetId,
+-                    ...payload.params,
+-                    ...(payload.userAgent?.trim()
+-                        ? { userAgent: payload.userAgent.trim() }
+-                        : {}),
+-                    ...(payload.connectionTest
+-                        ? { connectionTest: 'true' }
+-                        : {}),
+-                };
+-                context = createPortalDebugRequestContext({
+-                    provider: 'xtream',
+-                    operation: payload.params?.action ?? 'unknown',
+-                    transport: 'pwa-http',
+-                    request: {
+-                        method: 'GET',
+-                        params,
+-                        url: `${transport.proxyUrl}/xtream`,
+-                        ...headers,
+-                    },
+-                });
+-                logPortalDebugRequest(context);
+-                return transport.http.get<PwaXtreamResponse>(
+-                    `${transport.proxyUrl}/xtream`,
+-                    {
+-                        params,
+-                        ...headers,
+-                    }
+-                );
+-            }
+-        );
++        // Zenit Play, iPhone: directo al proveedor, sin servidor en medio.
++        const request = isZenitIphone()
++            ? from(zenitDirectXtream(payload, signal))
++            : transport.providerTargets.request(payload.url, (targetId) => {
++                  signal?.throwIfAborted();
++                  const params = {
++                      targetId,
++                      ...payload.params,
++                      ...(payload.userAgent?.trim()
++                          ? { userAgent: payload.userAgent.trim() }
++                          : {}),
++                      ...(payload.connectionTest
++                          ? { connectionTest: 'true' }
++                          : {}),
++                  };
++                  context = createPortalDebugRequestContext({
++                      provider: 'xtream',
++                      operation: payload.params?.action ?? 'unknown',
++                      transport: 'pwa-http',
++                      request: {
++                          method: 'GET',
++                          params,
++                          url: `${transport.proxyUrl}/xtream`,
++                          ...headers,
++                      },
++                  });
++                  logPortalDebugRequest(context);
++                  return transport.http.get<PwaXtreamResponse>(
++                      `${transport.proxyUrl}/xtream`,
++                      {
++                          params,
++                          ...headers,
++                      }
++                  );
++              });
+         const response = await firstValueFrom(
+             signal
+                 ? request.pipe(takeUntil(fromEvent(signal, 'abort')))
+diff --git a/apps/web/src/app/services/pwa.service.ts b/apps/web/src/app/services/pwa.service.ts
+index 10ce720..776069a 100644
+--- a/apps/web/src/app/services/pwa.service.ts
++++ b/apps/web/src/app/services/pwa.service.ts
+@@ -1,12 +1,14 @@
+ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+ import { inject, Injectable, Injector } from '@angular/core';
+ import { NotificationService } from '@iptvnator/services/notifications';
++import { isZenitIphone } from '../../zenit-iphone';
+ import { Store } from '@ngrx/store';
+ import { TranslateService } from '@ngx-translate/core';
+ import { PlaylistActions } from '@iptvnator/m3u-state';
+ import {
+     catchError,
+     firstValueFrom,
++    from,
+     fromEvent,
+     map,
+     Observable,
+@@ -87,7 +89,9 @@ export class PwaService extends DataService {
+     );
+ 
+     /** The backend's URL as configured: `/` for the page's own origin. */
+-    private readonly backendUrl = getRuntimeBackendUrl();
++    private readonly backendUrl = isZenitIphone()
++        ? '/api' // Zenit Play, iPhone: no hay servidor de apoyo (zenit-direct-xtream.ts).
++        : getRuntimeBackendUrl();
+ 
+     /**
+      * Proxy URL to avoid CORS issues, without trailing slashes: paths are
+@@ -215,7 +219,7 @@ export class PwaService extends DataService {
+     private async resetConnectivityGuard(payload: {
+         url?: string;
+     }): Promise<{ reset: boolean }> {
+-        if (!payload?.url) {
++        if (!payload?.url || isZenitIphone()) {
+             return { reset: false };
+         }
+ 
+@@ -556,6 +560,12 @@ export class PwaService extends DataService {
+         options?: PlaylistDefinitionFetchOptions,
+         requestId?: string
+     ): Observable<Playlist> {
++        if (isZenitIphone())
++            return from(
++                import('./zenit-direct-xtream').then((m) =>
++                    m.zenitDirectPlaylist(this.injector, url, options?.signal)
++                )
++            );
+         const normalizedUserAgent = userAgent?.trim();
+         return this.providerTargets.request(url, (targetId) =>
+             this.http
 diff --git a/apps/web/src/app/settings/settings-backup.facade.ts b/apps/web/src/app/settings/settings-backup.facade.ts
 index 7473fc3..1035b67 100644
 --- a/apps/web/src/app/settings/settings-backup.facade.ts
@@ -498,10 +651,10 @@ index 3069848..0b54a7b 100644
      changeDetection: ChangeDetectionStrategy.OnPush,
      providers: [
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..1735617 100644
+index 4802425..581bac2 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,32 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,36 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -511,6 +664,10 @@ index 4802425..1735617 100644
 +import { ZENIT_TMDB } from './zenit-build';
 +import { installClipboardGuard } from './zenit-guard';
 +import { installAndroidDownloads } from './zenit-downloads-android';
++import { installZenitIphone } from './zenit-iphone';
++
++// iPhone (iphone.verzenit.com): lo que falta por ir en http, antes que nada.
++installZenitIphone();
 +
 +// Zenit Play: los enlaces del proveedor no se pueden copiar.
 +installClipboardGuard();
@@ -534,7 +691,7 @@ index 4802425..1735617 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +53,76 @@ Promise.all([
+@@ -27,9 +57,76 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -4223,11 +4380,175 @@ index 9e51ba8..d27313f 100644
 +    if (map[v]) return map[v];
 +    return v.split(/[-_]/)[0].slice(0, 2);
 +}
+diff --git a/libs/ui/playback/src/lib/html-video-player/html-video-element-session.ts b/libs/ui/playback/src/lib/html-video-player/html-video-element-session.ts
+index a443da2..59726ea 100644
+--- a/libs/ui/playback/src/lib/html-video-player/html-video-element-session.ts
++++ b/libs/ui/playback/src/lib/html-video-player/html-video-element-session.ts
+@@ -23,18 +23,27 @@ export class HtmlVideoElementSession {
+     private attached = false;
+ 
+     private readonly handleNativePlaybackError = (): void => {
++        this.reportError(this.config.video.error);
++    };
++
++    /** Zenit Play: fallo que no da el propio <video> (.mkv en el iPhone). */
++    failed(code: number, message: string): void {
++        this.reportError({ code, message });
++    }
++
++    private reportError(error: { code: number; message: string } | null): void {
+         const video = this.config.video;
+         const url = this.config.getChannelUrl() ?? video.currentSrc;
+         this.config.emitPlaybackIssue(
+             classifyNativePlaybackIssue(
+-                video.error,
++                error,
+                 createPlaybackSourceMetadata({
+                     url,
+                     player: InlinePlaybackPlayer.Html5,
+                 })
+             )
+         );
+-    };
++    }
+ 
+     private readonly handlePlaying = (): void => {
+         this.clearPlaybackIssue();
+@@ -53,7 +62,11 @@ export class HtmlVideoElementSession {
+ 
+     private readonly handleLoadedMetadata = (): void => {
+         const startTime = this.config.getStartTime();
+-        if (startTime > 0) {
++        // Zenit Play: el .mkv del iPhone ya empieza ahí; repetirlo lo cargaría otra vez.
++        if (
++            startTime > 0 &&
++            Math.abs(this.config.video.currentTime - startTime) > 1
++        ) {
+             this.config.video.currentTime = startTime;
+         }
+     };
+diff --git a/libs/ui/playback/src/lib/html-video-player/html-video-player.component.ts b/libs/ui/playback/src/lib/html-video-player/html-video-player.component.ts
+index 718a18b..4ca7b60 100644
+--- a/libs/ui/playback/src/lib/html-video-player/html-video-player.component.ts
++++ b/libs/ui/playback/src/lib/html-video-player/html-video-player.component.ts
+@@ -47,6 +47,11 @@ import {
+ } from '../web-video-support/web-video-native-source.util';
+ import { WebVideoSourceTracks } from '../web-video-support/web-video-source-tracks';
+ import { attachHtmlVideoLegacyShortcuts } from './html-video-legacy-shortcuts';
++import {
++    isZenitIphone,
++    ZenitMkvSession,
++    ZenitUnsupported,
++} from '../web-video-support/zenit-iphone';
+ import { HtmlVideoElementSession } from './html-video-element-session';
+ import {
+     emitFatalHlsPlaybackError,
+@@ -118,6 +123,8 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+     private mpegtsPlayer: mpegts.Player | null = null;
+     /** Shaka session for DASH (.mpd) streams, created on first use */
+     private shakaSession: ShakaVideoSession | null = null;
++    /** Zenit Play: película o serie .mkv en el iPhone. */
++    private zenitMkv: ZenitMkvSession | null = null;
+     private controlsSource: HtmlVideoControlsSource | null = null;
+     private controlsBridge: HtmlVideoPlayerControlsBridge | null = null;
+     /**
+@@ -207,6 +214,7 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+         this.clearControlsSource();
+         this.destroyMpegtsPlayer();
+         this.destroyHls();
++        this.destroyZenitMkv();
+         this.shakaSession?.stop();
+         clearNativeVideoSources(this.videoPlayer.nativeElement);
+         if (channel.url) {
+@@ -237,6 +245,11 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+                 } else {
+                     this.handlePlayOperation();
+                 }
++            } else if (
++                isZenitIphone() &&
++                sourceKind !== PlaybackSourceKind.MpegTs
++            ) {
++                this.playOnIphone(url);
+             } else if (
+                 sourceKind === PlaybackSourceKind.MpegTs &&
+                 mpegts.isSupported()
+@@ -246,6 +259,10 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+                     channel.name,
+                     url
+                 );
++                if (isZenitIphone()) {
++                    // Sin esto Safari no abre el reproductor por trozos.
++                    this.videoPlayer.nativeElement.disableRemotePlayback = true;
++                }
+                 this.mpegtsPlayer = mpegts.createPlayer({
+                     type: 'mpegts',
+                     isLive: this.isLive(),
+@@ -308,6 +325,39 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+         }
+     }
+ 
++    /**
++     * Zenit Play, iPhone: Safari abre por sí mismo los canales (HLS) y los MP4,
++     * con AirPlay e imagen en imagen; los .mkv, no. La dirección va en el propio
++     * <video>: con <source> el fallo no llega y no se probaría el canal en .ts.
++     */
++    private playOnIphone(url: string): void {
++        const video = this.videoPlayer.nativeElement;
++        if (/\.mkv$/i.test(url.split(/[?#]/)[0])) {
++            const session = new ZenitMkvSession(video, url, {
++                ready: () => this.controlsBridge?.refreshInputs(),
++                failed: (error) =>
++                    this.getVideoSession().failed(
++                        error instanceof ZenitUnsupported ? 4 : 2,
++                        error.message
++                    ),
++            });
++            this.zenitMkv = session;
++            this.bindControlsSource({ kind: 'zenit-mkv', session });
++            void session.start(this.startTime);
++            return;
++        }
++        video.disableRemotePlayback = false;
++        video.src = url;
++        this.bindControlsSource({ kind: 'native' });
++        video.load();
++        this.handlePlayOperation();
++    }
++
++    private destroyZenitMkv(): void {
++        this.zenitMkv?.close();
++        this.zenitMkv = null;
++    }
++
+     private bindControlsSource(source: HtmlVideoControlsSource): void {
+         this.controlsSource = source;
+         this.controlsBridge?.setSource(source);
+@@ -390,6 +440,7 @@ export class HtmlVideoPlayerComponent implements OnInit, OnChanges, OnDestroy {
+         this.videoSession = null;
+         this.destroyMpegtsPlayer();
+         this.destroyHls();
++        this.destroyZenitMkv();
+         this.shakaSession?.destroy();
+         this.shakaSession = null;
+     }
 diff --git a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
-index 3e39174..5dd94ad 100644
+index 3e39174..532bc28 100644
 --- a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
 +++ b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.html
-@@ -253,16 +253,6 @@
+@@ -92,7 +92,11 @@
+                         androidActionIcons[action]
+                     }}</mat-icon>
+                     <span class="web-player-diagnostic__player-label">
+-                        {{ androidActionLabels[action] | translate }}
++                        {{
++                            zenitIphone && action === 'external'
++                                ? 'Abrir en VLC'
++                                : (androidActionLabels[action] | translate)
++                        }}
+                     </span>
+                 </button>
+             }
+@@ -253,16 +257,6 @@
                  {{ copyStatusKey() ? (copyStatusKey() | translate) : '' }}
              </span>
              @if (!android) {
@@ -4244,6 +4565,26 @@ index 3e39174..5dd94ad 100644
                  <span
                      class="web-player-diagnostic__divider"
                      aria-hidden="true"
+diff --git a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.ts b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.ts
+index 3ca0d52..fdab588 100644
+--- a/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.ts
++++ b/libs/ui/playback/src/lib/playback-diagnostic-panel/playback-diagnostic-panel.component.ts
+@@ -38,6 +38,7 @@ import {
+     getDiagnosticMeta,
+     getDiagnosticTitleKey,
+ } from './playback-diagnostic-view.util';
++import { isZenitIphone } from '../web-video-support/zenit-iphone';
+ import {
+     getRecommendationIcon,
+     getRecommendationKey,
+@@ -138,6 +139,7 @@ export class PlaybackDiagnosticPanelComponent {
+     });
+ 
+     readonly androidActionLabels = ANDROID_ACTIONS;
++    readonly zenitIphone = isZenitIphone();
+     readonly androidActionIcons: Record<AndroidRecoveryAction, string> = {
+         builtIn: 'play_arrow',
+         external: 'open_in_new',
 diff --git a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html b/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html
 index 5ac6800..c071a44 100644
 --- a/libs/ui/playback/src/lib/player-controls/player-up-next-card.component.html
@@ -4404,99 +4745,6 @@ index 4bb744c..a866a43 100644
      readonly playbackSessionKey = input.required<string>();
  
      /** Whether this item is in favorites (managed by parent) */
-diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
-index f833cf7..c500a70 100644
---- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
-+++ b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
-@@ -124,20 +124,8 @@ interface SettingsNavGroupView {
-                         [attr.aria-label]="'SETTINGS.UNSAVED_CHANGES' | translate"
-                         role="img"
-                     ></span>
--                } @else if (footer && ctx.updateAvailable()) {
--                    <span
--                        class="nav-item-badge"
--                        data-test-id="settings-nav-update-badge"
--                        >{{ 'SETTINGS.APP_UPDATE_DOWNLOAD' | translate }}</span
--                    >
--                } @else if (footer && ctx.version(); as version) {
--                    <span
--                        class="nav-item-version"
--                        data-test-id="settings-nav-version"
--                        [attr.title]="version"
--                        >{{ version }}</span
--                    >
-                 }
-+                <!-- Zenit Play: sin la versión ni los avisos de IPTVnator (Acerca de muestra la nuestra). -->
-             </a>
-         </ng-template>
-     `,
-diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
-index 3a9a218..8668e15 100644
---- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
-+++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
-@@ -27,6 +27,9 @@ import {
- import { WorkspaceHeaderSidebarToggle } from './helpers/workspace-shell-constants';
- import { WorkspaceShellRouteStateService } from './workspace-shell-route-state.service';
- 
-+/** Zenit Play: nunca se enseña el servidor ni la cuenta del proveedor. */
-+const ZENIT_HIDE_ACCOUNT = true as boolean;
-+
- @Injectable()
- export class WorkspaceShellHeaderService {
-     private readonly router = inject(Router);
-@@ -181,6 +184,8 @@ export class WorkspaceShellHeaderService {
-     }
- 
-     openPlaylistInfo(): void {
-+        // Zenit Play: la ficha de la lista enseñaría el servidor y la cuenta.
-+        if (ZENIT_HIDE_ACCOUNT) return;
-         const playlist = this.routeState.activePlaylist();
-         if (!playlist) {
-             return;
-@@ -207,6 +212,8 @@ export class WorkspaceShellHeaderService {
-      * (playlist switcher item menu).
-      */
-     openAccountInfoFor(playlist: PlaylistMeta): void {
-+        // Zenit Play: sin datos de la cuenta del proveedor (servidor, usuario, contraseña).
-+        if (ZENIT_HIDE_ACCOUNT) return;
-         if (isXtreamAccountPlaylist(playlist)) {
-             const isActivePlaylist =
-                 this.routeState.activePlaylist()?._id === playlist._id;
-diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
-index 539cc51..8b775d7 100644
---- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
-+++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
-@@ -31,6 +31,12 @@ import {
- import { getProviderFromPlaylist } from './helpers/workspace-shell-route-utils';
- import { translateRailLinks } from './helpers/workspace-shell-search-labels';
- 
-+/** Zenit Play: la app de Android en un móvil o tablet abre esta interfaz con el puente TvShell. */
-+function zenitAndroidPhone(): boolean {
-+    const shell = (window as unknown as { TvShell?: { postMessage?: unknown } }).TvShell;
-+    return typeof shell?.postMessage === 'function' && /Android/i.test(navigator.userAgent);
-+}
-+
- @Injectable()
- export class WorkspaceShellRouteStateService {
-     private readonly router = inject(Router);
-@@ -73,6 +79,17 @@ export class WorkspaceShellRouteStateService {
-             });
-         }
- 
-+        // Zenit Play: «Deportes hoy» (apps/web/src/zenit-sports-desktop.ts), con la
-+        // copa como en la tele. También en el móvil o tablet Android (puente TvShell).
-+        if (this.runtime.isElectron || zenitAndroidPhone()) {
-+            links.push({
-+                icon: 'emoji_events',
-+                tooltip: 'Deportes hoy',
-+                path: ['/workspace/sports'],
-+                exact: true,
-+            });
-+        }
-+
-         links.push({
-             icon: 'library_books',
-             tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
 diff --git a/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts b/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts
 index 7a2ebd2..c876fbe 100644
 --- a/libs/ui/playback/src/lib/web-player-view/android-native-playback-request.ts
@@ -4735,20 +4983,74 @@ index 9f70bfc..18821c3 100644
              // Key/license requests must never cause a format downgrade.
              (issue.hls &&
                  !['manifest', 'level', 'segment'].includes(issue.hls.stage))
+diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
+index 29cf1d9..18c3915 100644
+--- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
++++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
+@@ -219,7 +219,7 @@
+ @if (visiblePlaybackDiagnostic(); as issue) {
+     <app-playback-diagnostic-panel
+         [diagnostic]="issue"
+-        [recommendations]="recommendations()"
++        [recommendations]="zenitIphone ? [] : recommendations()"
+         [playback]="resolvedPlayback()"
+         [supportsManagedExternalPlayers]="
+             runtime.supportsManagedExternalPlayers
+@@ -242,7 +242,16 @@
+                       returning: androidPlayback.suspended(),
+                       returnPending: androidPlayback.refreshingWeb(),
+                   }
+-                : null
++                : zenitIphone
++                  ? {
++                        builtIn: false,
++                        external: !resolvedPlayback().drm,
++                        bothFailed: false,
++                        opening: false,
++                        returning: false,
++                        returnPending: false,
++                    }
++                  : null
+         "
+         (androidBuiltInRequested)="
+             androidPlayback.open(
+@@ -254,7 +263,11 @@
+                 true
+             )
+         "
+-        (androidExternalRequested)="androidExternal.choose()"
++        (androidExternalRequested)="
++            zenitIphone
++                ? openInVlc(resolvedPlayback().streamUrl)
++                : androidExternal.choose()
++        "
+         (retryRequested)="retryPlayback()"
+         (playerRequested)="requestRecommendedPlayer($event)"
+         (alternativeSourceRequested)="alternativeSourceRequested.emit($event)"
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-index 8a4c1ed..2b0b1f7 100644
+index 8a4c1ed..0fca236 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-@@ -74,6 +74,8 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
+@@ -74,6 +74,9 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
  import { WebPlayerSavedEngine } from './web-player-saved-engine';
  import { provideWebPlayerView } from './web-player-view.providers';
  import { WebPlayerEmbeddedMpvMove } from './web-player-embedded-mpv-move';
++import { isZenitIphone, openInVlc } from '../web-video-support/zenit-iphone';
 +import { isZenitApp } from './zenit-live-ts';
 +import { ZenitAndroidSound } from './zenit-android-sound';
  
  @Component({
      selector: 'app-web-player-view',
-@@ -236,6 +238,7 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -211,6 +214,8 @@ export class WebPlayerViewComponent implements OnDestroy {
+ 
+     private readonly savedEngine = new WebPlayerSavedEngine({
+         preference: (): VideoPlayer =>
++            // Zenit Play: en el iPhone, el reproductor que sabe con lo de Safari.
++            (isZenitIphone() ? VideoPlayer.Html5Player : null) ??
+             // Read lazily: the move is created after the engine it steers.
+             this.embeddedMpvMove.selected() ??
+             this.playerOverride() ??
+@@ -236,6 +241,7 @@ export class WebPlayerViewComponent implements OnDestroy {
          autoEnabled: () =>
              (this.settingsStore.streamFormat?.() ?? 'auto') === 'auto',
          injector: inject(Injector),
@@ -4756,7 +5058,7 @@ index 8a4c1ed..2b0b1f7 100644
      });
      readonly recoveryActions: WebPlayerRecoveryActions =
          new WebPlayerRecoveryActions({
-@@ -291,6 +294,15 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -291,6 +297,15 @@ export class WebPlayerViewComponent implements OnDestroy {
              returnToWeb: this.recoveryActions.returnToWeb,
          }
      );
@@ -4772,7 +5074,7 @@ index 8a4c1ed..2b0b1f7 100644
      readonly playbackSourceRevisionToken = this.applicationState.sourceRevision;
      readonly playbackApplicationToken = this.applicationState.token;
      private readonly historyTarget = () => ({
-@@ -398,6 +410,17 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -398,6 +413,17 @@ export class WebPlayerViewComponent implements OnDestroy {
  
      constructor() {
          effect(() => this.activity.begin(this.playback()));
@@ -4790,6 +5092,17 @@ index 8a4c1ed..2b0b1f7 100644
          effect(() => {
              const session = this.externalPlayback?.activeSession() ?? null;
              untracked(() => this.externalRecovery.observe(session));
+@@ -422,6 +448,10 @@ export class WebPlayerViewComponent implements OnDestroy {
+         this.applicationHandoff.destroy();
+     }
+ 
++    /** Zenit Play, iPhone: lo que Safari no pueda abrir, en VLC. */
++    readonly zenitIphone = isZenitIphone();
++    readonly openInVlc = openInVlc;
++
+     readonly handlePlaybackIssue = this.recoveryActions.handlePlaybackIssue;
+     readonly handlePlaybackStarted = this.recoveryActions.handlePlaybackStarted;
+     readonly requestRecommendedPlayer =
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts
 index c3f9b9d..4957528 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.providers.ts
@@ -4822,6 +5135,154 @@ index c3f9b9d..4957528 100644
 +        },
      ];
  }
+diff --git a/libs/ui/playback/src/lib/web-video-support/web-video-source-stats.ts b/libs/ui/playback/src/lib/web-video-support/web-video-source-stats.ts
+index dcc4de6..f96a8b3 100644
+--- a/libs/ui/playback/src/lib/web-video-support/web-video-source-stats.ts
++++ b/libs/ui/playback/src/lib/web-video-support/web-video-source-stats.ts
+@@ -31,6 +31,7 @@ export class WebVideoSourceStats {
+                 return readShakaStats(this.source.session.getPlayer());
+             case 'mpegts':
+                 return { container: 'MPEG-TS' };
++            case 'zenit-mkv':
+             case 'native':
+                 return null;
+         }
+diff --git a/libs/ui/playback/src/lib/web-video-support/web-video-source-tracks.ts b/libs/ui/playback/src/lib/web-video-support/web-video-source-tracks.ts
+index 36d2f8c..d5844ff 100644
+--- a/libs/ui/playback/src/lib/web-video-support/web-video-source-tracks.ts
++++ b/libs/ui/playback/src/lib/web-video-support/web-video-source-tracks.ts
+@@ -5,13 +5,16 @@ import type { ExternalSubtitleFile } from './external-subtitle-cues.util';
+ import { WebVideoExternalSubtitles } from './web-video-external-subtitles';
+ import { WebVideoHlsControls } from './web-video-hls-controls';
+ import { WebVideoNativeTextTracks } from './web-video-native-text-tracks';
++import type { ZenitMkvSession } from './zenit-iphone';
+ import { WebVideoShakaControls } from './web-video-shaka-controls';
+ 
+ export type WebVideoControlsSource =
+     | { kind: 'native' }
+     | { kind: 'mpegts' }
+     | { kind: 'hls'; hls: Hls }
+-    | { kind: 'shaka'; session: ShakaVideoSession };
++    | { kind: 'shaka'; session: ShakaVideoSession }
++    // Zenit Play: .mkv en el iPhone.
++    | { kind: 'zenit-mkv'; session: ZenitMkvSession };
+ 
+ export interface WebVideoSourceTracksConfig {
+     video: HTMLVideoElement;
+@@ -166,6 +169,9 @@ export class WebVideoSourceTracks {
+         if (this.source?.kind === 'shaka') {
+             return this.shakaControls.getAudioTracks();
+         }
++        if (this.source?.kind === 'zenit-mkv') {
++            return this.source.session.getAudioTracks();
++        }
+         return [];
+     }
+ 
+@@ -174,6 +180,9 @@ export class WebVideoSourceTracks {
+             this.hlsControls.setAudioTrack(id);
+         } else if (this.source?.kind === 'shaka') {
+             this.shakaControls.setAudioTrack(id);
++        } else if (this.source?.kind === 'zenit-mkv') {
++            this.source.session.setAudioTrack(id);
++            this.config.refresh?.();
+         }
+     }
+ 
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
+index f833cf7..c500a70 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-context-panel/workspace-settings-context-panel.component.ts
+@@ -124,20 +124,8 @@ interface SettingsNavGroupView {
+                         [attr.aria-label]="'SETTINGS.UNSAVED_CHANGES' | translate"
+                         role="img"
+                     ></span>
+-                } @else if (footer && ctx.updateAvailable()) {
+-                    <span
+-                        class="nav-item-badge"
+-                        data-test-id="settings-nav-update-badge"
+-                        >{{ 'SETTINGS.APP_UPDATE_DOWNLOAD' | translate }}</span
+-                    >
+-                } @else if (footer && ctx.version(); as version) {
+-                    <span
+-                        class="nav-item-version"
+-                        data-test-id="settings-nav-version"
+-                        [attr.title]="version"
+-                        >{{ version }}</span
+-                    >
+                 }
++                <!-- Zenit Play: sin la versión ni los avisos de IPTVnator (Acerca de muestra la nuestra). -->
+             </a>
+         </ng-template>
+     `,
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
+index 3a9a218..8668e15 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-header.service.ts
+@@ -27,6 +27,9 @@ import {
+ import { WorkspaceHeaderSidebarToggle } from './helpers/workspace-shell-constants';
+ import { WorkspaceShellRouteStateService } from './workspace-shell-route-state.service';
+ 
++/** Zenit Play: nunca se enseña el servidor ni la cuenta del proveedor. */
++const ZENIT_HIDE_ACCOUNT = true as boolean;
++
+ @Injectable()
+ export class WorkspaceShellHeaderService {
+     private readonly router = inject(Router);
+@@ -181,6 +184,8 @@ export class WorkspaceShellHeaderService {
+     }
+ 
+     openPlaylistInfo(): void {
++        // Zenit Play: la ficha de la lista enseñaría el servidor y la cuenta.
++        if (ZENIT_HIDE_ACCOUNT) return;
+         const playlist = this.routeState.activePlaylist();
+         if (!playlist) {
+             return;
+@@ -207,6 +212,8 @@ export class WorkspaceShellHeaderService {
+      * (playlist switcher item menu).
+      */
+     openAccountInfoFor(playlist: PlaylistMeta): void {
++        // Zenit Play: sin datos de la cuenta del proveedor (servidor, usuario, contraseña).
++        if (ZENIT_HIDE_ACCOUNT) return;
+         if (isXtreamAccountPlaylist(playlist)) {
+             const isActivePlaylist =
+                 this.routeState.activePlaylist()?._id === playlist._id;
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
+index 539cc51..bf4f51a 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-shell/services/workspace-shell-route-state.service.ts
+@@ -31,6 +31,13 @@ import {
+ import { getProviderFromPlaylist } from './helpers/workspace-shell-route-utils';
+ import { translateRailLinks } from './helpers/workspace-shell-search-labels';
+ 
++/** Zenit Play: la app de Android en un móvil o tablet abre esta interfaz con el puente TvShell. */
++function zenitPhone(): boolean {
++    if ('__zenitIphone' in window) return true; // apps/web/src/zenit-iphone.ts
++    const shell = (window as unknown as { TvShell?: { postMessage?: unknown } }).TvShell;
++    return typeof shell?.postMessage === 'function' && /Android/i.test(navigator.userAgent);
++}
++
+ @Injectable()
+ export class WorkspaceShellRouteStateService {
+     private readonly router = inject(Router);
+@@ -73,6 +80,17 @@ export class WorkspaceShellRouteStateService {
+             });
+         }
+ 
++        // Zenit Play: «Deportes hoy» (apps/web/src/zenit-sports-desktop.ts), con la
++        // copa como en la tele. También en el móvil o tablet Android (puente TvShell) y en el iPhone.
++        if (this.runtime.isElectron || zenitPhone()) {
++            links.push({
++                icon: 'emoji_events',
++                tooltip: 'Deportes hoy',
++                path: ['/workspace/sports'],
++                exact: true,
++            });
++        }
++
+         links.push({
+             icon: 'library_books',
+             tooltip: this.translateText('WORKSPACE.SHELL.RAIL_SOURCES'),
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

@@ -1,3 +1,5 @@
+import { isZenitIphone } from './zenit-iphone';
+
 /**
  * Servidor del panel familiar (Cloudflare Worker).
  * La versión web lo usa en su propia dirección; las apps instaladas (Mac,
@@ -15,6 +17,7 @@ export function isInstalledApp(): boolean {
     if (w.electron || location.protocol === 'file:') return true; // Mac (Electron), Samsung y LG
     // Samsung y LG, también abierta por http desde Media Station X.
     if (/Tizen|Web0S/i.test(navigator.userAgent)) return true;
+    if (isZenitIphone()) return true;
     // Android TV / Fire TV: la app sirve la interfaz desde su servidor local.
     return (
         (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&

@@ -4,11 +4,17 @@
  * con qué versión entra cada usuario. Nada más: ni nombre del aparato ni nada
  * personal.
  */
+import { isZenitIphone } from './zenit-iphone';
 import { ZENIT_ARCH, ZENIT_BUILD } from './zenit-build';
 
 export function zenitAppId(): string {
     const ua = navigator.userAgent;
-    const platform = /Android/i.test(ua)
+    const platform = isZenitIphone()
+        ? // El iPad se presenta como un Mac.
+          /iPhone|iPod/i.test(ua)
+            ? 'iphone'
+            : 'ipad'
+        : /Android/i.test(ua)
         ? /AFT/i.test(ua)
             ? 'firetv'
             : 'androidtv'

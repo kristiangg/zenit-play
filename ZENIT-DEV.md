@@ -225,17 +225,25 @@ Por hacer (cuando el dueño avise, no antes):
   `app-iphone` (modo `/app/` con la interfaz de Mac/Windows, `zenit-web.ts`; se compila con
   `nx build web --configuration=pwa --base-href /app/`). `/prueba-iphone` del panel comprueba si un proveedor
   valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
-  **Retomado el 23-12-2026 (rama `iphone-http`)**: idea nueva, servir la web del iPhone por **http** como la de las teles, en
-  `iphone.verzenit.com` (Worker aparte `zenit-iphone`, carpeta `iphone/`; no toca `zenit-teles` ni el panel). De momento
-  solo hay páginas de prueba (`iphone/public/index.html`).
-  **Prueba 1, en el iPhone del dueño (23-12, Safari 27.3)**: Safari respeta http; lista, canales por HLS (1,2 s) y por TS con
-  mpegts.js 1.8 (1,5 s) y películas MP4, bien. Películas: 96 % MKV y 3 % MP4 (25.930); Safari no abre MKV, pero la página sí
-  puede leerlos (CORS, seguido y con `Range`). `vlc-x-callback://x-callback-url/stream?url=` abre VLC sin problema.
-  **Prueba 2 (MKV sin VLC)**: `iphone/src/zenit-mkv.ts` lee el MKV a medida que se ve y le cambia el envoltorio a MP4 por trozos
-  (mediabunny, MPL-2.0, sin volver a codificar) para `ManagedMediaSource`. Una sola conexión; carga 45 s y vuelve a pedir
-  cuando quedan 20. Saltos, cambio de audio, final y huecos por memoria probados en Chrome (H.264 + AAC, por http). HEVC,
-  AC3 y EAC3: comprobado con ffmpeg que el MP4 sale bien, pero Chrome no los reproduce. DTS y TrueHD no los da el iPhone:
-  ahí, otra pista o VLC. SIN resultado en iPhone.
+  **Retomado el 23-12-2026 (rama `iphone-http`)**: la web del iPhone va por **http**, como la de las teles, en `iphone.verzenit.com`
+  (Worker aparte `zenit-iphone`, carpeta `iphone/`; no toca `zenit-teles` ni el panel). Es la misma interfaz del móvil Android.
+  - **Compilar**: workflow desde la rama con `iphone` en true y lo demás en false. Sube la web a R2 (`iphone/`) y el Worker la sirve:
+    el dueño solo hace `npx wrangler deploy` si cambia `iphone/worker.js`. Hay que pedirle permiso para compilar.
+  - **https**: Safari cambia http por https solo y, abierta desde la pantalla de inicio, se quedaba ahí. El Worker no sirve nada por
+    https: siempre 302 a la misma dirección en http, y Safari se rinde. Confirmado en su iPhone (Safari 27.3).
+  - `apps/web/src/zenit-iphone.ts`: por http no hay `crypto.subtle` ni `randomUUID` (se ponen), marca `window.__zenitIphone` y deja
+    preparado un `<video>` en cada toque para que Safari deje que suene. Sin service worker.
+  - `zenit-direct-xtream.ts`: lo que en la web normal pide el servidor de apoyo, aquí lo pide el iPhone al proveedor (CORS abierto).
+  - Reproductor: siempre el HTML5. HLS y MP4, nativos de Safari (AirPlay, imagen en imagen); si el canal no arranca en HLS, `.ts` con
+    mpegts.js; `.mkv` con `ZenitMkvSession`; lo que no puede (DTS, TrueHD), botón «Abrir en VLC».
+  - **MKV** (`iphone/src/zenit-mkv.ts` → `zenit/iphone/zenit-mkv.js`, con `npm run build` en `iphone/`): el 96 % de sus películas.
+    mediabunny (MPL-2.0) lee el MKV y aquí se escriben los trozos de MP4 para `ManagedMediaSource`, sin volver a codificar. Una sola
+    conexión. Cosas aprendidas: imagen y sonido pueden no empezar a la vez (Safari se queda esperando: `skipGap`); al hacer sitio solo
+    se puede borrar hasta antes de una imagen completa (si no, sigue el sonido con la imagen parada); con una completa cada 10 s no se
+    puede esperar a la siguiente para mandar el trozo; la hora de descodificar se saca ordenando las de las imágenes.
+  - `prueba.html` (en la misma dirección) mira varias películas y dice qué ha pasado con cada una.
+  - Probado en Chrome a tamaño iPhone con panel y proveedor falsos. En su iPhone: canales, MP4 y MKV en las páginas de prueba.
+    Sin probar en el iPhone: la app entera, bloqueo de pantalla y ratos largos.
   App nativa, si la web no vale: Apple Developer (99 al año) y TestFlight, con revisión de Apple y versiones que caducan.
 - **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026, rama `teles-samsung-lg` (no está en `main`).
   El dueño eligió que la gente entre con **Media Station X** (app gratis de las tiendas de Samsung y LG; que salga

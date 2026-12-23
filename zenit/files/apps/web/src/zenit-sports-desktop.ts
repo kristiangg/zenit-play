@@ -11,6 +11,7 @@ import type { ApplicationRef, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { buildXtreamNavigationTarget } from '@iptvnator/portal/shared/util';
 import { kidsOnDesktop } from './zenit-kids-desktop';
+import { isZenitIphone } from './zenit-iphone';
 import { isAndroidPhone } from './zenit-update';
 import {
     agendaChannelNames,
@@ -571,7 +572,7 @@ const STYLE = `.${BOX}{margin:8px 24px 20px;color:inherit}
 
 export function installSportsDesktop(appRef: ApplicationRef): void {
     // Mac/Windows, y el móvil o tablet Android (la app abre ahí esta misma interfaz).
-    if (!isElectron() && !isAndroidPhone()) return;
+    if (!isElectron() && !isAndroidPhone() && !isZenitIphone()) return;
     appInjector = appRef.injector;
     const router = appRef.injector.get(Router);
     mainRouter = router;
