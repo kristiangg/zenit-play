@@ -2352,11 +2352,12 @@ const GUIDES = {
   // iPhone y iPad: Zenit Play es una web que se añade a la pantalla de inicio desde Safari.
   iph: {
     steps: [
-      ["iphone-1-direccion", [[["🌐 Abrir iphone.verzenit.com", AYUDA_IPHONE]]], "⬇ <b>Instalar Zenit Play en un iPhone o iPad</b>\n📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>\n\nNo está en el App Store: se añade desde <b>Safari</b>, en un minuto. Hace falta <b>iOS 17.1</b> o posterior.\n\n<b>1.</b> Abre <b>Safari</b> y escribe arriba o abajo, en la barra, <b>iphone.verzenit.com</b>. Si pulsas el botón de aquí y no se abre en Safari, cópialo allí."],
-      ["iphone-2-compartir", "<b>2.</b> Pulsa los tres puntos <b>•••</b> y luego <b>Compartir</b>.\n\n(En algunos iPhone el botón de compartir se ve directamente: es un cuadrado con una flecha hacia arriba.)"],
-      ["iphone-3-anadir", "<b>3.</b> Baja por la lista y pulsa <b>Añadir a pantalla de inicio</b>. Si no lo ves, pulsa antes <b>Ver más</b>.\n\nSi sale <b>Abrir como app web</b>, déjalo activado. Después pulsa <b>Añadir</b>."],
-      ["iphone-4-icono", "<b>4.</b> Ya tienes <b>Zenit Play</b> con tus otras apps. Ábrela <b>siempre desde ese icono</b>: ocupa toda la pantalla y se acuerda de ti."],
-      ["zenit-login", "<b>5.</b> Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\nNo hay que actualizar nada: al abrirla tienes la última versión."],
+      ["iphone-1-direccion", [[["🌐 Abrir iphone.verzenit.com", AYUDA_IPHONE]]], "⬇ <b>Instalar Zenit Play en un iPhone o iPad</b>\n📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>\n\nNo está en el App Store: se añade desde <b>Safari</b>, en un minuto. Hace falta <b>iOS 17.1</b> o posterior.\n\n<b>1.</b> Abre <b>Safari</b> y escribe en la barra <b>iphone.verzenit.com</b>. Si pulsas el botón de aquí y no se abre en Safari, cópialo allí.\n\nNo pongas todavía tu usuario. Si la barra dice «No seguro», puedes seguir: esta página va por http, no por https."],
+      ["iphone-2-compartir", "<b>2.</b> Pulsa las <b>tres rayitas</b> que hay a la izquierda de la barra y luego <b>Compartir</b>.\n\n(En otros iPhone son tres puntos <b>•••</b>, o se ve directamente el botón de compartir: un cuadrado con una flecha hacia arriba.)"],
+      ["iphone-3-ver-mas", "<b>3.</b> Pulsa <b>Ver más</b>, baja un poco y pulsa <b>Añadir a pantalla de inicio</b>."],
+      ["iphone-4-anadir", "<b>4.</b> Deja <b>Abrir como app web</b> en verde y pulsa <b>Añadir</b>, arriba a la derecha."],
+      ["iphone-5-icono", "<b>5.</b> Ya tienes <b>Zenit Play</b> con tus otras apps. Ábrela <b>siempre desde ese icono</b>: ocupa toda la pantalla y se acuerda de ti."],
+      ["zenit-login", "<b>6.</b> Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\nNo hay que actualizar nada: al abrirla tienes la última versión."],
     ],
     extra: [[["📥 Descargar para verlo sin internet", "iph:d"]], [["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
     back: "ap:i:ap",

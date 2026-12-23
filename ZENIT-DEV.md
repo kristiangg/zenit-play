@@ -227,12 +227,10 @@ simulada y dos proveedores falsos; sin probar en aparato ni en Mac/Windows. Para
 ## Pendiente
 
 Por hacer (cuando el dueño avise, no antes):
-- **App web para iPhone**: APARCADA el 14-12-2026. Safari no deja que una web https cargue la API ni el vídeo
-  por http, y el proveedor del dueño no acepta https (comprobado en su iPhone). Solo funcionaría con un
-  intermediario (proxy en Cloudflare o servidor propio) y el dueño no lo quiere. Lo hecho está en la rama
-  `app-iphone` (modo `/app/` con la interfaz de Mac/Windows, `zenit-web.ts`; se compila con
-  `nx build web --configuration=pwa --base-href /app/`). `/prueba-iphone` del panel comprueba si un proveedor
-  valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
+- **App web para iPhone**: retomada el 23-12-2026 y pública. Va por http en `iphone.verzenit.com` (Worker aparte
+  `zenit-iphone`) y se añade a la pantalla de inicio desde Safari. El código está en la rama `iphone-http`, con su
+  propio detalle en ZENIT-DEV.md; en `main` solo están la guía (`#iphone`), los bots (`g:iph`, `iph:d`, `iph:p`),
+  el panel (`APP_RE`, `ZAPPS`, `APP_NAMES`) y las fotos `ayuda/iphone-*.jpg`. Si cambian los pasos, cambiarlos en la guía y en el bot.
 - **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026 en la rama `teles-samsung-lg` y pasado a `main`
   esa noche, cuando el dueño decidió hacerlo público. LG de verdad: SIN probar (solo simulado).
   El dueño eligió que la gente entre con **Media Station X** (app gratis de las tiendas de Samsung y LG; que salga
