@@ -300,6 +300,8 @@ Por hacer (cuando el dueño avise, no antes):
   (`zenit.subs.sinleer`) para que «Ver con subtítulos» salga al momento.
   En la 62 la marca seguía mal: Media Station X reutiliza el panel anterior. Desde la 63, `reuse: false` y
   `[release:panel|panel:request:…]`. Caben 6 filas por página: con más, dos columnas, y primero el idioma de Ajustes.
+  Si se cerraba y abría Media Station X antes de 45 s, salía «Volver a Zenit Play» un momento (seguía el aviso de
+  `/msx/vuelvo`): desde la 64 el plugin lo quita al llegar (`/msx/listo`, hace falta publicar el Worker).
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

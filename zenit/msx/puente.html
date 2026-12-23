@@ -291,7 +291,16 @@
                     else callback(null);
                 };
             }
+            /** Le dice a verzenit.com que ya ha llegado, para que la próxima vez se abra Zenit directamente. */
+            function arrived() {
+                try {
+                    var request = new XMLHttpRequest();
+                    request.open('GET', '/msx/listo');
+                    request.send();
+                } catch (e) {}
+            }
             TVXPluginTools.onReady(function () {
+                arrived();
                 TVXInteractionPlugin.setupHandler(new Handler());
                 TVXInteractionPlugin.init();
             });

@@ -42,7 +42,7 @@ export default {
           headline: "Zenit Play",
           cache: false,
           ready: { action: `interaction:load:http://${host}/msx/puente.html` },
-          pages: [{ items: [{ type: "button", layout: "3,2,6,1", label: "Volver a Zenit Play", action: `link:http://${host}/?msx=1` }] }],
+          pages: [{ items: [{ type: "button", layout: "3,2,6,1", label: "Abrir Zenit Play", action: `link:http://${host}/?msx=1` }] }],
         });
       // «msx=1»: así Zenit sabe que se ha entrado por Media Station X y que puede volver.
       const action = `link:http://${host}/?msx=1`;
@@ -54,6 +54,11 @@ export default {
     }
     if (pathname === "/msx/vuelvo") {
       await globalThis.caches?.default?.put(back(request), new Response("1", { headers: { "cache-control": "max-age=45" } }));
+      return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+    }
+    // El plugin ya está abierto: el aviso sobra. Si no, al abrir la app en esos 45 segundos volvería a pasar por él.
+    if (pathname === "/msx/listo") {
+      await globalThis.caches?.default?.delete(back(request));
       return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
     }
 
