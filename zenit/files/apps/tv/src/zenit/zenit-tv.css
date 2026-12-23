@@ -1086,3 +1086,109 @@ html.zenit-video-fs #zenit-net-toast {
     color: #f5c451;
     margin: 8px 0;
 }
+
+/* Inicio: que se vea lo que hay debajo de la portada (pedido el 23-12-2026). La
+   portada sube al hueco vacío de la cabecera y «Seguir viendo» va en tarjetas
+   bajas: así «Canales recientes» cabe entero y asoma la fila siguiente. Solo
+   estilos: nada que calcular ni animar. */
+.home-page {
+    --zenit-resume-w: 432px;
+    --zenit-resume-h: 144px;
+    --zenit-resume-art: 96px;
+    --zenit-resume-pad: 20px;
+}
+.home-page > .page-header {
+    min-height: 0;
+    margin-bottom: 0;
+}
+.home-page > .hero.resume {
+    padding: var(--tv-space-6) 0 var(--tv-space-3);
+    margin-bottom: var(--tv-space-2);
+}
+/* Siempre es la misma lista: no aporta nada. */
+.home-page > .hero .home-source-name {
+    display: none;
+}
+.home-page > .hero.resume .hero-position {
+    margin-bottom: var(--tv-space-3);
+}
+.home-page > section[data-rail='continue'],
+.home-page > section[data-rail='continue'] + section,
+.home-page > section[data-rail='favorite-channels'] {
+    margin-bottom: 28px;
+}
+.home-page [data-rail='continue'] .rail > .resume-entry {
+    width: var(--zenit-resume-w);
+    min-width: var(--zenit-resume-w);
+    margin-right: 24px;
+}
+.home-page [data-rail='continue'] .resume-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: var(--zenit-resume-h);
+    padding: 0 var(--zenit-resume-pad) 14px calc(var(--zenit-resume-art) + var(--zenit-resume-pad));
+    background: var(--tv-control);
+    border-radius: var(--tv-control-radius);
+    text-align: left;
+    overflow: hidden;
+}
+.home-page [data-rail='continue'] .resume-card > * {
+    flex: none;
+    max-width: 100%;
+}
+.home-page [data-rail='continue'] .resume-card > .poster-art {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--zenit-resume-art);
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    /* La barra de por dónde vas sale de la carátula y va debajo del texto. */
+    overflow: visible;
+}
+.home-page [data-rail='continue'] .resume-card > strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.2;
+    white-space: normal;
+}
+.home-page [data-rail='continue'] .resume-card > .resume-episode {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.home-page [data-rail='continue'] .resume-position {
+    white-space: nowrap;
+}
+.home-page [data-rail='continue'] .resume-card > .muted:not(.resume-episode),
+.home-page [data-rail='continue'] .resume-action,
+.home-page [data-rail='continue'] .resume-options {
+    display: none;
+}
+.home-page [data-rail='continue'] .resume-card .resume-progress {
+    left: calc(var(--zenit-resume-art) + var(--zenit-resume-pad));
+    right: auto;
+    bottom: 12px;
+    width: calc(var(--zenit-resume-w) - var(--zenit-resume-art) - 2 * var(--zenit-resume-pad));
+}
+.home-page [data-rail='continue'] .resume-card:focus {
+    outline: var(--tv-focus-width) solid var(--app-focus-ring-color);
+    outline-offset: var(--tv-focus-offset);
+    background: var(--tv-control);
+    transform: none;
+}
+.home-page [data-rail='continue'] .resume-card:focus .poster-art {
+    outline: none;
+}
+@media (max-width: 1400px) {
+    .home-page {
+        --zenit-resume-w: 320px;
+        --zenit-resume-h: 108px;
+        --zenit-resume-art: 72px;
+        --zenit-resume-pad: 14px;
+    }
+}
