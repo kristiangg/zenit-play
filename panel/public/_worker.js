@@ -2116,7 +2116,9 @@ const helpWords = (slug) =>
   slug.replace(/(fire|google|android|apple)tv/, "$1 tv").replace("p2pv8", "p2p v8").replace(/(neweden|edt)vod/, "$1 vod").replace("movil", "móvil").replace("subtitulos", "subtítulos").replaceAll("-", " ");
 // «/start zenit-lg» (enlace) o «zenit lg» (escrito, con o sin espacios, tildes o mayúsculas) → clave de HELP.
 function helpSlug(text) {
-  const slug = HELP_BY_TEXT.get(squash(String(text || "").trim().replace(/^\/start(@\w+)?\s+/i, "")));
+  const t = String(text || "").trim().replace(/^\/start(@\w+)?\s+/i, "");
+  if (t.startsWith("/")) return null; // «/menu», «/avisos»…: son órdenes del bot, no palabras
+  const slug = HELP_BY_TEXT.get(squash(t));
   return slug && !/^https:/.test(HELP[slug].to) ? slug : null;
 }
 function helpMessage(slug) {
@@ -3294,11 +3296,11 @@ async function handleAyuda(request, env, url, ctx) {
         const cmd = String(u.message.text || "").trim().split(/[\s@]/)[0].toLowerCase();
         // Viene de «🔗 Enviar ayuda» (enlace o palabras escritas): va directo a esa pantalla, sin borrar lo que ya tenía.
         const slug = helpSlug(u.message.text);
-        if (slug) {
+        if (slug && slug !== "menu") {
           await noteDel(env, `ayuda:fb:${chat}`);
           return void (await ayudaShow(env, chat, null, HELP[slug].to, url.origin));
         }
-        const target = AYUDA_CMD[cmd];
+        const target = slug ? "m" : AYUDA_CMD[cmd]; // el menú borra lo anterior, venga de «/menu», de «menú» o de un enlace
         if (!target && (await feedbackReceive(env, chat, u.message))) return;
         if (target === "m") await clearChat((m, b) => ht(env, m, b), chat, u.message.message_id);
         if (!target && (u.message.voice || u.message.audio || u.message.video_note)) {
