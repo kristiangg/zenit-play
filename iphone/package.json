@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/zenit-mkv.ts --bundle --minify --format=iife --global-name=ZenitMkv --target=safari17 --outfile=public/zenit-mkv.js"
+  },
+  "dependencies": { "mediabunny": "1.66.8" },
+  "devDependencies": { "esbuild": "*", "typescript": "^5" }
+}

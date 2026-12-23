@@ -227,10 +227,15 @@ Por hacer (cuando el dueño avise, no antes):
   valdría (https, lista y canal). Retomar solo si cambia de proveedor a uno con https.
   **Retomado el 23-12-2026 (rama `iphone-http`)**: idea nueva, servir la web del iPhone por **http** como la de las teles, en
   `iphone.verzenit.com` (Worker aparte `zenit-iphone`, carpeta `iphone/`; no toca `zenit-teles` ni el panel). De momento
-  solo hay una página de prueba (`iphone/public/index.html`): mira en el iPhone si Safari respeta http, si deja leer la lista,
-  canales por HLS y por TS (mpegts.js 1.8 con `ManagedMediaSource`, iOS 17.1+), películas MP4/MKV y si el MKV se puede leer
-  para convertirlo en la app. Probada solo en Chrome con un proveedor falso; SIN resultado en iPhone. Safari no abre MKV:
-  o se convierte dentro de la app (hace falta CORS en `/movie/`) o se abre en VLC (`vlc-x-callback://`).
+  solo hay páginas de prueba (`iphone/public/index.html`).
+  **Prueba 1, en el iPhone del dueño (23-12, Safari 27.3)**: Safari respeta http; lista, canales por HLS (1,2 s) y por TS con
+  mpegts.js 1.8 (1,5 s) y películas MP4, bien. Películas: 96 % MKV y 3 % MP4 (25.930); Safari no abre MKV, pero la página sí
+  puede leerlos (CORS, seguido y con `Range`). `vlc-x-callback://x-callback-url/stream?url=` abre VLC sin problema.
+  **Prueba 2 (MKV sin VLC)**: `iphone/src/zenit-mkv.ts` lee el MKV a medida que se ve y le cambia el envoltorio a MP4 por trozos
+  (mediabunny, MPL-2.0, sin volver a codificar) para `ManagedMediaSource`. Una sola conexión; carga 45 s y vuelve a pedir
+  cuando quedan 20. Saltos, cambio de audio, final y huecos por memoria probados en Chrome (H.264 + AAC, por http). HEVC,
+  AC3 y EAC3: comprobado con ffmpeg que el MP4 sale bien, pero Chrome no los reproduce. DTS y TrueHD no los da el iPhone:
+  ahí, otra pista o VLC. SIN resultado en iPhone.
   App nativa, si la web no vale: Apple Developer (99 al año) y TestFlight, con revisión de Apple y versiones que caducan.
 - **Teles Samsung (Tizen) y LG (webOS)**: empezado el 23-12-2026, rama `teles-samsung-lg` (no está en `main`).
   El dueño eligió que la gente entre con **Media Station X** (app gratis de las tiendas de Samsung y LG; que salga
