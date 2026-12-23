@@ -62,7 +62,7 @@ const now = () => new Date().toISOString();
 // "Último acceso" y en qué aparatos y versión usa cada uno la app: se apunta
 // cuando una app abre o sincroniza, como mucho cada 3 horas (o si cambia de
 // aparato o de versión). Con la base D1 (SYNC) va ahí; si no, en KV.
-const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows|samsung|lg)\/(\d{1,6})$/;
+const APP_RE = /^(androidtv|firetv|mac-arm64|mac-x64|windows|samsung|lg|iphone|ipad)\/(\d{1,6})$/;
 async function touchSeen(env, id, data, url) {
   const app = APP_RE.exec(String(url?.searchParams.get("app") || ""));
   const seen = (await getSeen(env, id)) || {};
@@ -1304,7 +1304,7 @@ function deviceText(ua) {
   const hit = known.find(([re]) => re.test(u));
   return hit ? hit[1] : cut(u.split(/[ /(]/)[0], 20);
 }
-const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows", samsung: "Samsung", lg: "LG" };
+const ZAPPS = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac", "mac-x64": "Mac", windows: "Windows", samsung: "Samsung", lg: "LG", iphone: "iPhone", ipad: "iPad" };
 // Ibérica no guarda historial: activity_logs y live_connections solo dan lo que se está viendo AHORA (comprobado con
 // /diag el 20-12: sin date_end, last_active siempre null, order_by=date_end da error). Por eso el bot apunta él mismo
 // la última vez que vio a cada cliente conectado (al abrir su ficha o una lista) en KV «bot:xmseen:<id>».
@@ -1482,6 +1482,7 @@ const TWO_APPS_CLIENT =
   "\n" +
   "📺 <b>Fire TV, TV Box o tele Android</b>\nInstala otra app más en el mismo aparato.\n\n" +
   "📺 <b>Tele Samsung o LG</b>\nUsa <b>MaxPlayer</b> como principal y ten también <b>Zenit Play</b>, nuestra app más completa. Prueba las dos y quédate con la que más te guste.\n\n" +
+  "📱 <b>iPhone o iPad</b>\nLo mismo: <b>MaxPlayer</b> como principal y también <b>Zenit Play</b>, que se añade a la pantalla de inicio.\n\n" +
   "👉 En nuestro asistente @DigitalTVAyudaBot te decimos cuál y cómo instalarla, paso a paso y con fotos.\n" +
   "━━━━━━━━━━━━━━━";
 
@@ -1499,7 +1500,7 @@ const TV_SAMSUNG_LG = [
 ].join("\n");
 
 // En la prueba va una sola app, para que lo vea funcionando cuanto antes: Zenit Play donde se instala con Downloader
-// y MaxPlayer en el resto. En Samsung y LG también está Zenit Play, pero se ofrece después, al contratar.
+// y MaxPlayer en el resto. En Samsung, LG y iPhone también está Zenit Play, pero se ofrece después, al contratar.
 function askTrialApp(env, chat, id) {
   return say(env, chat, "🧪 ¿Dónde lo va a probar?", [
     [["🔥 Fire TV, TV Box o Google TV → Zenit Play", `wp:${id}:z`]],
@@ -2225,6 +2226,8 @@ async function handleBot(request, env, url, ctx) {
 const AYUDA_CONTACTO = "https://t.me/digitaltvpremiumtv?text=" + encodeURIComponent("¡Hola! Vengo del asistente de ayuda 👋");
 const AYUDA_GUIA = "https://zenit-play-app.pages.dev/guia";
 const AYUDA_APPLE_MAX = "https://apps.apple.com/es/app/max-player/id1660982028";
+const AYUDA_APPLE_VLC = "https://apps.apple.com/app/id650377962";
+const AYUDA_IPHONE = "https://iphone.verzenit.com";
 const AYUDA_PLAY_MAX = "https://play.google.com/store/apps/details?id=tv.maxplayer.android";
 const CONTACT_BTN = ["💬 Hablar con Digital TV Premium", AYUDA_CONTACTO];
 const HOME_BTN = ["🏠 Menú", "m"];
@@ -2346,9 +2349,21 @@ const GUIDES = {
     extra: [[["💬 Cambiar el audio o poner subtítulos", "msx:s"]], [["😕 No me funciona", "msx:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
     back: "ap:i:sl",
   },
+  // iPhone y iPad: Zenit Play es una web que se añade a la pantalla de inicio desde Safari.
+  iph: {
+    steps: [
+      ["iphone-1-direccion", [[["🌐 Abrir iphone.verzenit.com", AYUDA_IPHONE]]], "⬇ <b>Instalar Zenit Play en un iPhone o iPad</b>\n📡 <i>App de <b>IPTV</b>: solo funciona con una cuenta de IPTV.</i>\n\nNo está en el App Store: se añade desde <b>Safari</b>, en un minuto. Hace falta <b>iOS 17.1</b> o posterior.\n\n<b>1.</b> Abre <b>Safari</b> y escribe arriba o abajo, en la barra, <b>iphone.verzenit.com</b>. Si pulsas el botón de aquí y no se abre en Safari, cópialo allí."],
+      ["iphone-2-compartir", "<b>2.</b> Pulsa los tres puntos <b>•••</b> y luego <b>Compartir</b>.\n\n(En algunos iPhone el botón de compartir se ve directamente: es un cuadrado con una flecha hacia arriba.)"],
+      ["iphone-3-anadir", "<b>3.</b> Baja por la lista y pulsa <b>Añadir a pantalla de inicio</b>. Si no lo ves, pulsa antes <b>Ver más</b>.\n\nSi sale <b>Abrir como app web</b>, déjalo activado. Después pulsa <b>Añadir</b>."],
+      ["iphone-4-icono", "<b>4.</b> Ya tienes <b>Zenit Play</b> con tus otras apps. Ábrela <b>siempre desde ese icono</b>: ocupa toda la pantalla y se acuerda de ti."],
+      ["zenit-login", "<b>5.</b> Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\nNo hay que actualizar nada: al abrirla tienes la última versión."],
+    ],
+    extra: [[["📥 Descargar para verlo sin internet", "iph:d"]], [["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
+    back: "ap:i:ap",
+  },
   zupd: {
     steps: [
-      ["zenit-actualizar", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n<i>En teles Samsung y LG no hace falta: se actualiza sola.</i>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nCuando te salga este aviso, pulsa <b>Actualizar ahora</b> (el botón amarillo), espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
+      ["zenit-actualizar", "🔄 <b>Actualizar Zenit Play en la tele o el TV Box</b>\n<i>En teles Samsung y LG y en el iPhone no hace falta: se actualiza sola.</i>\n\nCuando hay versión nueva, la app te lo dice al abrirla. Si quieres mirarlo tú: menú de la izquierda → <b>Mi cuenta</b> → <b>Buscar actualizaciones</b>.\n\nCuando te salga este aviso, pulsa <b>Actualizar ahora</b> (el botón amarillo), espera a que se descargue y, en el instalador, pulsa <b>Actualizar</b>.\n\nLa primera vez Android pide un permiso: mira el paso siguiente con <b>Siguiente ▶</b>."],
       ["zenit-permiso", "<b>Solo la primera vez</b>, sale esta pantalla de <b>«Instalar aplicaciones desconocidas»</b>:\n\n1. Baja hasta <b>Zenit Play</b> y pulsa OK para activarlo (pasa a <b>Autorizadas</b>).\n2. Vuelve atrás con el mando ↩.\n3. La actualización sigue sola. Si no se abre el instalador, pulsa otra vez <b>Actualizar ahora</b> (o <b>Mi cuenta → Buscar actualizaciones</b>).\n\nLas siguientes veces ya no te lo pide. 🎉"],
     ],
     extra: [[["📖 Guía de Zenit Play", AYUDA_GUIA]]],
@@ -2367,6 +2382,7 @@ const TWO_APPS = "━━━━━━━━━━━━━━━\n⚠️ <b>MUY I
 const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
 // En Samsung y LG no se puede descargar ni grabar.
 const D_ZEN_TV = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… En estas teles es nueva y todavía no deja descargar ni grabar.</i>";
+const D_ZEN_IPHONE = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, descargar pelis y series, deportes de hoy (pulsas el partido y te lleva al canal)… En el iPhone es nueva y todavía no tiene ventana flotante.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
 const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los aparatos (teles Samsung y LG, iPhone, Mac…). Ya incluida en tu servicio: no tienes que pagar nada.</i>";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
@@ -2407,6 +2423,7 @@ async function screen(env, id, origin) {
           [["🔑 No me deja entrar", "pr:e"]],
           [["📥 No se instala (Error de análisis)", "pr:i"]],
           [["📺 Zenit Play en tele Samsung o LG", "msx:p"]],
+          [["🍎 Zenit Play en iPhone o iPad", "iph:p"]],
           [["🔄 Actualizar Zenit Play", "g:zupd:0"]],
           [["💬 Es otra cosa: hablar con nosotros", AYUDA_CONTACTO]],
           [["🚨 Ver avisos", "av"], HOME_BTN],
@@ -2564,8 +2581,43 @@ async function screen(env, id, origin) {
       };
     case "ap:i:ap":
       return {
-        text: "🍎 <b>iPhone, iPad o Apple TV</b>\n\n" + IPTV_ONLY + "✅ <b>MaxPlayer</b> · en el App Store." + D_MAX,
-        rows: [[["🍎 Abrir en el App Store", AYUDA_APPLE_MAX]], [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [["⬅ Atrás", "in"], HOME_BTN]],
+        text:
+          "🍎 <b>iPhone, iPad o Apple TV</b>\n\n" + IPTV_ONLY.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "") + LEGEND +
+          "⭐ <b>MaxPlayer</b> · en el App Store" + D_MAX + "\n\n" +
+          "✅ <b>Zenit Play</b> · se añade a la pantalla de inicio desde <b>Safari</b>" + D_ZEN_IPHONE + "\n\n" +
+          "📺 En <b>Apple TV</b> solo está MaxPlayer.",
+        rows: [
+          [["🍎 MaxPlayer en el App Store", AYUDA_APPLE_MAX]],
+          [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
+          [["⬇ Cómo instalar Zenit Play (IPTV)", "g:iph:0"]],
+          [["📥 Descargar con Zenit Play", "iph:d"]],
+          [["😕 No me funciona Zenit Play", "iph:p"]],
+          [["⬅ Atrás", "in"], HOME_BTN],
+        ],
+      };
+    case "iph:d":
+      return {
+        text:
+          "📥 <b>Descargar con Zenit Play en el iPhone o iPad</b>\n\n" +
+          "Se guarda en el iPhone y se ve con <b>VLC</b> (gratis en el App Store), también sin internet.\n\n" +
+          "1. En la película, o junto al capítulo, pulsa <b>Descargar</b>. Se abre Safari.\n" +
+          "2. Pulsa <b>Descargar</b> y deja esa página abierta y la pantalla encendida hasta que acabe.\n" +
+          "3. Pulsa <b>Guardar en el iPhone</b> y luego <b>Descargar</b>.\n" +
+          "4. Abre la app <b>Archivos → Descargas</b>, deja el dedo puesto en el vídeo, pulsa <b>Compartir</b> y elige <b>VLC</b>.\n\n" +
+          "🔊 Lleva todos los idiomas y subtítulos: se eligen en VLC.\n" +
+          "💾 Mira que tengas sitio: un capítulo puede ocupar más de 2 GB.",
+        rows: [[["🍎 VLC en el App Store", AYUDA_APPLE_VLC]], [["⬇ Cómo instalar Zenit Play (IPTV)", "g:iph:0"]], [["⬅ Atrás", "ap:i:ap"], HOME_BTN]],
+      };
+    case "iph:p":
+      return {
+        text:
+          "😕 <b>Zenit Play no me funciona en el iPhone o iPad</b>\n\n" +
+          "📱 <b>Mira qué iOS tienes</b>\nHace falta <b>iOS 17.1</b> o posterior (Ajustes → General → Información). Con uno más antiguo, usa <b>MaxPlayer</b>.\n\n" +
+          "➕ <b>No sale «Añadir a pantalla de inicio»</b>\nÁbrela en <b>Safari</b>, no desde Telegram ni WhatsApp, y en la lista de compartir pulsa <b>Ver más</b>.\n\n" +
+          "⏸ <b>No carga o se queda parada</b>\nCierra la app del todo y ábrela otra vez desde su icono.\n\n" +
+          "♻ <b>Si sigue igual</b>\nBorra el icono y añádela de nuevo. Tus favoritos y lo que tenías a medias vuelven solos al entrar.\n\n" +
+          "📲 Mientras tanto puedes entrar por <b>MaxPlayer</b>. Si no se arregla, escríbenos con una captura.",
+        rows: [[["⬇ Ver los pasos de la instalación", "g:iph:0"]], [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]], [CONTACT_BTN], [["⬅ Atrás", "ap:i:ap"], HOME_BTN]],
       };
     case "ap:i:pc":
       return {
@@ -2653,6 +2705,7 @@ async function screen(env, id, origin) {
           [["📡 IPTV: ⭐ Zenit Play", "g:d-zen:0"]],
           [["📡 IPTV: Ibérica", "g:d-ibe:0"], ["📡 IPTV: MaxPlayer", "g:max:0"]],
           [["📡 IPTV: Zenit Play en tele Samsung o LG", "g:msx:0"]],
+          [["📡 IPTV: Zenit Play en iPhone o iPad", "g:iph:0"]],
           [["📡 IPTV: Zenit Play en Mac o Windows", "zpc"]],
           [["🧩 Apps de P2PTV", "ap:p"]],
           [["📱 No sé cuál me sirve", "in"], HOME_BTN],

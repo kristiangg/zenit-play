@@ -664,7 +664,7 @@ function listCell(u) {
   return `URL propia<div class="small-text">${esc(hostOf(u.url || ""))}</div>`;
 }
 /* Aparatos y versión de cada usuario (las apps lo cuentan al abrirse). */
-const APP_NAMES = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac (Apple)", "mac-x64": "Mac (Intel)", windows: "Windows", samsung: "Tele Samsung", lg: "Tele LG" };
+const APP_NAMES = { androidtv: "Android TV", firetv: "Fire TV", "mac-arm64": "Mac (Apple)", "mac-x64": "Mac (Intel)", windows: "Windows", samsung: "Tele Samsung", lg: "Tele LG", iphone: "iPhone", ipad: "iPad" };
 const PANEL_KEY = { androidtv: "android", firetv: "android", "mac-arm64": "mac", "mac-x64": "macx64", windows: "windows" };
 function appsCell(u) {
   const list = Object.entries(u.apps || {}).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
