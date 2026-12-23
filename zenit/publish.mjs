@@ -281,8 +281,8 @@ if (process.argv[2] === '--iphone') {
     const send = (file) => r2Put(join(web, file), `iphone/${file}`, kinds[file.split('.').pop()]);
     const rest = files.filter((f) => f !== 'index.html');
     for (let i = 0; i < rest.length; i += 8) await Promise.all(rest.slice(i, i + 8).map(send));
-    // El lector de MKV (iphone/src/zenit-mkv.ts) y la página de prueba.
-    for (const [file, kind] of [['zenit-mkv.js', kinds.js], ['prueba.html', kinds.html]])
+    // El lector de MKV (iphone/src/zenit-mkv.ts), la página de descargar y la de prueba.
+    for (const [file, kind] of [['zenit-mkv.js', kinds.js], ['bajar.html', kinds.html], ['prueba.html', kinds.html]])
         await r2Put(fileURLToPath(new URL(`iphone/${file}`, import.meta.url)), `iphone/${file}`, kind);
     // La página va la última: así nunca apunta a algo que aún no está subido.
     await send('index.html');

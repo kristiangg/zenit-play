@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es">
+<!--
+  Zenit Play en el iPhone: descargar una película o un capítulo desde Safari.
+  La abre zenit-downloads-iphone.ts con `x-safari-https:`, porque una web abierta desde el icono no enseña cómo va
+  una descarga. Lo que hay que bajar viene detrás de # (nunca llega al servidor) y se quita enseguida de la barra.
+  El iPhone lo baja directamente del proveedor, de dos maneras:
+  1. Safari: sigue con la pantalla apagada, pero el nombre lo pone el servidor.
+  2. Aquí mismo: a trozos en IndexedDB y al final un archivo con su nombre. Hay que dejar la página abierta.
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Zenit Play: descargar</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: max(28px, env(safe-area-inset-top)) 20px 40px; background: #14151d; color: #eee; font: 400 17px/1.5 system-ui, -apple-system, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 480px; margin: auto; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 32px 0 0; font-size: 18px; }
+  p { margin: 8px 0 0; }
+  ol { margin: 8px 0 0; padding-left: 24px; }
+  #name { color: #f5c451; overflow-wrap: anywhere; }
+  .b { display: block; width: 100%; min-height: 50px; margin-top: 16px; padding: 11px; border: 1px solid #f5c451; border-radius: 14px; background: none; color: #eee; font: inherit; font-weight: 600; text-align: center; text-decoration: none; }
+  .main { background: #f5c451; color: #1b1530; }
+  progress { width: 100%; height: 12px; margin-top: 16px; accent-color: #f5c451; }
+  .soft { color: #b9bccb; font-size: 15px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Descargar</h1>
+  <p id="name"></p>
+  <section id="ways" hidden>
+    <a class="b main" id="safari">Descargar</a>
+    <p>Safari te pregunta si quieres descargarlo: pulsa «Descargar». Cómo va se ve en la flecha ↓ de Safari.</p>
+    <p class="soft">Si se pone a reproducir en vez de descargarse, vuelve atrás, deja el dedo puesto en el botón y elige «Descargar archivo enlazado».</p>
+    <h2>Para verlo</h2>
+    <ol>
+      <li>Abre la app Archivos y entra en Descargas.</li>
+      <li>Deja el dedo puesto en el vídeo, pulsa «Compartir» y elige VLC.</li>
+    </ol>
+    <h2>¿No se descarga o sale con un nombre raro?</h2>
+    <p class="soft">Así se guarda con su nombre, pero hay que dejar esta página abierta y la pantalla encendida hasta que acabe.</p>
+    <button class="b" id="here" type="button">Descargar en esta página</button>
+  </section>
+  <section id="work" hidden>
+    <progress id="bar" max="1" value="0"></progress>
+    <p id="state" role="status"></p>
+    <a class="b main" id="save" hidden>Guardar en el iPhone</a>
+    <button class="b" id="stop" type="button">Cancelar</button>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = 'zenit.bajar';
+const PART = 16 * 1024 * 1024;
+
+function read() {
+  const raw = location.hash.slice(1);
+  if (raw) {
+    history.replaceState(null, '', location.pathname);
+    sessionStorage.setItem(KEY, raw);
+  }
+  try {
+    const text = atob((raw || sessionStorage.getItem(KEY) || '').replace(/-/g, '+').replace(/_/g, '/'));
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(text, (c) => c.charCodeAt(0))));
+    return /^https?:\/\//i.test(data.url) && data.name ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+const done = (request) => new Promise((ok, no) => {
+  request.onsuccess = () => ok(request.result);
+  request.onerror = request.onblocked = () => no(request.error || new Error('blocked'));
+});
+async function openParts() {
+  await done(indexedDB.deleteDatabase(KEY)).catch(() => undefined);
+  const request = indexedDB.open(KEY, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore('parts');
+  const db = await done(request);
+  // Si no se cierra, no se puede borrar al empezar otra vez.
+  db.onversionchange = () => db.close();
+  return db;
+}
+const store = (db, mode) => db.transaction('parts', mode).objectStore('parts');
+
+const size = (bytes) => bytes >= 1e9
+  ? (bytes / 1e9).toFixed(2).replace('.', ',') + ' GB'
+  : Math.round(bytes / 1e6) + ' MB';
+function left(seconds) {
+  if (!Number.isFinite(seconds)) return '';
+  const min = Math.ceil(seconds / 60);
+  return min > 1 ? `, faltan unos ${min} min` : ', falta menos de 1 min';
+}
+
+/** Lo baja a trozos al disco (no a la memoria); si se corta, sigue por donde iba. */
+async function download(data, signal, tell) {
+  const db = await openParts();
+  let total = 0, got = 0, count = 0, fails = 0;
+  let pieces = [], held = 0;
+  const flush = async () => {
+    if (!held) return;
+    const blob = new Blob(pieces);
+    pieces = [];
+    held = 0;
+    await done(store(db, 'readwrite').put(blob, count++));
+  };
+  for (;;) {
+    try {
+      const res = await fetch(data.url, { signal, cache: 'no-store', headers: got ? { range: `bytes=${got}-` } : {} });
+      if (!res.ok || (got && res.status !== 206)) throw new Error('El servidor ha respondido ' + res.status);
+      if (!got) total = Number(res.headers.get('content-length')) || 0;
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        pieces.push(value);
+        held += value.length;
+        got += value.length;
+        fails = 0;
+        tell(got, total);
+        if (held >= PART) await flush();
+      }
+      if (total && got < total) throw new Error('Se ha cortado');
+      break;
+    } catch (error) {
+      if (signal.aborted || error?.name === 'QuotaExceededError' || ++fails > 5) throw error;
+      await new Promise((ok) => setTimeout(ok, 1500 * fails));
+    }
+  }
+  await flush();
+  const parts = await done(store(db, 'readonly').getAll());
+  return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+const data = read();
+if (!data) {
+  $('name').textContent = 'Vuelve a Zenit Play y pulsa otra vez el botón de descargar.';
+} else {
+  $('name').textContent = data.name;
+  $('ways').hidden = false;
+  $('safari').href = data.url;
+  let control;
+  const back = () => {
+    $('work').hidden = true;
+    $('ways').hidden = false;
+  };
+  $('stop').onclick = () => {
+    control?.abort();
+    indexedDB.deleteDatabase(KEY);
+    back();
+  };
+  $('here').onclick = async () => {
+    control = new AbortController();
+    const { signal } = control;
+    $('ways').hidden = true;
+    $('work').hidden = false;
+    $('save').hidden = true;
+    $('bar').hidden = false;
+    $('bar').value = 0;
+    $('stop').textContent = 'Cancelar';
+    $('state').textContent = 'Empezando…';
+    const start = Date.now();
+    let last = 0;
+    try {
+      const file = await download(data, signal, (got, total) => {
+        if (Date.now() - last < 400) return;
+        last = Date.now();
+        if (total) $('bar').value = got / total;
+        else $('bar').removeAttribute('value');
+        const speed = got / ((Date.now() - start) / 1000);
+        $('state').textContent = total
+          ? `${Math.floor((got / total) * 100)} % (${size(got)} de ${size(total)}${left((total - got) / speed)})`
+          : `${size(got)} descargados`;
+      });
+      $('bar').hidden = true;
+      $('state').textContent = `Descargado (${size(file.size)}). Pulsa «Guardar en el iPhone» y luego «Descargar». Quedará en Archivos → Descargas.`;
+      $('save').href = URL.createObjectURL(file);
+      $('save').download = data.name;
+      $('save').hidden = false;
+      $('stop').textContent = 'Terminar';
+    } catch (error) {
+      if (signal.aborted) return;
+      $('state').textContent = error?.name === 'QuotaExceededError'
+        ? 'No cabe: libera espacio en el iPhone y prueba otra vez.'
+        : `No se ha podido descargar (${error?.message || error}).`;
+      $('stop').textContent = 'Volver';
+    }
+  };
+}
+</script>
+</body>
+</html>

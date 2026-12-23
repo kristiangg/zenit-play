@@ -258,8 +258,8 @@ Por hacer (cuando el dueño avise, no antes):
       MP4 y HLS, por `video.audioTracks` de Safari (`zenit-native-audio.ts`).
     - **Toques** (`controls-surface.ts`): en su iPhone el `click` de un toque no dice que fue un dedo y el primero pausaba. Ahora el
       primero saca los botones y el segundo pausa (así lo pidió). En pantalla completa los ajustes salen a la derecha.
-    - **Descargas** (`zenit-downloads-iphone.ts`): por http no hay service worker y la app no abre sin Internet, así que el botón se lo
-      pasa a VLC (`vlc-x-callback://x-callback-url/download`). De uno en uno, sin lista ni «Descargar temporada». Mientras baja está en VLC → Browse → Descargas; al acabar, en Vídeo.
+    - **Descargas** (`zenit-downloads-iphone.ts`): el botón abre Safari (`x-safari-https:`, iOS 17+) en `zenit/iphone/bajar.html`; lo que hay que bajar va detrás de # (no llega al Worker). Dos maneras: la descarga de Safari (sigue con la pantalla apagada, el nombre lo pone el servidor) o en la propia página (trozos de 16 MB en IndexedDB, con su nombre). Acaba en Archivos → Descargas y se ve con VLC.
+      Pasárselo a VLC (`vlc-x-callback://…/download`) no sirve: apunta la descarga y no baja nada (iPhone de Cristian, 23-12-2026). De uno en uno, sin lista ni «Descargar temporada».
     - **Ventana flotante**: Apple no la deja en las webs abiertas desde el icono (WebKit 303885). El botón lo explica y ofrece VLC.
 - **Móvil: sincronizar** (23-12-2026, iPhone y móvil Android): `zenit-phone-db.ts` da a la sincronización del ordenador la misma forma de
   `window.electron.db…` sobre lo que guarda el móvil (localStorage e IndexedDB). Así van favoritos, «Seguir viendo», historial, categorías
