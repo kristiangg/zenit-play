@@ -146,11 +146,7 @@ let showAudio = false;
 
 const avplay = () => tv().webapis?.avplay;
 
-/** Qué da la tele a esta página, para el aviso del menú (mientras se prueba). */
-let asked = 'no pedido';
-/** Por qué AVPlay no ha podido con lo último, también para ese aviso. */
-let avNote = '';
-/** Sin direcciones: el aviso sale en pantalla. */
+/** Un fallo en corto y sin direcciones. */
 const reason = (error: unknown): string => {
     const e = error as { name?: string; message?: string } | undefined;
     return (
@@ -161,17 +157,6 @@ const reason = (error: unknown): string => {
         .replace(/\w+:\/\/\S+/g, '…')
         .slice(0, 90);
 };
-function probe(): string {
-    const w = window as unknown as { tizen?: object; webapis?: object };
-    const version = /Tizen (\d+(\.\d+)?)/.exec(navigator.userAgent)?.[1] ?? '?';
-    const has = (value?: object) =>
-        value ? Object.keys(value).length || 'sí' : 'no';
-    const inside = window.top === window ? '' : ', dentro de otra';
-    const parts = avplay()
-        ? `AVPlay sí: ${avNote || 'sin usar'}`
-        : 'sin AVPlay';
-    return `Tizen ${version}, tizen ${has(w.tizen)}, webapis ${has(w.webapis)}, ${asked}${inside}, ${parts}, msx ${fromMsx() ? 'sí' : 'no'}`;
-}
 
 function report(type: string, more: Record<string, unknown> = {}): void {
     nativeEvent({ type, url: av.url, ...more });
@@ -356,16 +341,15 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
     av.busy = true;
     av.want = true;
     const mine = () => turn === av.turn;
-    const failed = (error?: unknown) => {
+    const failed = () => {
         if (!mine()) return;
-        avNote = reason(error ?? 'no arranca a tiempo') || 'fallo';
         if (av.started) report('error', { message: 'avplay' });
         else if (live && /\.ts$/i.test(real))
             openAv(url, 0, true, real.replace(/\.ts$/i, '.m3u8'));
         else fallBack();
     };
     if (!player) return failed();
-    av.timer = setTimeout(() => failed(), OPEN_MS);
+    av.timer = setTimeout(failed, OPEN_MS);
     try {
         player.open(real);
         player.setListener({
@@ -394,7 +378,6 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
         player.prepareAsync(() => {
             if (!mine()) return;
             clearTimeout(av.timer);
-            avNote = 'va bien';
             av.ready = av.started = true;
             av.alive = Date.now();
             av.busy = false;
@@ -413,8 +396,8 @@ function openAv(url: string, startMs: number, live: boolean, real = url): void {
             if (showAudio) openAudio();
             showAudio = false;
         }, failed);
-    } catch (error) {
-        failed(error);
+    } catch {
+        failed();
     }
 }
 
@@ -656,8 +639,12 @@ const file = {
     note: '',
     failed: false,
 };
-/** El servidor no deja leer los ficheros: se sabe desde la primera película. */
-let noRead = false;
+const LOOKING = 'mirando el fichero…';
+/** El servidor no deja leer los ficheros: se recuerda una semana, para no esperar cada vez. */
+const NO_READ_KEY = 'zenit.subs.sinleer';
+const NO_READ_MS = 7 * 24 * 60 * 60 * 1000;
+const noRead = () =>
+    Date.now() - Number(attempt(() => localStorage.getItem(NO_READ_KEY)) || 0) < NO_READ_MS;
 const readable = () => file.mkv?.tracks.filter((t) => t.readable) ?? [];
 
 function resetFile(url: string): void {
@@ -786,8 +773,8 @@ function searchFile(): void {
     const { url, turn } = file;
     if (!url || file.note || lg.subs.length) return;
     // Este servidor ya ha dicho que no: ni se le pregunta otra vez, ni se hace esperar.
-    if (noRead && fromMsx() && !avplay()) return;
-    file.note = 'mirando el fichero…';
+    if (noRead() && fromMsx() && !avplay()) return;
+    file.note = LOOKING;
     let server = '';
     serverSubs(url)
         .then((found): FileSubtitles | Promise<FileSubtitles> => {
@@ -807,7 +794,8 @@ function searchFile(): void {
         .catch((error: Error) => {
             if (turn !== file.turn) return;
             file.note = `${server}fichero: ${error.message || error.name}`;
-            file.failed = noRead = true;
+            file.failed = true;
+            attempt(() => localStorage.setItem(NO_READ_KEY, String(Date.now())));
         })
         .then(() => turn === file.turn && pageTracks());
 }
@@ -1139,10 +1127,9 @@ export function installWebTvVideo(samsung: boolean): void {
             if (kind === 'subs') searchFile();
             pageTracks();
         },
-        note: () =>
-            native && av.url
-                ? 'Reproductor de la tele'
-                : `Reproductor normal (${samsung ? probe() : 'LG'})${file.note ? ` · ${file.note}` : ''}`,
+        // En Samsung ya se sabe lo que hay; en LG falta verlo en una tele de verdad.
+        note: () => (samsung ? '' : 'LG'),
+        looking: () => file.note === LOOKING,
         released: () => {
             native = false;
         },
@@ -1171,7 +1158,7 @@ export function installWebTvVideo(samsung: boolean): void {
         const id = live.id;
         if (!samsung || native || avplay() || !fromMsx() || !el || !url || !id)
             return null;
-        if (!file.failed && !noRead) return null;
+        if (!file.failed && !noRead()) return null;
         return () => {
             const prefs = subsPrefs();
             const job = {
@@ -1284,8 +1271,6 @@ export function installWebTvVideo(samsung: boolean): void {
         // Lo da la propia tele al pedir esta dirección especial; si no, error 404 y nada cambia.
         const script = document.createElement('script');
         script.src = '$WEBAPIS/webapis/webapis.js';
-        script.onload = () => (asked = 'cargado');
-        script.onerror = () => (asked = 'no está');
         document.head.append(script);
     }
     document.addEventListener('visibilitychange', () => {

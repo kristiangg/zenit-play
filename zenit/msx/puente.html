@@ -19,6 +19,7 @@
         <script>
             var JOB = 'zenit.msx.ver';
             var DONE = 'zenit.msx.visto';
+            var PICK = 'zenit.msx.elegido';
             var MAX_AGE_MS = 3 * 60 * 1000;
             var HOME = 'link:http://' + location.host + '/?msx=1';
             var NAMES = {
@@ -33,7 +34,9 @@
             var last = null;
             var leaving = false;
             var chosen = false;
-            var hidden = false;
+            // Lo que se ha elegido se apunta aquí: la tele sigue diciendo el primero aunque ya enseñe otro.
+            var textOn = -1;
+            var audioOn = -1;
 
             function run(action, data) {
                 TVXInteractionPlugin.executeAction(action, data);
@@ -46,9 +49,32 @@
                 var info = track.info || {};
                 return lang(info.track_lang || info.language);
             }
-            function name(track, n) {
-                var code = trackLang(track);
-                return NAMES[code] || (code && code !== 'und' ? code : 'Pista ' + n);
+            /** Los nombres de una lista de pistas; si hay dos iguales, «Español» y «Español (2)». */
+            function names(list) {
+                var seen = {};
+                var all = [];
+                for (var i = 0; i < list.length; i++) {
+                    var code = trackLang(list[i]);
+                    var name = NAMES[code] || (code && code !== 'und' ? code : 'Pista ' + (i + 1));
+                    seen[name] = (seen[name] || 0) + 1;
+                    all.push(seen[name] > 1 ? name + ' (' + seen[name] + ')' : name);
+                }
+                return all;
+            }
+            /** Lo último que se eligió a mano, para el siguiente capítulo. */
+            function remembered() {
+                try {
+                    return JSON.parse(localStorage.getItem(PICK) || '{}') || {};
+                } catch (e) {
+                    return {};
+                }
+            }
+            function remember(kind, name) {
+                var all = remembered();
+                all[kind] = name;
+                try {
+                    localStorage.setItem(PICK, JSON.stringify(all));
+                } catch (e) {}
             }
             function take() {
                 try {
@@ -98,16 +124,19 @@
                     then({
                         text: all.text || [],
                         audio: all.audio || [],
-                        textNow: now.text ? now.text.index : -1,
-                        audioNow: now.audio ? now.audio.index : -1
+                        audioNow: audioOn >= 0 ? audioOn : now.audio ? now.audio.index : -1
                     });
                 });
             }
             function setText(index) {
-                hidden = false;
+                textOn = index;
                 run('player:commit:message:tizen:track:text:' + index);
             }
-            /** Al empezar: el audio que se estaba oyendo y los subtítulos de Ajustes. */
+            function setAudio(index) {
+                audioOn = index;
+                run('player:commit:message:tizen:track:audio:' + index);
+            }
+            /** Al empezar: el audio que se estaba oyendo y los subtítulos de la última vez o los de Ajustes. */
             function choose(attempt) {
                 tracks(function (t) {
                     // Alguna tele tarda un poco en dar todas las pistas.
@@ -121,35 +150,69 @@
                     if (job.audio)
                         for (i = 0; i < t.audio.length; i++)
                             if (trackLang(t.audio[i]) === lang(job.audio)) {
-                                if (t.audio[i].index !== t.audioNow) run('player:commit:message:tizen:track:audio:' + t.audio[i].index);
+                                if (t.audio[i].index !== t.audioNow) setAudio(t.audio[i].index);
                                 break;
                             }
                     if (!t.text.length) {
                         run('info:Este vídeo no trae subtítulos que se puedan poner en esta tele. Pulsa Atrás para volver a Zenit Play.');
                         return;
                     }
-                    var fit = [];
-                    for (i = 0; i < t.text.length; i++) if (trackLang(t.text[i]) === lang(job.subs)) fit.push(t.text[i]);
-                    // Varios del mismo idioma suelen ser «forzados» y completos: que elija la persona.
-                    if (fit.length === 1) setText(fit[0].index);
-                    else if (t.text.length === 1) setText(t.text[0].index);
-                    else run('panel:request:interaction:pistas');
+                    var all = names(t.text);
+                    var last = remembered().text;
+                    var pick = -1;
+                    var same = 0;
+                    for (i = 0; i < t.text.length; i++) {
+                        if (trackLang(t.text[i]) !== lang(job.subs)) continue;
+                        same++;
+                        if (pick < 0) pick = i;
+                    }
+                    for (i = 0; i < all.length; i++) if (all[i] === last) pick = i;
+                    if (pick < 0 && t.text.length === 1) pick = 0;
+                    if (pick < 0) {
+                        run('panel:request:interaction:subtitulos');
+                        return;
+                    }
+                    setText(t.text[pick].index);
+                    // Dos del mismo idioma suelen ser uno completo y otro solo con algunas frases.
+                    if (same > 1 && all[pick] !== last)
+                        run('info:Subtítulos: ' + all[pick] + '. Hay otros en el mismo idioma: si no salen, cámbialos en el primer botón.');
                 });
             }
-            function panel(t) {
+            function panel(kind, t) {
+                var subs = kind === 'subtitulos';
+                var list = subs ? t.text : t.audio;
+                var now = subs ? textOn : t.audioNow;
+                var all = names(list);
                 var items = [];
-                var add = function (label, on, icon, action) {
-                    items.push({ type: 'control', layout: '0,0,8,1', icon: icon, label: label, extensionIcon: on ? 'check' : 'blank', focus: on, action: action });
+                var add = function (label, on, message) {
+                    items.push({
+                        type: 'control',
+                        layout: '0,0,8,1',
+                        icon: subs ? 'subtitles' : 'audiotrack',
+                        label: label,
+                        extensionIcon: on ? 'check' : 'blank',
+                        focus: on,
+                        action: '[back|interaction:commit:message:' + message + ']'
+                    });
                 };
-                var i;
-                add('Sin subtítulos', hidden || t.textNow < 0, 'subtitles', '[back|interaction:commit:message:sin]');
-                for (i = 0; i < t.text.length; i++)
-                    add('Subtítulos: ' + name(t.text[i], i + 1), !hidden && t.text[i].index === t.textNow, 'subtitles',
-                        '[back|interaction:commit:message:texto-' + t.text[i].index + ']');
-                for (i = 0; i < t.audio.length; i++)
-                    add('Audio: ' + name(t.audio[i], i + 1), false, 'audiotrack',
-                        '[back|player:commit:message:tizen:track:audio:' + t.audio[i].index + ']');
-                return { headline: 'Audio y subtítulos', cache: false, template: { type: 'control', layout: '0,0,8,1' }, items: items };
+                if (subs) add('Sin subtítulos', now < 0, 'sin');
+                for (var i = 0; i < list.length; i++) add(all[i], list[i].index === now, kind + '-' + i);
+                if (!items.length) add('No hay otros audios', true, 'nada');
+                return { headline: subs ? 'Subtítulos' : 'Audio', cache: false, template: { type: 'control', layout: '0,0,8,1' }, items: items };
+            }
+            /** Lo que se pulsa en esos paneles: «subtitulos-2», «audio-0»… */
+            function picked(message) {
+                var kind = message.split('-')[0];
+                tracks(function (t) {
+                    var list = kind === 'audio' ? t.audio : t.text;
+                    var i = Number(message.split('-')[1]);
+                    if (!list[i]) return;
+                    if (kind === 'audio') setAudio(list[i].index);
+                    else {
+                        setText(list[i].index);
+                        remember('text', names(list)[i]);
+                    }
+                });
             }
             function play() {
                 run('playlist:data', {
@@ -163,7 +226,13 @@
                             properties: {
                                 'resume:position': job.seconds > 5 ? String(Math.floor(job.seconds)) : 'none',
                                 'button:content:icon': 'subtitles',
-                                'button:content:action': 'panel:request:interaction:pistas',
+                                'button:content:action': 'panel:request:interaction:subtitulos',
+                                // Volver a empezar pasa a ser el audio; anterior, siguiente y velocidad aquí no hacen nada.
+                                'button:restart:icon': 'audiotrack',
+                                'button:restart:action': 'panel:request:interaction:audio',
+                                'button:prev:display': 'false',
+                                'button:next:display': 'false',
+                                'button:speed:display': 'false',
                                 'tizen:start': 'interaction:commit:message:empieza',
                                 'trigger:back': 'interaction:commit:message:salir',
                                 'trigger:end': 'interaction:commit:message:fin'
@@ -192,9 +261,9 @@
                         if (!chosen) choose(0);
                         chosen = true;
                     } else if (message === 'sin') {
-                        hidden = true;
+                        textOn = -1;
                         run('player:commit:message:tizen:subtitle:silent:true');
-                    } else if (message.indexOf('texto-') === 0) setText(message.slice(6));
+                    } else if (/^(subtitulos|audio)-\d+$/.test(message)) picked(message);
                     else if (message === 'salir') leave();
                     else if (message === 'fin') {
                         note({ position: last ? last.duration : 0, duration: last ? last.duration : 0 }, true);
@@ -203,9 +272,9 @@
                     }
                 };
                 this.handleRequest = function (id, data, callback) {
-                    if (id === 'pistas')
+                    if (id === 'subtitulos' || id === 'audio')
                         tracks(function (t) {
-                            callback(panel(t));
+                            callback(panel(id, t));
                         });
                     else callback(null);
                 };

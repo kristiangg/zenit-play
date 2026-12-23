@@ -708,8 +708,10 @@ function audioName(t: AudioTrack, n: number): string {
 interface WebTvHooks {
     /** Vuelve a mirar las pistas del vídeo que se está viendo. */
     tracks(kind: 'audio' | 'subs'): void;
-    /** Con qué se está viendo: para saber qué pasa si faltan pistas. */
+    /** Con qué se está viendo, para saber qué pasa si faltan pistas. Vacío: nada que contar. */
     note(): string;
+    /** Aún se está mirando qué subtítulos trae. */
+    looking(): boolean;
     released(): void;
     /** Canal que puede traer más audios de los que ve el <video>. */
     search(): (() => void) | null;
@@ -725,8 +727,13 @@ export function setTracks(audio: AudioTrack[], subs: SubTrack[]): void {
         const note = box?.querySelector('.zenit-tracks-note');
         if (note) note.textContent = tracksNote();
         // Las pistas son las mismas, pero ya se sabe que hace falta el otro reproductor.
-        if (audioDialog?.kind === 'subs' && hooks?.withSubs() && !box?.querySelector('[data-zenit-track="msx"]'))
+        const ready = !!hooks?.withSubs();
+        if (audioDialog?.kind === 'subs' && ready !== !!box?.querySelector('[data-zenit-track="msx"]'))
             refreshAudioDialog();
+        else if (audioDialog?.kind === 'subs' && !subs.length && !hooks?.looking()) {
+            const looking = box?.querySelector('.zenit-tracks-none');
+            if (looking) refreshAudioDialog();
+        }
         return;
     }
     st.audio = audio;
@@ -778,10 +785,12 @@ function refreshSubsDialog(body: HTMLElement, close: () => void): void {
         b.focus();
     } else if (!tracks.length) {
         const p = document.createElement('p');
-        p.className = 'muted';
+        p.className = hooks?.looking() ? 'muted zenit-tracks-none' : 'muted';
         p.textContent = st.subs.length
             ? 'Los subtítulos de este vídeo no se pueden mostrar en esta tele.'
-            : hooks
+            : hooks?.looking()
+              ? 'Mirando si trae subtítulos…'
+              : hooks
               ? 'Este vídeo no trae subtítulos que se puedan poner en esta tele.'
               : 'Este vídeo no trae subtítulos.';
         body.append(p);
@@ -820,6 +829,7 @@ function refreshAudioDialog(): void {
         body.append(b);
         if (searching || !body.contains(document.activeElement)) b.focus();
     }
+    if (!hooks.note()) return;
     const p = document.createElement('p');
     p.className = 'muted zenit-tracks-note';
     p.textContent = tracksNote();

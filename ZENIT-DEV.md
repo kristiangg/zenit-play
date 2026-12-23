@@ -261,7 +261,6 @@ Por hacer (cuando el dueño avise, no antes):
   se recuerda hasta cerrar la app. Los demás canales no cambian. No se hace solo para no alargar el cambio de canal.
   AVPlay no admite órdenes mientras abre o salta (`busy`), y no dice qué subtítulos son «forzados»: no se ponen solos.
   Los subtítulos de imagen (PGS) no los da. LG: pistas por `luna://com.webos.media` (sin documentar por LG).
-  El menú de Audio dice abajo con qué reproductor va y cuántas pistas ve: quitarlo cuando esté confirmado.
   Probado solo con AVPlay y LG simulados en Chrome. FALTA confirmar en la Samsung del dueño que AVPlay está disponible
   entrando por Media Station X, y después cambiar en la guía «no se puede elegir el audio y los subtítulos».
   Resultado en su Samsung (compilación 57, fotos del 23-12): el audio se elige bien con `audioTracks` (español = «esa»), pero
@@ -293,7 +292,12 @@ Por hacer (cuando el dueño avise, no antes):
   abre el vídeo con el reproductor de Media Station X (AVPlay), elige pistas (`tizen:track:text`) y al salir vuelve a Zenit
   con la posición (`backFromMsx`). El botón sale solo si la página trae `?msx=1`, que lo pone el Worker nuevo: si no se ha
   publicado, nada cambia. En teles de 2025+ (Chromium 115+) el plugin puede no ver ese `localStorage`: SIN comprobar.
-  Documentación de Media Station X: github.com/benzac-de/msx-knowledge-base. Probado solo con una imitación.
+  Documentación de Media Station X: github.com/benzac-de/msx-knowledge-base.
+  **Funciona en la Samsung del dueño** (compilación 61, vídeos del 23-12): unos 7 s desde que se pulsa hasta la imagen, por
+  donde iba. AVPlay sigue diciendo que está puesto el primer subtítulo aunque enseñe otro: el plugin apunta lo elegido
+  (`textOn`, `audioOn`). Desde la 62, primer botón = subtítulos y segundo (el de volver a empezar) = audio; el último
+  subtítulo elegido se recuerda en `zenit.msx.elegido`, y si el servidor no deja leer ficheros se recuerda 7 días
+  (`zenit.subs.sinleer`) para que «Ver con subtítulos» salga al momento.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en
