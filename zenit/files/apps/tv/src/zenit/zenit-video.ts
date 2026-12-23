@@ -12,7 +12,7 @@ import { isAndroidShell, shellPost } from './android-shell';
 import { isDownloaded } from './zenit-downloads';
 import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordings';
 import { askPin, channelNeedsPin } from './zenit-org';
-import { isProviderUrl, netToast, serverTrouble, setIdleCheck, tvRewrite } from './zenit-failover';
+import { isProviderUrl, netToast, onOtherServers, serverTrouble, setIdleCheck, tvRewrite } from './zenit-failover';
 
 export interface AudioTrack {
     group: number;
@@ -536,9 +536,60 @@ let stallTimer: ReturnType<typeof setTimeout> | undefined;
 let attempts = 0;
 let recovering = false;
 let playingSince = 0;
+/** La misma película en otra dirección de la lista (ver currentCopy). */
+let copyUrl = '';
+/** Direcciones de este vídeo que el servidor ya ha rechazado. */
+let refused: string[] = [];
+
+interface ListedMovie {
+    kind: string;
+    providerId: string;
+    title: string;
+    raw?: Record<string, unknown>;
+}
+
+/**
+ * El servidor rechaza esta película. Lo guardado en favoritos o «Seguir
+ * viendo» lleva la dirección de cuando se guardó: si el proveedor la ha subido
+ * otra vez, ya no vale. Se busca la misma en la lista de ahora.
+ */
+async function currentCopy(loaded: string): Promise<string | null> {
+    const parts = /^(.*\/movie\/[^/]+\/[^/]+\/)([^/.]+)(?:\.([a-z0-9]+))?$/i.exec(loaded);
+    const tv = (
+        window as unknown as {
+            __zenitTv?: {
+                current?: ListedMovie;
+                allTitles?: (kind: 'movie') => Promise<ListedMovie[]>;
+            };
+        }
+    ).__zenitTv;
+    const item = tv?.current;
+    if (!parts || copyUrl || item?.kind !== 'movie' || item.providerId !== parts[2]) return null;
+    const extension = (m: ListedMovie) => String(m.raw?.container_extension ?? '').trim();
+    const name = (m: ListedMovie) => m.title.toLowerCase().replace(/\s+/g, ' ').trim();
+    const tmdb = (m: ListedMovie) => Number(m.raw?.tmdb_id) || 0;
+    const url = (m: ListedMovie) => `${parts[1]}${m.providerId}.${extension(m)}`;
+    try {
+        const movies = ((await tv?.allTitles?.('movie')) ?? []).filter((m) => extension(m));
+        const same = movies.find((m) => m.providerId === item.providerId);
+        if (same && url(same) !== loaded) return url(same);
+        const wanted = same ?? item;
+        const other = movies.find(
+            (m) =>
+                m.providerId !== item.providerId &&
+                name(m) === name(wanted) &&
+                (!tmdb(m) || !tmdb(wanted) || tmdb(m) === tmdb(wanted))
+        );
+        return other ? url(other) : null;
+    } catch {
+        return null;
+    }
+}
 
 function resetRecovery(): void {
     clearStall();
+    copyUrl = '';
+    refused = [];
     attempts = 0;
     recovering = false;
     playingSince = 0;
@@ -581,9 +632,17 @@ async function recover(reason: 'error' | 'ended' | 'stall', code?: number, http?
     clearStall();
     netToast('Reconectando…', 8000);
     const next = await serverTrouble(failed);
+    const copy = !next && !live && http ? await currentCopy(loaded) : null;
     recovering = false;
     if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
-    if (!next && reason === 'error' && attempts > 1) {
+    if (copy) copyUrl = copy;
+    // Rechazada dos veces: el mismo vídeo en otro servidor del proveedor.
+    if (http && !live) refused.push(failed);
+    const elsewhere =
+        http && !live && !next && !copy && attempts === 2
+            ? onOtherServers(failed).find((url) => !refused.includes(url))
+            : undefined;
+    if (!copy && !next && !elsewhere && reason === 'error' && attempts > 1) {
         // El servidor responde: es este canal o película. Se avisa como siempre.
         netToast(`No se puede ver ahora mismo${codeText(code, http)}`, code ? 8000 : 3000);
         st.error = { code: 4, message: 'error' };
@@ -591,11 +650,11 @@ async function recover(reason: 'error' | 'ended' | 'stall', code?: number, http?
         return;
     }
     if (next) netToast('Cambiado a otro servidor del proveedor');
-    expected = playableUrl(tvRewrite(loaded));
+    expected = elsewhere ?? playableUrl(tvRewrite(copyUrl || loaded));
     video('load', { url: expected, live, startMs: live ? 0 : Math.max(0, Math.round(at * 1000) - 3000) });
     if (st.paused) video('pause');
     // Para el registro técnico (sin direcciones).
-    console.warn(`[zenit] Vídeo recuperado (${reason}${next ? ', otro servidor' : ''})`);
+    console.warn(`[zenit] Vídeo recuperado (${reason}${next ? ', otro servidor' : copy ? ', dirección nueva' : elsewhere ? ', solo este vídeo en otro servidor' : ''})`);
 }
 
 setIdleCheck(() => !st.loadedUrl);

@@ -12,16 +12,27 @@
 
 export const trimServer = (server: string) => server.trim().replace(/\/+$/, '');
 
+/**
+ * Sin el puerto de siempre: «http://x:80/…» y «http://x/…» son lo mismo, y el
+ * navegador quita el :80 al montar una dirección. Sin esto no se reconocía el
+ * servidor y no había ni reintento ni cambio de servidor.
+ */
+const plain = (url: string) =>
+    url
+        .replace(/^(http:\/\/[^/?#]+?):80(?=[/?#]|$)/i, '$1')
+        .replace(/^(https:\/\/[^/?#]+?):443(?=[/?#]|$)/i, '$1');
+
 /** El servidor (de la lista) del que es esta dirección. */
 export function serverOf(url: string, servers: string[]): string | undefined {
-    const clean = String(url || '');
+    const clean = plain(String(url || ''));
     let best: string | undefined;
     for (const s of servers) {
-        const base = trimServer(s);
+        const full = trimServer(s);
+        const base = plain(full);
         if (!base) continue;
         if ((clean === base || clean.startsWith(`${base}/`) || clean.startsWith(`${base}?`)) &&
-            (!best || base.length > best.length))
-            best = base;
+            (!best || base.length > plain(best).length))
+            best = full;
     }
     return best;
 }
@@ -31,12 +42,12 @@ export function onServer(url: string, servers: string[], target: string): string
     const from = serverOf(url, servers);
     const to = trimServer(target);
     if (!from || !to || from === to) return url;
-    return to + url.slice(from.length);
+    return to + plain(url).slice(plain(from).length);
 }
 
 /** Usuario y contraseña que van dentro de una dirección de vídeo Xtream. */
 export function credentialsIn(url: string, server: string): { u: string; p: string } | null {
-    const rest = url.slice(trimServer(server).length);
+    const rest = plain(url).slice(plain(trimServer(server)).length);
     const path = /^\/(?:live|movie|series|timeshift)\/([^/]+)\/([^/]+)\//.exec(rest);
     if (path) {
         try {

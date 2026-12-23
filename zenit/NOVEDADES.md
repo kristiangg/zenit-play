@@ -1,6 +1,10 @@
 # Novedades de Zenit Play
 
-Lo que hay bajo «## Próxima versión
+Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
+
+## Próxima versión
+
+- [tele] 🎬 Menos películas y capítulos con «No se puede ver ahora mismo»: si el servidor rechaza uno, Zenit prueba solo otras formas de pedirlo antes de rendirse y, si a VLC sí se lo da, lo abre en VLC.
 
 ## Compilación 75
 

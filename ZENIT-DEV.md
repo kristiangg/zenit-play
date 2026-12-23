@@ -210,6 +210,15 @@ Granada 16:15 no salía en directo y su aviso llegó a las 17:15 porque usaban l
   Dolby/DTS directo por HDMI) y menos colchón (evento `safe`). Si también falla: los de audio van a VLC; en los demás, solo si el
   servidor da el vídeo (`served`), y si no, sigue el «Reconectando…» de siempre. Lo que arranca bien y el directo no cambian. El
   aviso lleva el código de Media3 («(código 5002)»). La causa en ese TV Box es una sospecha (Dolby por HDMI): sin probar en aparato.
+- Código 2004 (23-12-2026; «Harry Potter y la piedra filosofal» en una TCL, y otras a varios clientes): el servidor contesta con un error
+  HTTP a esa película. No pasaba a VLC porque VLC solo entraba con fallos del aparato. Ahora, solo en películas y series y solo cuando ya ha
+  fallado: `ZenitVideo.rejected` la pide otra vez a los 1,5 s como VLC (`User-Agent`, conexión nueva) y, si tampoco pero a VLC sí se la da
+  (`served`), la abre en VLC. Si no, la página (`recover` en `zenit-video.ts`): 1.º la dirección de ahora en la lista (`currentCopy`: los
+  favoritos y «Seguir viendo» guardan el id y el formato de cuando se guardaron), 2.º ese vídeo en otro servidor del proveedor
+  (`onOtherServers`, sin cambiar de servidor lo demás) y 3.º el aviso, ahora con lo que contestó el servidor: «(código 2004-404)».
+  Para mirar qué contesta un proveedor: `probar-pelis.mjs` (carpeta `pruebas/` de los archivos del proyecto).
+- `zenit-servers.ts`: un servidor puesto en el panel con «:80» no se reconocía en las direcciones de vídeo de la tele (`new URL()` quita el
+  :80), así que no había reintento ni cambio de servidor. `plain()` los iguala.
 - Móvil/tablet Android (22-12-2026; antes solo estaba en la tele): reproduce el WebView, que no trae Dolby ni DTS. Si a los
   ~4 s de verse no hay audio (`audio-decode-notice.directive.ts` de IPTVnator), `zenit-android-sound.ts` manda `playNative`
   con `zenitExternal` y `MainActivity.zenitOpenExternal` lo abre en VLC / MX Player (`ZenitVideo.EXTERNAL`) o, si no hay

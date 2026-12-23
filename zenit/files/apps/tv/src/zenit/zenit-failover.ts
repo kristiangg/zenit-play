@@ -46,6 +46,13 @@ export function tvRewrite(url: string): string {
     return active ? onServer(url, servers, active) : url;
 }
 
+/** La misma dirección en los demás servidores del proveedor (solo para ese vídeo: no se cambia de servidor). */
+export function onOtherServers(url: string): string[] {
+    const current = serverOf(url, servers);
+    if (!current) return [];
+    return servers.filter((s) => s !== current).map((s) => onServer(url, servers, s));
+}
+
 let checking: Promise<string | null> | null = null;
 let lastCheck = 0;
 
