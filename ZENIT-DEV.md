@@ -298,6 +298,8 @@ Por hacer (cuando el dueño avise, no antes):
   (`textOn`, `audioOn`). Desde la 62, primer botón = subtítulos y segundo (el de volver a empezar) = audio; el último
   subtítulo elegido se recuerda en `zenit.msx.elegido`, y si el servidor no deja leer ficheros se recuerda 7 días
   (`zenit.subs.sinleer`) para que «Ver con subtítulos» salga al momento.
+  En la 62 la marca seguía mal: Media Station X reutiliza el panel anterior. Desde la 63, `reuse: false` y
+  `[release:panel|panel:request:…]`. Caben 6 filas por página: con más, dos columnas, y primero el idioma de Ajustes.
 
 Hecho el 12-12-2026 (pedido ese día): **Deportes hoy** en Inicio, **recordatorios** desde la guía, **canal
 anterior**, **avisos desde el panel**, **caducidad de la línea** y **tiempo límite en el modo peques**. Todo en

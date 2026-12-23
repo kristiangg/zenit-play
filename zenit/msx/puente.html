@@ -169,7 +169,7 @@
                     for (i = 0; i < all.length; i++) if (all[i] === last) pick = i;
                     if (pick < 0 && t.text.length === 1) pick = 0;
                     if (pick < 0) {
-                        run('panel:request:interaction:subtitulos');
+                        run('[release:panel|panel:request:interaction:subtitulos]');
                         return;
                     }
                     setText(t.text[pick].index);
@@ -183,11 +183,13 @@
                 var list = subs ? t.text : t.audio;
                 var now = subs ? textOn : t.audioNow;
                 var all = names(list);
+                var mine = lang(subs ? job.subs : job.audio);
+                // Con muchos, en dos columnas: así caben 12 sin tener que bajar a otra página.
+                var layout = list.length > (subs ? 5 : 6) ? '0,0,4,1' : '0,0,8,1';
                 var items = [];
                 var add = function (label, on, message) {
                     items.push({
                         type: 'control',
-                        layout: '0,0,8,1',
                         icon: subs ? 'subtitles' : 'audiotrack',
                         label: label,
                         extensionIcon: on ? 'check' : 'blank',
@@ -196,9 +198,19 @@
                     });
                 };
                 if (subs) add('Sin subtítulos', now < 0, 'sin');
-                for (var i = 0; i < list.length; i++) add(all[i], list[i].index === now, kind + '-' + i);
+                // Primero los del idioma de Ajustes; los demás, como vienen en el vídeo.
+                for (var turn = 0; turn < 2; turn++)
+                    for (var i = 0; i < list.length; i++)
+                        if ((trackLang(list[i]) === mine) === (turn === 0)) add(all[i], list[i].index === now, kind + '-' + i);
                 if (!items.length) add('No hay otros audios', true, 'nada');
-                return { headline: subs ? 'Subtítulos' : 'Audio', cache: false, template: { type: 'control', layout: '0,0,8,1' }, items: items };
+                return {
+                    headline: subs ? 'Subtítulos' : 'Audio',
+                    // Sin esto Media Station X enseña la lista de la vez anterior, con la marca vieja.
+                    cache: false,
+                    reuse: false,
+                    template: { type: 'control', layout: layout },
+                    items: items
+                };
             }
             /** Lo que se pulsa en esos paneles: «subtitulos-2», «audio-0»… */
             function picked(message) {
@@ -226,10 +238,10 @@
                             properties: {
                                 'resume:position': job.seconds > 5 ? String(Math.floor(job.seconds)) : 'none',
                                 'button:content:icon': 'subtitles',
-                                'button:content:action': 'panel:request:interaction:subtitulos',
+                                'button:content:action': '[release:panel|panel:request:interaction:subtitulos]',
                                 // Volver a empezar pasa a ser el audio; anterior, siguiente y velocidad aquí no hacen nada.
                                 'button:restart:icon': 'audiotrack',
-                                'button:restart:action': 'panel:request:interaction:audio',
+                                'button:restart:action': '[release:panel|panel:request:interaction:audio]',
                                 'button:prev:display': 'false',
                                 'button:next:display': 'false',
                                 'button:speed:display': 'false',
