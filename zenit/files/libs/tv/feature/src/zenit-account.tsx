@@ -27,7 +27,8 @@ function remove(...keys: string[]): void {
 
 interface ZenitUpdateApi {
     build: number;
-    check(): Promise<boolean>;
+    /** Falta en Samsung y LG: siempre se abre la última versión. */
+    check?(): Promise<boolean>;
 }
 
 interface ZenitProfilesApi {
@@ -236,7 +237,7 @@ export function ZenitAccount({
     const update = (window as unknown as { __zenitUpdate?: ZenitUpdateApi })
         .__zenitUpdate;
     const checkUpdate = async () => {
-        if (!update) return;
+        if (!update?.check) return;
         setChecking('Buscando…');
         const found = await update.check().catch(() => false);
         setChecking(found ? '' : 'Tienes la última versión.');
@@ -320,7 +321,7 @@ export function ZenitAccount({
                 <button data-focus="zenit:refresh" onClick={refresh}>
                     Volver a cargar mi lista
                 </button>
-                {update?.build ? (
+                {update?.build && update.check ? (
                     <button data-focus="zenit:update" onClick={checkUpdate}>
                         Buscar actualizaciones
                     </button>

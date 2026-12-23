@@ -252,7 +252,11 @@ async function whatsNew(): Promise<void> {
 
 /** Comprueba al abrir (con un pequeño margen) y luego cada 12 horas. */
 export function installUpdateCheck(): void {
-    if (!isAndroidShell()) return;
+    if (!isAndroidShell()) {
+        // Samsung y LG: solo el número; siempre se abre la última versión.
+        (window as unknown as { __zenitUpdate?: unknown }).__zenitUpdate = { build: currentBuild() };
+        return;
+    }
     // Para "Mi cuenta": número de versión y "Buscar actualizaciones".
     (window as unknown as { __zenitUpdate?: unknown }).__zenitUpdate = {
         build: currentBuild(),
