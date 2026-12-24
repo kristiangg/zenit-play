@@ -140,11 +140,13 @@ export function installRemindersDesktop(appRef: ApplicationRef): void {
             back.className = 'zenit-notice-modal';
             back.innerHTML = `<div><h3>📢 Aviso</h3><p></p><button>Entendido</button></div>`;
             back.querySelector('p')!.textContent = n.text;
-            back.querySelector('button')!.addEventListener('click', () => {
+            const close = () => {
                 back.remove();
                 done();
-            });
+            };
+            back.querySelector('button')!.addEventListener('click', close);
             document.body.append(back);
+            return close;
         })
     );
 

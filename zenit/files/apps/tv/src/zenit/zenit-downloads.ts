@@ -78,7 +78,8 @@ function displayTitle(item: MediaLike): string {
 
 // ---------------------------------------------------------------- diálogo
 
-export function dialog(title: string): {
+/** Ventana de la tele. `onClose` se llama una vez, se cierre como se cierre. */
+export function dialog(title: string, onClose?: () => void): {
     body: HTMLElement;
     close: () => void;
 } {
@@ -118,7 +119,10 @@ export function dialog(title: string): {
         const all = document.querySelectorAll('.tv-dialog-backdrop');
         return all[all.length - 1] === backdrop;
     };
+    let closed = false;
     const close = () => {
+        if (closed) return;
+        closed = true;
         document.removeEventListener('keydown', onKey, true);
         backdrop.remove();
         // Si lo que tenía el foco ya no está (otra ventana cerrada), el foco va
@@ -129,6 +133,7 @@ export function dialog(title: string): {
             const top = left[left.length - 1];
             (top?.querySelector('.zenit-catchup-list button, button') as HTMLElement | null)?.focus();
         }
+        onClose?.();
     };
     document.addEventListener('keydown', onKey, true);
     closeButton.addEventListener('click', close);

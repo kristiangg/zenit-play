@@ -88,21 +88,19 @@ export function installRemindersTv(): void {
     };
 }
 
-/** Avisos del administrador: un cuadro con «Entendido». */
+/** Avisos del administrador: un cuadro con «Entendido» (Cerrar y Atrás cuentan igual). */
 export function installNoticesTv(): void {
     void import('../../../web/src/zenit-notices').then(({ installNotices }) =>
         installNotices((n, done) => {
-            const { body, close } = dialog('📢 Aviso');
+            const { body, close } = dialog('📢 Aviso', done);
             body.append(line(n.text, ''));
             const row = document.createElement('div');
             row.className = 'zenit-update-actions';
-            const ok = button('Entendido', () => {
-                close();
-                done();
-            });
+            const ok = button('Entendido', close);
             row.append(ok);
             body.append(row);
             ok.focus();
+            return close;
         })
     );
 }

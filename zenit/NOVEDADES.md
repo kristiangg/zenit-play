@@ -5,6 +5,7 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 ## Próxima versión
 
 - [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
+- [tele] 📢 Los avisos que cierras con Atrás ya no vuelven a salir.
 
 ## Compilación 77
 
