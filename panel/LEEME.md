@@ -142,6 +142,7 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
   usuario, contraseña y caducidad, nada más.
 - Cuando le caduca mañana: en el menú, **⏰ Aviso de caducidad**. Salen los que caducan mañana (sin pruebas, demos ni
   desactivados); pulsas uno y te da el mensaje. También está en su ficha ese día.
+  Para cuentas que no llevas en el bot (P2PTV…), **🧩 Otra cuenta (P2PTV…)** da el mensaje directamente.
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
   Si va a ser Zenit Play, primero pregunta qué aparato es (Fire TV, Xiaomi, Google TV o Android TV) y te da solo el mensaje
   del **modo desarrollador**. Cuando el cliente lo tenga, pulsa **✅ Ya es desarrollador** y salen los pasos de instalar.
@@ -212,6 +213,8 @@ Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
 Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + recordatorio corto de los enlaces + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
 
 **🎁 1 mes gratis (por recomendación)**: pide el nombre de quien contrató y la nueva fecha de caducidad, y prepara el mismo mensaje «¡Tienes 1 mes gratis!» de IPTV. El mes en P2PTV lo sumas tú: el bot no toca esas cuentas.
+
+**⏰ Aviso de caducidad**: da directamente el mensaje de que mañana le caduca, sin pedir datos.
 
 ### APK de P2PTV en el bucket (descarga directa y códigos propios)
 

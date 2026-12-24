@@ -1849,6 +1849,7 @@ async function showExpiring(env, chat, msg) {
     : "Mañana no le caduca a nadie.");
   return edit(env, chat, msg, text, [
     ...rows.slice(0, 80).map((l) => [[cut(`${l.username}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `wa:${l.id}`]]),
+    [["🧩 Otra cuenta (P2PTV…)", "wx"]],
     [["🔄 Actualizar", "ca"], ["🏠 Menú", "menu"]],
   ]);
 }
@@ -2314,6 +2315,7 @@ async function onButton(env, chat, msg, data) {
         [["✉️ Bienvenida (ha contratado)", "p2:n"]],
         [["✉️ Renovación", "p2:r"]],
         [["🎁 1 mes gratis (por recomendación)", "p2:g"]],
+        [["⏰ Aviso de caducidad", "wx"]],
         [["🏠 Menú", "menu"]],
       ]);
     }
@@ -2341,6 +2343,7 @@ async function onButton(env, chat, msg, data) {
     return showLine(env, chat, null, b);
   }
   if (a === "ca") return showExpiring(env, chat, msg);
+  if (a === "wx") return say(env, chat, CLIENT_EXPIRY); // cuentas que no están en Ibérica (P2PTV…): el mensaje a secas
   if (a === "wa") return sendExpiry(env, chat, await xmLine(env, b));
   if (a === "wd") return sendAccountData(env, chat, await xmLine(env, b));
   if (a === "wm" || a === "wr") {
