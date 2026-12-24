@@ -1504,7 +1504,7 @@ async function showLine(env, chat, msg, id) {
     [["✏️🔑 Cambiar usuario y contraseña", `cb:${id}`]],
     ...(isTrialNote(l.reseller_notes)
       ? [[["✅ Ha contratado (quita «Disponible prueba»)", `wc:${id}`]], [["✉️ Mensaje de prueba (24 h)", `wp:${id}`]]]
-      : [[["✉️ Bienvenida", `wm:${id}`], ["✉️ Renovación", `wr:${id}`]], ...(exp ? [[["⏰ Aviso de caducidad", `wa:${id}`]]] : [])]),
+      : [[["✉️ Bienvenida", `wm:${id}`], ["✉️ Renovación", `wr:${id}`]], ...(expiresTomorrow(l) ? [[["⏰ Aviso de caducidad", `wa:${id}`]]] : [])]),
     l.is_adult === undefined
       ? [["🔞 Quitar canales xxx", `ad:${id}:0`], ["🔞 Poner canales xxx", `ad:${id}:1`]]
       : [[String(l.is_adult) === "1" ? "🔞 Quitar canales xxx" : "🔞 Poner canales xxx", `ad:${id}:${String(l.is_adult) === "1" ? 0 : 1}`]],
@@ -1829,38 +1829,26 @@ async function sendAccountData(env, chat, l) {
   ].join("\n"));
 }
 
-// Aviso de que se le acaba la cuenta (texto de Cristian), para reenviar tal cual. El día se cuenta por el calendario de Madrid.
+// Aviso de que se le acaba la cuenta, para reenviar tal cual. Texto de Cristian: siempre «mañana», sin fechas ni frases de más.
+const CLIENT_EXPIRY = "¡Buenas! 😊\n\nEra solo para avisarte de que mañana se te caduca la lista. ¿Vas a querer renovarla?";
+// «Mañana» por el calendario de Madrid.
 const madridDay = (ms) => Date.parse(new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" })) / 86400_000;
-const daysToExpiry = (l) => madridDay(Number(l.exp_date) * 1000) - madridDay(Date.now());
-const whenExpires = (l) => { const n = daysToExpiry(l); return n === 0 ? "hoy" : n === 1 ? "mañana" : `en ${n} días`; };
-function clientExpiry(l) {
-  const n = daysToExpiry(l);
-  const day = fmtDate(Number(l.exp_date)).slice(0, 5);
-  const text = isExpired(l)
-    ? `se te caducó la lista ${n === 0 ? "<b>hoy</b>" : n === -1 ? "<b>ayer</b>" : `el <b>${day}</b>`}`
-    : `${n > 1 ? `el <b>${day}</b> (${whenExpires(l)})` : `<b>${whenExpires(l)}</b>`} se te caduca la lista`;
-  return [
-    "¡Buenas! 😊",
-    "",
-    `Era solo para avisarte de que ${text}. ¿Vas a querer renovarla?`,
-    "",
-    "Si me dices que sí, te la renuevo y sigues igual, sin tener que cambiar nada. 👍",
-  ].join("\n");
-}
+const expiresTomorrow = (l) => Number(l.exp_date) > 0 && madridDay(Number(l.exp_date) * 1000) - madridDay(Date.now()) === 1;
 async function sendExpiry(env, chat, l) {
-  if (!Number(l.exp_date)) return say(env, chat, "Esta cuenta no tiene fecha de caducidad.");
+  // Una lista abierta desde ayer: ya no sería «mañana».
+  if (!expiresTomorrow(l)) return say(env, chat, `⚠️ <b>${esc(l.username)}</b> no caduca mañana. Pulsa «🔄 Actualizar» en la lista.`);
   await say(env, chat, `👇 Para <b>${esc(l.username)}</b>${l.reseller_notes ? ` · ${esc(l.reseller_notes)}` : ""}`);
-  await say(env, chat, clientExpiry(l));
+  await say(env, chat, CLIENT_EXPIRY);
 }
-// Los que caducan en 7 días (sin pruebas, demos ni desactivadas): se pulsa uno y sale su aviso.
+// Los que caducan mañana (sin pruebas, demos ni desactivadas): se pulsa uno y sale su aviso.
 async function showExpiring(env, chat, msg) {
   const off = (l) => String(l.enabled) === "0" || String(l.admin_enabled) === "0";
-  const rows = (await allLines(env)).filter((l) => isSoon(l) && !off(l) && !isDemo(l) && !isTrialNote(l.reseller_notes));
+  const rows = (await allLines(env)).filter((l) => expiresTomorrow(l) && !off(l) && !isDemo(l) && !isTrialNote(l.reseller_notes));
   const text = "⏰ <b>Aviso de caducidad</b>\n" + (rows.length
-    ? `Caducan en 7 días: <b>${rows.length}</b>\nPulsa a quién quieres avisar y te doy el mensaje para reenviárselo.`
-    : "No le caduca a nadie en los próximos 7 días.");
+    ? `Caducan mañana: <b>${rows.length}</b>\nPulsa a quién quieres avisar y te doy el mensaje para reenviárselo.`
+    : "Mañana no le caduca a nadie.");
   return edit(env, chat, msg, text, [
-    ...rows.slice(0, 80).map((l) => [[cut(`${whenExpires(l)} · ${l.username}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `wa:${l.id}`]]),
+    ...rows.slice(0, 80).map((l) => [[cut(`${l.username}${l.reseller_notes ? " · " + l.reseller_notes : ""}`, 60), `wa:${l.id}`]]),
     [["🔄 Actualizar", "ca"], ["🏠 Menú", "menu"]],
   ]);
 }
