@@ -169,12 +169,13 @@
 
   <div class="card">
     <h2>Avisos para los usuarios</h2>
-    <p class="desc">Un mensaje que sale en la app (tele, Mac y Windows) la próxima vez que la abran, hasta que pulsen «Entendido». Se cifra en este navegador.</p>
+    <p class="desc">Un mensaje que sale en todas las apps la próxima vez que las abran, hasta que pulsen «Entendido» (una vez en cada aparato). Pasada la fecha ya no le sale a nadie, lo haya visto o no. Se cifra en este navegador.</p>
     <form id="noticeForm" class="stack">
       <textarea id="noticeText" maxlength="500" placeholder="ej. Esta noche, de 2:00 a 4:00, el servidor estará en mantenimiento." required></textarea>
       <div class="grid">
         <div><label for="noticeTo">Para</label><select id="noticeTo"><option value="all">Todos los usuarios</option><option value="sel">Los usuarios marcados en la lista de abajo</option></select></div>
-        <div><label for="noticeDays">Se ve durante</label><select id="noticeDays"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>1 semana</option><option value="30">1 mes</option></select></div>
+        <div><label for="noticeDays">Se ve durante</label><select id="noticeDays"><option value="1">1 día</option><option value="3">3 días</option><option value="7" selected>1 semana</option><option value="30">1 mes</option><option value="last">Hasta el día que yo elija</option></select></div>
+        <div id="noticeLastBox" class="hidden"><label for="noticeLast">Último día que se ve</label><input id="noticeLast" type="date"></div>
       </div>
       <div class="row-end"><span class="small-text" id="noticeSelInfo"></span><button type="submit">Enviar aviso</button></div>
     </form>
@@ -489,6 +490,12 @@ function noticeSelInfo() {
   $("#noticeSelInfo").textContent = $("#noticeTo").value === "sel" ? `${selected.size} usuario(s) marcado(s)` : "";
 }
 document.addEventListener("change", noticeSelInfo);
+$("#noticeDays").addEventListener("change", () => {
+  const on = $("#noticeDays").value === "last";
+  $("#noticeLastBox").classList.toggle("hidden", !on);
+  $("#noticeLast").required = on;
+});
+const fmtUntil = (n) => n.last ? `${n.last.split("-").reverse().join("/")} incluido` : fmt(n.until);
 document.addEventListener("click", () => setTimeout(noticeSelInfo, 0));
 async function loadNotices() {
   try {
@@ -498,7 +505,7 @@ async function loadNotices() {
       const text = (await open_(n.textEnc))?.t || "(no se puede leer)";
       const to = n.to === "all" ? "Todos" : n.to.map(nameOf).join(", ");
       const live = !n.until || Date.parse(n.until) > Date.now();
-      return `<tr><td>${esc(text)}<div class="small-text">${fmt(n.at)}</div></td><td>${esc(to)}</td><td>${live ? fmt(n.until) : "Caducado"}</td><td><button class="small danger" data-notice-del="${esc(n.id)}">Quitar</button></td></tr>`;
+      return `<tr><td>${esc(text)}<div class="small-text">${fmt(n.at)}</div></td><td>${esc(to)}</td><td>${live ? esc(fmtUntil(n)) : "Caducado"}</td><td><button class="small danger" data-notice-del="${esc(n.id)}">Quitar</button></td></tr>`;
     }));
     $("#noticeList").innerHTML = rows.join("") || '<tr><td colspan="4" class="empty">No hay avisos.</td></tr>';
   } catch (e) { $("#noticeList").innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; }
@@ -515,8 +522,9 @@ $("#noticeForm").addEventListener("submit", async (ev) => {
   if (!text) return;
   const toSel = $("#noticeTo").value === "sel";
   if (toSel && !selected.size) { show($("#msg"), "Marca en la lista de usuarios a quién va el aviso.", "err"); return; }
+  const when = $("#noticeDays").value === "last" ? { last: $("#noticeLast").value } : { days: Number($("#noticeDays").value) };
   try {
-    await api("/api/admin/notices", { method: "POST", body: { textEnc: await seal({ t: text }), to: toSel ? [...selected] : "all", days: Number($("#noticeDays").value) } });
+    await api("/api/admin/notices", { method: "POST", body: { textEnc: await seal({ t: text }), to: toSel ? [...selected] : "all", ...when } });
     $("#noticeText").value = "";
     show($("#msg"), "Aviso enviado. Saldrá en la app la próxima vez que la abran (o en unos minutos si ya está abierta).", "ok");
     loadNotices();

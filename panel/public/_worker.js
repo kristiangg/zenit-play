@@ -756,8 +756,17 @@ async function handleApi(request, env, url, ctx) {
     if (!isBlob(b.textEnc)) return json({ error: "Escribe el aviso" }, 400);
     const to = b.to === "all" ? "all" : Array.isArray(b.to) ? b.to.filter((x) => ID_RE.test(String(x))).slice(0, 500) : [];
     if (to !== "all" && !to.length) return json({ error: "Elige a quién va el aviso" }, 400);
-    const days = Math.min(60, Math.max(1, Math.floor(Number(b.days) || 7)));
-    const notice = { id: crypto.randomUUID().slice(0, 12), textEnc: b.textEnc, to, at: now(), until: new Date(Date.now() + days * 864e5).toISOString() };
+    let until = Date.now() + Math.min(60, Math.max(1, Math.floor(Number(b.days) || 7))) * 864e5;
+    // "last": último día que se ve, entero; se quita a las 00:00 del día siguiente, hora de Madrid.
+    const last = b.last ? String(b.last) : undefined;
+    if (last) {
+      const day = Date.parse(last);
+      if (!/^\d{4}-\d\d-\d\d$/.test(last) || Number.isNaN(day)) return json({ error: "Elige el último día del aviso" }, 400);
+      until = madridTime(new Date(day + 864e5).toISOString().slice(0, 10), "00:00");
+      if (until <= Date.now()) return json({ error: "Ese día ya ha pasado" }, 400);
+      if (until > Date.now() + 61 * 864e5) return json({ error: "Como mucho, 60 días" }, 400);
+    }
+    const notice = { id: crypto.randomUUID().slice(0, 12), textEnc: b.textEnc, to, at: now(), until: new Date(until).toISOString(), last };
     const list = (await getNotices(env)).filter((n) => !n.until || Date.parse(n.until) > Date.now());
     list.unshift(notice);
     await env.USERS.put("notices", JSON.stringify(list.slice(0, 50)));

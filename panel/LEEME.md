@@ -90,6 +90,8 @@ las apps de la compilación 45 en adelante.
   como mucho cada 15 minutos. Sin dirección, las apps no enseñan «Deportes hoy». De cada agenda guarda los nombres de
   los equipos, para que en las apps se puedan elegir en «Mis equipos» aunque ese día no jueguen.
 - **Avisos**: tarjeta «Avisos para los usuarios». Para todos o para los usuarios que marques en la lista.
+  Sale en todas las apps, una vez en cada aparato, hasta que pulsan «Entendido». En «Se ve durante» puedes elegir
+  «Hasta el día que yo elija»: ese día se ve entero y a las 00:00 del siguiente (hora de España) ya no le sale a nadie.
 - **Buscar usuarios**: encima de la lista de usuarios. Busca al escribir en todo lo que se ve de cada fila
   (usuario, nota, proveedor y usuario de la línea, servidor, caducidad, aparatos, compilación), sin importar
   acentos ni mayúsculas; varias palabras deben estar todas. El desplegable filtra por activos, bloqueados,
