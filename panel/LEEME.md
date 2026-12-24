@@ -140,6 +140,8 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
 **Mensajes para el cliente** (reenvíalos con «Ocultar remitente»):
 - Si te pregunta cuál era su usuario y contraseña: en su ficha, **📋 Datos de la cuenta para el cliente**. Un solo mensaje con
   usuario, contraseña y caducidad, nada más.
+- Cuando le va a caducar: en el menú, **⏰ Aviso de caducidad**. Salen los que caducan en 7 días (sin pruebas, demos ni
+  desactivados); pulsas uno y te da el mensaje, que dice solo «hoy», «mañana» o la fecha. También está en la ficha de cada cliente.
 - Al crear una línea con la nota «Disponible prueba usuario», el bot te deja el **mensaje de prueba de 24 h**.
   Si va a ser Zenit Play, primero pregunta qué aparato es (Fire TV, Xiaomi, Google TV o Android TV) y te da solo el mensaje
   del **modo desarrollador**. Cuando el cliente lo tenga, pulsa **✅ Ya es desarrollador** y salen los pasos de instalar.
