@@ -148,7 +148,7 @@ Ponerlo en marcha (una vez, en Terminal dentro de la carpeta del panel):
   del **modo desarrollador**. Cuando el cliente lo tenga, pulsa **✅ Ya es desarrollador** y salen los pasos de instalar.
 - Cuando contrata: en su ficha, **✅ Ha contratado** (quita «Disponible prueba» de la nota en Ibérica y Zenit), amplía con
   ⏩ Extender las veces que haga falta y pulsa **✉️ Bienvenida**: datos + aviso de la segunda app + presentación de Zenit Play en Samsung, LG y iPhone, enlaces (canal,
-  @DigitalTVAyudaBot, agenda), un mensaje de gracias y, el último, la ventaja por recomendación. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + recordatorio de la ventaja.
+  @DigitalTVAyudaBot, agenda), un mensaje de gracias y, el último, la ventaja por recomendación. **✉️ Renovación**: datos + recordatorio corto de los enlaces (canal, asistente, agenda) + gracias + recordatorio de la ventaja.
 - Al crear una línea sin «prueba» en la nota sale la bienvenida directamente. El enlace de invitación del
 canal va en un secreto (no en el código, que es público):
 `npx wrangler pages secret put CANAL_URL --project-name zenit-play-app`.
@@ -210,7 +210,7 @@ Comandos del bot de ayuda: /menu, /avisos, /problema, /apps, /instalar.
 
 ### Mensajes para clientes de P2PTV
 
-Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + meses gratis; Renovación = datos + recordatorio corto de los enlaces + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
+Las cuentas de P2PTV no se crean desde Zenit Control, pero el bot te prepara sus mensajes: **🧩 Mensajes P2PTV** → Bienvenida o Renovación → escribe usuario, contraseña, paquete y fecha de caducidad (ej. 15/12/2027). Bienvenida = datos + apps con sus códigos + enlaces + gracias + meses gratis; Renovación = datos + recordatorio corto de los enlaces + qué apps usar (principal y secundaria) + gracias + meses gratis. Los códigos salen de `DL_APPS` (los mismos que enseña el bot de ayuda).
 
 **🎁 1 mes gratis (por recomendación)**: pide el nombre de quien contrató y la nueva fecha de caducidad, y prepara el mismo mensaje «¡Tienes 1 mes gratis!» de IPTV. El mes en P2PTV lo sumas tú: el bot no toca esas cuentas.
 

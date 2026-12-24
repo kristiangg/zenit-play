@@ -1764,9 +1764,9 @@ async function sendTrialWelcome(env, chat) {
     "",
     "📣 Cuando contrates, te añado a mi <b>canal de noticias solo para clientes</b>, donde solo pongo cosas importantes del servicio.",
     "",
-    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí.",
+    "Cualquier duda, problema o lo que sea, pregúntame por aquí.",
     "",
-    "Cualquier duda, problema o lo que sea, pregúntame por aquí. 😊",
+    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].join("\n");
   await say(env, chat, "👇 <b>Mensaje de las 24 h para el cliente</b>\nReenvíaselo con «<b>Ocultar remitente</b>».");
   await say(env, chat, text);
@@ -1785,20 +1785,18 @@ async function sendClientMessages(env, chat, user, pass, exp, mode) {
     "<i>(respeta mayúsculas y minúsculas)</i>",
     renew ? "\n👌 <b>Es el mismo de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es el mismo que te pasé para la prueba: no tienes que cambiar nada.</b>",
     renew ? null : `\n🔞 PIN de la parte de adultos (si te lo pide): <code>${CLIENT_PIN}</code>`,
-    "",
-    // En la bienvenida la despedida va aparte, en su propio mensaje (clientThanks).
-    renew ? "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊" : TWO_APPS_CLIENT,
+    renew ? null : `\n${TWO_APPS_CLIENT}`,
   ].filter((x) => x !== null).join("\n");
   const regalo = clientGift(renew);
-  const enlaces = renew ? clientReminder(env) : clientLinks(env, false);
-  await say(env, chat, `👇 <b>Mensajes para el cliente (${renew ? 3 : 4})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+  const enlaces = renew ? clientReminder(env) : clientLinks(env);
+  await say(env, chat, `👇 <b>Mensajes para el cliente (4)</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
   await say(env, chat, enlaces);
-  if (!renew) await say(env, chat, clientThanks());
+  await say(env, chat, clientThanks());
   // Los meses gratis, siempre los últimos: es lo que se queda a la vista al abrir el chat.
   await say(env, chat, regalo);
 }
-// Despedida de la bienvenida (texto de Cristian).
+// Despedida (texto de Cristian): en su propio mensaje, justo antes de los meses gratis, en bienvenida y renovación de IPTV y P2PTV.
 function clientThanks() {
   return [
     "🙌 <b>¡Muchas gracias!</b>",
@@ -1895,8 +1893,7 @@ function clientReminder(env) {
     "Si ya estás en todo, no tienes que hacer nada. 😉",
   ].join("\n");
 }
-// thanks: con la despedida al final (P2PTV); en la bienvenida de IPTV va en un mensaje aparte.
-function clientLinks(env, thanks = true) {
+function clientLinks(env) {
   return [
     "👇 <b>Entra en estos enlaces y tenlos a mano</b>",
     "",
@@ -1908,7 +1905,6 @@ function clientLinks(env, thanks = true) {
     "",
     "3️⃣ ⚽ <b>Agenda deportiva</b> (si te gusta el deporte)\nCada día, todos los partidos y eventos (fútbol, baloncesto, F1, motos, tenis…) con su <b>hora</b> y el <b>canal</b> donde los echan.",
     `👉 ${CLIENT_AGENDA}`,
-    ...(thanks ? ["", "Muchas gracias, y con cualquier duda o problema, escríbeme por aquí. 😊"] : []),
   ].join("\n");
 }
 
@@ -1937,8 +1933,6 @@ async function sendP2PMessages(env, chat, p) {
     `📅 Caduca el: <b>${p.exp}</b>`,
     renew ? "\n👌 <b>Es la misma de siempre: no tienes que cambiar nada.</b>" : "\n👌 <b>Es la misma que te pasé para la prueba: no tienes que cambiar nada.</b>",
     "🔑 El mismo usuario y contraseña sirven en <b>todas</b> las apps de P2PTV.",
-    "",
-    "Siempre intento dar el servicio lo mejor posible y como me gustaría que me lo dieran a mí. 😊",
   ].join("\n");
   const apps = [
     "🧩 <b>Apps de P2PTV</b>",
@@ -1967,11 +1961,24 @@ async function sendP2PMessages(env, chat, p) {
     "",
     `👉 ¿No sabes cómo se instalan? En nuestro asistente ${CLIENT_AYUDA} te lo explicamos paso a paso y con fotos.`,
   ].join("\n");
-  const n = renew ? 3 : 4;
-  await say(env, chat, `👇 <b>Mensajes para el cliente de P2PTV (${n})</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
+  // En la renovación ya las tiene instaladas: solo se le recuerda cuáles usar, sin códigos (lista de Cristian).
+  const recordar = [
+    "📱 <b>Te recuerdo las apps a usar:</b>",
+    "",
+    "📺 <b>Para ver la tele</b>",
+    `⭐ <b>${DL_APPS.ott.name}</b> → la principal`,
+    `🥈 <b>${DL_APPS.nwd.name}</b> → la secundaria`,
+    "",
+    "🎬 <b>Para películas y series</b>",
+    `⭐ <b>${DL_APPS.nvd.name}</b> → la principal`,
+    `🥈 <b>${DL_APPS.edt.name}</b> → la secundaria`,
+  ].join("\n");
+  await say(env, chat, `👇 <b>Mensajes para el cliente de P2PTV (5)</b>\nReenvíaselos: mantén pulsado → Reenviar → elige su chat → «<b>Ocultar remitente</b>» (así parecen tuyos).`);
   await say(env, chat, datos);
   if (!renew) await say(env, chat, apps);
   await say(env, chat, renew ? clientReminder(env) : clientLinks(env));
+  if (renew) await say(env, chat, recordar);
+  await say(env, chat, clientThanks());
   await say(env, chat, clientGift(renew), [[["🧩 Otro de P2PTV", "p2"], ["🏠 Menú", "menu"]]]);
 }
 
