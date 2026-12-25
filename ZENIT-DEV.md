@@ -156,7 +156,7 @@ allowAt}`; se suma lo de todos los aparatos y el permiso del PIN gana por hora).
 y el último acceso/aparatos van en D1 (`sync`, `seen`) si está el binding `SYNC`; si no, en KV.
 **Tope de KV (23-12-2026)**: el plan gratis solo deja 1.000 escrituras al día en toda la cuenta de Cloudflare. Las listas del
 bot de altas hacían una por cada cliente conectado y lo agotaron: nadie nuevo podía darse de alta. Lo que cambia a menudo va
-en D1, tabla `notes` (`noteGet`/`notePut`/`noteDel`, nunca dan error): `rl:*`, `bot:xmseen:*`, `ayuda:fb*`. No poner en KV
+en D1, tabla `notes` (`noteGet`/`notePut`/`noteDel`, nunca dan error): `rl:*`, `bot:xmseen:*`, `bot:cambios` («🕘 Últimos cambios»), `ayuda:fb*`. No poner en KV
 nada que se escriba por cada petición o por cada cliente de una lista. Las cuentas, siempre con `getUser`/`putUser`/`delUser`/
 `listUsers`: si KV no admite una nueva, espera en `notes` (`u2:<id>`) y pasa sola a KV. La ficha del bot tiene «➕ Crear en
 Zenit Play» (`zc:id`) si la cuenta no está.

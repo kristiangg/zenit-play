@@ -113,8 +113,11 @@ Los usuarios y contraseñas aleatorios no llevan l minúscula, I mayúscula, 0 n
 Al **cambiar el usuario** (solo o junto con la contraseña) la cuenta queda como nueva, porque suele ser para otra
 persona: en Zenit se borran perfiles, favoritos, historial y «Seguir viendo»; en MaxPlayer (su API no deja borrar
 perfiles) se crea una cuenta nueva con los mismos límites de aparatos y perfiles y se borra la vieja (si no se puede
-crear, se cambia la vieja como antes y el bot lo avisa). Después pregunta si quieres cambiar la nota (escribir una nueva o dejarla como está). Cambiar solo la
+crear, se cambia la vieja como antes y el bot lo avisa). Después pregunta si quieres cambiar la nota: la escribes directamente, o pulsas «Dejarla como está». Cambiar solo la
 contraseña no borra nada.
+**🕘 Últimos cambios** (en el menú): las 10 últimas cuentas que has creado o cambiado con el bot, con su usuario, su nota,
+qué cambiaste y cuándo; pulsas una y se abre su ficha. No guarda contraseñas. Si escribes algo cuando el bot no lo
+esperaba, te avisa de que no lo ha guardado.
 
 **Ojo:** es lo único del panel que guarda en Cloudflare claves del proveedor y la clave de cifrado (como
 secretos). Sin esos secretos, el bot no hace nada y el panel funciona como siempre.

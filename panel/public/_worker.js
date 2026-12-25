@@ -1223,7 +1223,7 @@ const menuRows = [
   [["🔴 Caducan pronto", "l:s:0"], ["⚫ Caducados", "l:x:0"]],
   [["🎁 Pruebas", "l:p:0"], ["💳 Saldo", "bal"]],
   [["📣 Avisos a clientes", "avs"], ["🧩 Mensajes P2PTV", "p2"]],
-  [["⏰ Aviso de caducidad", "ca"]],
+  [["⏰ Aviso de caducidad", "ca"], ["🕘 Últimos cambios", "uc"]],
   [["🔗 Enviar ayuda a un cliente", "ay"]],
 ];
 const MENU_TEXT = "👋 ¿Qué hacemos?";
@@ -1231,6 +1231,43 @@ const MENU_TEXT = "👋 ¿Qué hacemos?";
 async function showMenu(env, chat, msg) {
   await botState(env, chat, {});
   return msg ? edit(env, chat, msg, MENU_TEXT, menuRows) : say(env, chat, MENU_TEXT, menuRows);
+}
+
+// --- últimos cambios ---
+// Las 20 últimas cuentas tocadas desde el bot, la más reciente primero: [{ id, user, note, what: [], t }]. Al volver al
+// menú se borra el chat, así que es la forma de volver a encontrar una. Va entera en un apunte (D1), sin contraseñas.
+const CHANGES_KEY = "bot:cambios";
+async function getChanges(env) {
+  try { return JSON.parse((await noteGet(env, CHANGES_KEY)) || "[]"); } catch { return []; }
+}
+// line: la línea ya con los datos nuevos; sin ella, se pide a Ibérica. Nunca da error: el cambio ya está hecho.
+async function noteChange(env, id, what, line) {
+  try {
+    const l = line || (await xmLine(env, id));
+    const list = await getChanges(env);
+    const prev = list.find((x) => x.id === String(id));
+    const t = Date.now();
+    // Lo que se hace seguido con la misma cuenta (usuario y luego nota) sale junto.
+    const whats = prev && t - prev.t < 3600_000 ? [...prev.what.filter((w) => w !== what), what].slice(-4) : [what];
+    const next = { id: String(id), user: l.username, note: cut(l.reseller_notes, 100), what: whats, t };
+    await notePut(env, CHANGES_KEY, JSON.stringify([next, ...list.filter((x) => x !== prev)].slice(0, 20)));
+  } catch (e) { console.warn("últimos cambios", e.message); }
+}
+async function dropChange(env, id) {
+  const list = await getChanges(env);
+  if (list.some((x) => x.id === String(id))) await notePut(env, CHANGES_KEY, JSON.stringify(list.filter((x) => x.id !== String(id))));
+}
+async function showChanges(env, chat, msg) {
+  const list = (await getChanges(env)).slice(0, 10);
+  const text = "🕘 <b>Últimos cambios</b>\n" + (list.length
+    ? "Pulsa una cuenta para abrir su ficha.\n\n" +
+      list.map((x, i) => `${i + 1}. <b>${esc(x.user)}</b>\n📝 ${esc(x.note || "sin nota")}\n<i>${esc(x.what.join(", "))} · ${whenText(Math.floor(x.t / 1000))}</i>`).join("\n\n")
+    : "Todavía no hay ninguno. Aquí saldrán las cuentas que crees o cambies con el bot.");
+  const rows = [
+    ...list.map((x, i) => [[cut(`${i + 1}. ${x.user}${x.note ? " · " + x.note : ""}`, 60), `f:${x.id}`]]),
+    [["🔄 Actualizar", "uc"], ["🏠 Menú", "menu"]],
+  ];
+  return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
 }
 
 // --- listas de clientes ---
@@ -1580,6 +1617,7 @@ async function doCreate(env, chat, st) {
     try { await mp(env, "POST", "/users", { domain_id: String(env.MP_DOMAIN), iptv_user: user, iptv_pass: pass }); out.push(["MaxPlayer", "creado"]); }
     catch (e) { out.push(["MaxPlayer", e.message]); }
   }
+  if (line.id) await noteChange(env, line.id, "creada", { username: user, reseller_notes: st.note });
   const exp = Number(line.exp_date);
   await say(env, chat,
     `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>${exp ? `\n📅 Caduca: ${fmtDate(exp)}` : ""}`,
@@ -2019,17 +2057,19 @@ async function changeCreds(env, chat, id, newUser, newPass) {
       }
     } catch (e) { out.push(["MaxPlayer", e.message]); }
   }
+  await noteChange(env, id, [newUser ? `usuario (antes ${oldUser})` : "", newPass ? "contraseña" : ""].filter(Boolean).join(" y "), { ...l, username: user });
   await say(env, chat, `${results(out)}\n\n👤 Usuario: <code>${esc(user)}</code>\n🔑 Contraseña: <code>${esc(pass)}</code>`, newUser ? null : [[["📄 Ficha", `f:${id}`], ["🏠 Menú", "menu"]]]);
   // Usuario nuevo = normalmente otra persona: se olvida cuándo se le vio viendo algo y se ofrece cambiar la nota.
   if (newUser) {
     await noteDel(env, `bot:xmseen:${id}`);
     await env.USERS.delete(`bot:xmseen:${id}`).catch(() => {});
   }
-  if (newUser)
-    await say(env, chat, `📝 ¿Cambias la nota?\nAhora pone: «${esc(l.reseller_notes || "—")}»`, [
-      [["✏️ Escribir nota nueva", `cn:${id}`]],
+  if (newUser) {
+    await botState(env, chat, { step: "cn", id }); // vale escribirla directamente, sin pulsar nada
+    await say(env, chat, `📝 ¿Cambias la nota?\nAhora pone: «${esc(l.reseller_notes || "—")}»\n\n<b>Escribe aquí la nota nueva</b>, o pulsa:`, [
       [["👍 Dejarla como está", `f:${id}`]],
     ]);
+  }
 }
 // MaxPlayer no deja borrar perfiles por la API: para dejar la cuenta como nueva se crea una
 // cuenta nueva (mismos límites de aparatos y perfiles, nuestro dominio) y se borra la vieja.
@@ -2054,7 +2094,7 @@ async function mpFresh(env, oldId, user, pass, out) {
 async function setEnabled(env, chat, msg, id, on) {
   const l = await xmLine(env, id);
   const out = [];
-  try { await xm(env, on ? "enable_line" : "disable_line", { id }, true); out.push(["Ibérica", "hecho"]); }
+  try { await xm(env, on ? "enable_line" : "disable_line", { id }, true); out.push(["Ibérica", "hecho"]); await noteChange(env, id, on ? "activada" : "desactivada", l); }
   catch (e) { out.push(["Ibérica", e.message]); }
   try { out.push(["Zenit", await zUpdate(env, l.username, (d) => { d.enabled = on; })]); } catch (e) { out.push(["Zenit", e.message]); }
   await say(env, chat, `${on ? "✅ Activada" : "⛔ Desactivada"}: <b>${esc(l.username)}</b>\n${results(out)}`);
@@ -2065,6 +2105,7 @@ async function doDelete(env, chat, msg, id) {
   const out = [];
   try { await xm(env, "delete_line", { id }, true); out.push(["Ibérica", "hecho"]); }
   catch (e) { return edit(env, chat, msg, `❌ No se ha borrado nada: Ibérica dice «${esc(e.message)}».`, [[["📄 Ficha", `f:${id}`]]]); }
+  await dropChange(env, id);
   try {
     const zid = await zId(env, l.username);
     if (await getUser(env, zid)) {
@@ -2219,9 +2260,19 @@ async function showAvisosAdmin(env, chat, msg, note) {
   return msg ? edit(env, chat, msg, text, rows) : say(env, chat, text, rows);
 }
 
+// Si se estaba esperando un texto para una cuenta (nota, usuario, nombre de quien recomienda…) y se hace otra cosa,
+// se deja de esperar: lo que se escriba después no debe cambiar esa cuenta.
+async function stopAsking(env, chat, st) {
+  if (!st.step || !st.id) return;
+  delete st.step;
+  delete st.id;
+  await botState(env, chat, st);
+}
+
 async function onButton(env, chat, msg, data) {
   const st = await botState(env, chat);
   const [a, b, c] = data.split(":");
+  if (a !== "cbp") await stopAsking(env, chat, st); // cbp es la contraseña aleatoria del usuario ya escrito
   if (a === "menu") {
     await clearChat((m, b2) => tg(env, m, b2), chat, msg);
     return showMenu(env, chat, null);
@@ -2261,6 +2312,7 @@ async function onButton(env, chat, msg, data) {
   }
   if (a === "f") return showLine(env, chat, msg, b);
   if (a === "st") return showStatus(env, chat, msg);
+  if (a === "uc") return showChanges(env, chat, msg);
   if (a === "ex") {
     await botState(env, chat, { step: "ext" });
     return say(env, chat, "⏩ <b>Extender</b>\nEscribe el usuario o parte de la nota del cliente:", [[["✖️ Cancelar", "menu"]]]);
@@ -2298,6 +2350,7 @@ async function onButton(env, chat, msg, data) {
   if (a === "ad") {
     try {
       const j = await xm(env, "edit_line", { id: b, add_special_bouquets: c === "1" ? 1 : 0 }, true);
+      await noteChange(env, b, c === "1" ? "canales xxx puestos" : "canales xxx quitados");
       const warn = [j.warnings, j.data?.warnings].flat().filter(Boolean).map((w) => w.message || w.code || String(w)).join("\n");
       await say(env, chat, `${c === "1" ? "🔞 Canales xxx puestos" : "🚫 Canales xxx quitados"} en Ibérica.${warn ? `\n⚠️ Ibérica avisa: ${esc(warn)}` : ""}\n<i>Al cliente le aparece al recargar la lista o volver a abrir la app.</i>`);
     } catch (e) { await say(env, chat, `❌ No se ha podido cambiar: ${esc(e.message)}`); }
@@ -2319,7 +2372,7 @@ async function onButton(env, chat, msg, data) {
     const l = await xmLine(env, b);
     const note = String(l.reseller_notes || "").replace(/disponible\s*prueba\s*/i, "").trim();
     const out = [];
-    try { await xm(env, "edit_line", { id: b, reseller_notes: cut(note, 100) }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
+    try { await xm(env, "edit_line", { id: b, reseller_notes: cut(note, 100) }, true); out.push(["Ibérica", "hecho"]); await noteChange(env, b, "ha contratado", { ...l, reseller_notes: note }); } catch (e) { out.push(["Ibérica", e.message]); }
     try { out.push(["Zenit", await zUpdate(env, l.username, async (d) => { d.noteEnc = await zSeal(env, { t: cut(note, 100) }); })]); } catch (e) { out.push(["Zenit", e.message]); }
     await say(env, chat, `✅ <b>${esc(l.username)}</b> ya es cliente. Nota: «${esc(note || "—")}»\n${results(out)}\n\n1️⃣ Amplíale la fecha con <b>⏩ Extender</b> (las veces que haga falta).\n2️⃣ Al acabar, pulsa <b>✉️ Bienvenida</b> y te preparo sus mensajes con la fecha buena.`, [[["⏩ Extender", `e:${b}`], ["📄 Ficha", `f:${b}`]]]);
     return;
@@ -2390,6 +2443,7 @@ async function onButton(env, chat, msg, data) {
     await edit(env, chat, msg, "⏳ Extendiendo…");
     try {
       const j = await xm(env, "extend_line", { id: b, package: c }, true);
+      await noteChange(env, b, "ampliada");
       const exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
       await say(env, chat, `✅ Extendida${exp ? ` hasta el ${fmtDate(exp)}` : ""}.\nCuando termines de ampliar, prepárale sus mensajes:`, [[["✉️ Bienvenida (acaba de contratar)", `wm:${b}`]], [["✉️ Renovación", `wr:${b}`]]]);
 
@@ -2435,6 +2489,7 @@ async function onText(env, chat, text) {
   const t = text.trim();
   const cmd = t.split(/[\s@]/)[0].toLowerCase();
   if (t.startsWith("/")) {
+    await stopAsking(env, chat, st);
     if (cmd === "/crear" || cmd === "/demo") {
       const next = { f: "new", trial: cmd === "/demo", rid: crypto.randomUUID() };
       await botState(env, chat, next);
@@ -2461,6 +2516,7 @@ async function onText(env, chat, text) {
       exp = Number(j.data?.exp_date_after ?? j.data?.exp_date ?? j.exp_date);
     } catch (e) { return say(env, chat, `❌ No se ha extendido: ${esc(e.message)}`, [[["📄 Ficha", `f:${st.id}`]]]); }
     const l = await xmLine(env, st.id).catch(() => null);
+    await noteChange(env, st.id, "ampliada (recomendación)", l);
     exp = exp || Number(l?.exp_date);
     const day = exp ? new Date(exp * 1000).toLocaleDateString("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
     await say(env, chat, `✅ Extendida 1 mes${day ? ` hasta el ${day}` : ""} por la recomendación de <b>${esc(who)}</b>.`);
@@ -2543,12 +2599,15 @@ async function onText(env, chat, text) {
     await botState(env, chat, {});
     const l = await xmLine(env, st.id);
     const out = [];
-    try { await xm(env, "edit_line", { id: st.id, reseller_notes: cut(t, 100) }, true); out.push(["Ibérica", "hecho"]); } catch (e) { out.push(["Ibérica", e.message]); }
+    let ok = false;
+    try { await xm(env, "edit_line", { id: st.id, reseller_notes: cut(t, 100) }, true); ok = true; out.push(["Ibérica", "hecho"]); await noteChange(env, st.id, "nota", { ...l, reseller_notes: t }); } catch (e) { out.push(["Ibérica", e.message]); }
     try { out.push(["Zenit", await zUpdate(env, l.username, async (d) => { d.noteEnc = await zSeal(env, { t: cut(t, 100) }); })]); } catch (e) { out.push(["Zenit", e.message]); }
-    await say(env, chat, `📝 Nota cambiada\n${results(out)}`);
+    await say(env, chat, `${ok ? `📝 Nota de <b>${esc(l.username)}</b> cambiada a «${esc(cut(t, 100))}»` : "⚠️ <b>La nota no se ha guardado en Ibérica</b>"}\nAntes ponía: «${esc(l.reseller_notes || "—")}»\n${results(out)}`);
     return showLine(env, chat, null, st.id);
   }
-  return showMenu(env, chat);
+  // Un texto que no se esperaba: se dice, para que no parezca que se ha guardado.
+  await botState(env, chat, {});
+  return say(env, chat, `⚠️ No he guardado «${esc(cut(t, 100))}»: no estaba esperando que escribieras nada.\nSi era una nota, abre la ficha del cliente y pulsa <b>📝 Nota</b>.`, [[["🕘 Últimos cambios", "uc"], ["🔎 Buscar", "q"]], [["🏠 Menú", "menu"]]]);
 }
 
 const BOT_COMMANDS = [
