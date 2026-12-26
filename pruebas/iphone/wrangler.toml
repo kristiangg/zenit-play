@@ -1,0 +1,11 @@
+# Versión de pruebas del iPhone. Worker aparte: no toca zenit-iphone, zenit-teles ni el panel.
+# Lo publica pruebas/montar.mjs. Se quita con: npx wrangler delete
+name = "zenit-iphone-pruebas"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "iphone-pruebas.verzenit.com", custom_domain = true }]
+
+[[r2_buckets]]
+binding = "DESCARGAS"
+bucket_name = "zenit-descargas"

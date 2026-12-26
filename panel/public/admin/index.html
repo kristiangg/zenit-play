@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Administración · Zenit Play</title>
+<title>PRUEBAS · Administración · Zenit Play</title>
 <link rel="icon" href="/assets/icons/favicon.ico">
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --text:#e8eaef; --muted:#8b92a1; --acc:#6d5dfc; --gold:#ffc857; --ok:#34c27a; --bad:#ef5b5b; }
@@ -99,14 +99,14 @@
         <div class="keybox" id="genKeyText"></div>
         <ol class="steps">
           <li><b>Guárdala ahora</b> en tu gestor de contraseñas o en una nota segura. Si la pierdes, habrá que dar de alta todo de nuevo.</li>
-          <li>Añádela a GitHub para que las apps la lleven dentro: <b>github.com/kristiangg/zenit-play</b> → <b>Settings</b> → <b>Secrets and variables</b> → <b>Actions</b> → <b>New repository secret</b>. Nombre: <b class="mono">ZENIT_KEY</b>, valor: la clave.</li>
+          <li>Añádela a GitHub para que las apps la lleven dentro: <b>github.com/kristiangg/zenit-play</b> → <b>Settings</b> → <b>Secrets and variables</b> → <b>Actions</b> → <b>New repository secret</b>. Nombre: <b class="mono">ZENIT_KEY_PRUEBAS</b>, valor: la clave.</li>
         </ol>
         <div class="row-end"><button class="ghost" id="copyKeyBtn">Copiar clave</button><button id="saveKeyBtn">Ya la he guardado, continuar</button></div>
       </div>
     </div>
 
     <div id="keyPaste" class="stack hidden">
-      <p class="muted" style="margin:0">Este navegador no tiene la clave. Pégala (la tienes en tu gestor de contraseñas y en el secreto <span class="mono">ZENIT_KEY</span> de GitHub).</p>
+      <p class="muted" style="margin:0">Este navegador no tiene la clave. Pégala (la tienes en tu gestor de contraseñas y en el secreto <span class="mono">ZENIT_KEY_PRUEBAS</span> de GitHub).</p>
       <input id="keyInput" class="mono" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave">
       <div class="row-end"><button class="danger small" id="lostKeyBtn">He perdido la clave</button><button id="useKeyBtn">Usar esta clave</button></div>
     </div>
@@ -117,7 +117,7 @@
 <div id="app" class="wrap" hidden>
   <div class="top">
     <div>
-      <h1><img src="/assets/icons/icon-64.png" alt="">Zenit Play · Administración</h1>
+      <h1><img src="/assets/icons/icon-64.png" alt="">PRUEBAS · Zenit Play · Administración</h1>
       <p class="sub">Los datos de los proveedores se cifran en este navegador. Cloudflare solo guarda texto ilegible.</p>
     </div>
     <button class="ghost" id="logoutBtn">Salir</button>

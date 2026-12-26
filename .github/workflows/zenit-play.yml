@@ -1,17 +1,10 @@
 name: Compilar Zenit Play
 
-# Genera las apps de Zenit Play sobre una copia LIMPIA de IPTVnator:
-# descarga IPTVnator (versión fijada en zenit/IPTVNATOR_VERSION o la que se pida)
-# y le aplica nuestra capa con zenit/apply.mjs.
-#
-#   - Android / Android TV / Fire TV  -> Zenit-Play-Android.apk
-#   - Mac con chip Apple (M1, M2...)   -> Zenit-Play-arm64.dmg
-#   - Mac con Intel                    -> Zenit-Play-x64.dmg
-#   - Teles Samsung y LG               -> web en R2 (teles/), la sirve teles/worker.js
-#   - iPhone                           -> web en R2 (iphone/), la sirve iphone/worker.js
-# Se lanza a mano desde la pestaña "Actions" (botón "Run workflow").
-# Al terminar, cada app se sube a Cloudflare R2 (o a Dropbox) y el panel avisa a las apps (el repositorio es público:
-# no se guardan apps en Releases ni en Artifacts, y los registros no muestran enlaces).
+# RAMA DE PRUEBAS. Aquí este fichero solo sabe compilar «Zenit Pruebas» (iPhone y Android): otro panel, otra
+# clave y otra carpeta. No publica nada para los clientes ni avisa a sus apps. No juntar esta rama con main.
+# Detalle en pruebas/LEEME.md.
+
+run-name: "Zenit Pruebas"
 
 on:
   workflow_dispatch:
@@ -21,60 +14,13 @@ on:
         type: string
         default: ""
       android:
-        description: "Compilar Android (apk)"
+        description: "Compilar Android de pruebas (apk)"
         type: boolean
         default: true
-      mac_apple:
-        description: "Compilar Mac Apple M1/M2/M3/M4 (gasta ~10 min de cuota por minuto)"
-        type: boolean
-        default: true
-      mac_intel:
-        description: "Compilar Mac Intel (gasta ~10 min de cuota por minuto)"
-        type: boolean
-        default: true
-      windows:
-        description: "Compilar Windows (gasta ~2 min de cuota por minuto)"
-        type: boolean
-        default: false
-      teles:
-        description: "Publicar para teles Samsung y LG (Media Station X)"
-        type: boolean
-        default: false
       iphone:
-        description: "Publicar para iPhone (iphone.verzenit.com)"
-        type: boolean
-        default: false
-
-  workflow_call:
-    inputs:
-      iptvnator:
-        description: "Versión de IPTVnator (vacío = la fijada en zenit/IPTVNATOR_VERSION)"
-        type: string
-        default: ""
-      android:
-        description: "Compilar Android (apk)"
+        description: "Compilar iPhone de pruebas"
         type: boolean
         default: true
-      mac_apple:
-        description: "Compilar Mac Apple M1/M2/M3/M4 (gasta ~10 min de cuota por minuto)"
-        type: boolean
-        default: true
-      mac_intel:
-        description: "Compilar Mac Intel (gasta ~10 min de cuota por minuto)"
-        type: boolean
-        default: true
-      windows:
-        description: "Compilar Windows (gasta ~2 min de cuota por minuto)"
-        type: boolean
-        default: false
-      teles:
-        description: "Publicar para teles Samsung y LG (Media Station X)"
-        type: boolean
-        default: false
-      iphone:
-        description: "Publicar para iPhone (iphone.verzenit.com)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -122,12 +68,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: _zenit
-          sparse-checkout: zenit
+          sparse-checkout: |
+            zenit
+            pruebas
 
       - name: Aplicar Zenit Play
         shell: bash
         run: |
           node _zenit/zenit/apply.mjs .
+          node _zenit/pruebas/preparar.mjs .
           rm -rf _zenit
 
       - uses: pnpm/action-setup@v6.1.0
@@ -140,15 +89,15 @@ jobs:
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Meter la clave de Zenit Play
+      - name: Meter la clave de pruebas
         env:
-          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
+          ZENIT_KEY: ${{ secrets.ZENIT_KEY_PRUEBAS }}
           ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${ZENIT_KEY:-}" ]; then
-            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
+            echo "::error::Falta el secreto ZENIT_KEY_PRUEBAS (Settings > Secrets and variables > Actions). Es la clave que genera el panel de PRUEBAS."
             exit 1
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
@@ -172,6 +121,17 @@ jobs:
           cp -R dist/apps/tv/. tv-shell/android/app/src/main/assets/www/tv/
           echo "Interfaz de TV: $(du -sh tv-shell/android/app/src/main/assets/www/tv | cut -f1)"
 
+      - name: Descargar lo de pruebas
+        uses: actions/checkout@v7
+        with:
+          path: _pruebas
+          sparse-checkout: |
+            zenit
+            pruebas
+
+      - name: Comprobar que solo usa el panel de pruebas
+        run: node _pruebas/pruebas/subir.mjs --comprobar tv-shell/android/app/src/main/assets/www
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -193,105 +153,15 @@ jobs:
           export TVSHELL_VERSION_CODE=$(( $(git log -1 --format=%ct HEAD) / 60 ))
           ./gradlew --no-daemon :app:assembleRelease
           mkdir -p ../../salida
-          cp app/build/outputs/apk/release/app-release.apk ../../salida/Zenit-Play-Android.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../salida/Zenit-Pruebas.apk
 
-
-
-      - name: Descargar el publicador de Zenit Play
-        uses: actions/checkout@v7
-        with:
-          path: _zenitpub
-          sparse-checkout: zenit
-
-      - name: Publicar (R2 o Dropbox) y avisar a las apps
+      - name: Subir a la carpeta de pruebas
         env:
-          ZENIT_BUILD: ${{ github.run_number }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
-          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
-          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
-          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
-          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
-          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
-          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
-        shell: bash
-        run: node _zenitpub/zenit/publish.mjs salida
-
-  teles:
-    if: ${{ inputs.teles }}
-    name: Teles Samsung y LG
-    needs: preparar
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
-        uses: actions/checkout@v7
-        with:
-          repository: 4gray/iptvnator
-          ref: ${{ needs.preparar.outputs.ref }}
-
-      - name: Descargar la capa de Zenit Play
-        uses: actions/checkout@v7
-        with:
-          path: _zenit
-          sparse-checkout: zenit
-
-      - name: Aplicar Zenit Play
-        shell: bash
-        run: |
-          node _zenit/zenit/apply.mjs .
-          rm -rf _zenit
-
-      - uses: pnpm/action-setup@v6.1.0
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Instalar dependencias
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Meter la clave de Zenit Play
-        env:
-          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
-          ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${ZENIT_KEY:-}" ]; then
-            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
-            exit 1
-          fi
-          printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
-          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
-
-      - name: Compilar la interfaz de TV y comprobarla para teles antiguas
-        run: |
-          set -euo pipefail
-          pnpm exec vite build --config apps/tv/vite.config.ts
-          node -e "import('./apps/tv/build-check.mjs').then((m) => m.verifyTvBundle('dist/apps/tv'))"
-
-      - name: Descargar el publicador de Zenit Play
-        uses: actions/checkout@v7
-        with:
-          path: _zenitpub
-          sparse-checkout: zenit
-
-      - name: Publicar en R2
-        env:
-          ZENIT_BUILD: ${{ github.run_number }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ vars.R2_BUCKET }}
-        run: node _zenitpub/zenit/publish.mjs --teles dist/apps/tv
+        run: node _pruebas/pruebas/subir.mjs --android salida/Zenit-Pruebas.apk
 
   iphone:
     if: ${{ inputs.iphone }}
@@ -312,12 +182,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: _zenit
-          sparse-checkout: zenit
+          sparse-checkout: |
+            zenit
+            pruebas
 
       - name: Aplicar Zenit Play
         shell: bash
         run: |
           node _zenit/zenit/apply.mjs .
+          node _zenit/pruebas/preparar.mjs .
           rm -rf _zenit
 
       - uses: pnpm/action-setup@v6.1.0
@@ -330,15 +203,15 @@ jobs:
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Meter la clave de Zenit Play
+      - name: Meter la clave de pruebas
         env:
-          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
+          ZENIT_KEY: ${{ secrets.ZENIT_KEY_PRUEBAS }}
           ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
         shell: bash
         run: |
           set -euo pipefail
           if [ -z "${ZENIT_KEY:-}" ]; then
-            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
+            echo "::error::Falta el secreto ZENIT_KEY_PRUEBAS (Settings > Secrets and variables > Actions). Es la clave que genera el panel de PRUEBAS."
             exit 1
           fi
           printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
@@ -348,306 +221,18 @@ jobs:
       - name: Compilar la interfaz
         run: pnpm nx build web --configuration=pwa --skip-nx-cache
 
-      - name: Descargar el publicador de Zenit Play
+      - name: Descargar lo de pruebas
         uses: actions/checkout@v7
         with:
-          path: _zenitpub
-          sparse-checkout: zenit
+          path: _pruebas
+          sparse-checkout: |
+            zenit
+            pruebas
 
-      - name: Publicar en R2
+      - name: Subir a la carpeta de pruebas
         env:
-          ZENIT_BUILD: ${{ github.run_number }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
-        run: node _zenitpub/zenit/publish.mjs --iphone dist/apps/web
-
-  mac:
-    name: Mac ${{ matrix.arch }}
-    needs: preparar
-    permissions:
-      contents: read
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-latest
-            enabled: ${{ inputs.mac_apple }}
-          - arch: x64
-            runner: macos-15-intel
-            enabled: ${{ inputs.mac_intel }}
-    steps:
-      - name: Saltar si no se ha pedido
-        if: ${{ !matrix.enabled }}
-        run: echo "No se compila ${{ matrix.arch }}"
-
-      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
-        if: ${{ matrix.enabled }}
-        uses: actions/checkout@v7
-        with:
-          repository: 4gray/iptvnator
-          ref: ${{ needs.preparar.outputs.ref }}
-
-      - name: Descargar la capa de Zenit Play
-        if: ${{ matrix.enabled }}
-        uses: actions/checkout@v7
-        with:
-          path: _zenit
-          sparse-checkout: zenit
-
-      - name: Aplicar Zenit Play
-        if: ${{ matrix.enabled }}
-        shell: bash
-        run: |
-          node _zenit/zenit/apply.mjs .
-          rm -rf _zenit
-
-      - if: ${{ matrix.enabled }}
-        uses: pnpm/action-setup@v6.1.0
-
-      - if: ${{ matrix.enabled }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Instalar dependencias
-        if: ${{ matrix.enabled }}
-        run: pnpm install --frozen-lockfile
-
-      - name: Meter la clave de Zenit Play
-        if: ${{ matrix.enabled }}
-        env:
-          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
-          ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${ZENIT_KEY:-}" ]; then
-            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
-            exit 1
-          fi
-          printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
-          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '%s';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${{ matrix.arch }}" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
-          # Clave de TMDB también para Mac y Windows (fichas, sinopsis y reparto sin configurar nada).
-          TMDB_API_KEY="${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" node tools/tmdb/inject-tmdb-key.mjs
-
-      # ---- MPV integrado: se compila una vez y se guarda en caché ----
-      - name: Clave de caché de MPV
-        if: ${{ matrix.enabled }}
-        id: mpv-key
-        shell: bash
-        run: |
-          set -euo pipefail
-          XCODE=$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | shasum -a 256 | cut -c1-12 || echo none)
-          SRC=$(cat tools/embedded-mpv/*.mjs tools/embedded-mpv/patches/mpv/*.patch 2>/dev/null | shasum -a 256 | cut -c1-16)
-          echo "key=zenit-mpv-v1-darwin-${{ matrix.arch }}-${XCODE}-${SRC}" >> "$GITHUB_OUTPUT"
-
-      - name: Recuperar MPV de la caché
-        if: ${{ matrix.enabled }}
-        id: mpv-cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            vendor/embedded-mpv/darwin-${{ matrix.arch }}/include
-            vendor/embedded-mpv/darwin-${{ matrix.arch }}/lib
-            vendor/embedded-mpv/darwin-${{ matrix.arch }}/runtime-manifest.json
-          key: ${{ steps.mpv-key.outputs.key }}
-
-      - name: Compilar MPV (solo la primera vez)
-        if: ${{ matrix.enabled && steps.mpv-cache.outputs.cache-hit != 'true' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          env -u GH_TOKEN brew install meson ninja pkg-config nasm autoconf automake libtool xz
-          PREFIX="${RUNNER_TEMP}/embedded-mpv-runtime/${{ matrix.arch }}/prefix"
-          pnpm embedded-mpv:build-runtime -- "${{ matrix.arch }}" "${PREFIX}"
-          env -u GH_TOKEN pnpm embedded-mpv:stage-runtime -- darwin "${{ matrix.arch }}" "${PREFIX}"
-
-      - name: Solo la arquitectura ${{ matrix.arch }}
-        if: ${{ matrix.enabled }}
-        run: |
-          node -e "
-            const fs = require('fs');
-            const cfg = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
-            cfg.mac.target = [{ target: 'dmg', arch: ['${{ matrix.arch }}'] }];
-            fs.writeFileSync('electron-builder.json', JSON.stringify(cfg, null, 4) + '\n');
-          "
-
-      - name: Compilar y empaquetar el .dmg
-        if: ${{ matrix.enabled }}
-        env:
-          # Sin certificado de Apple: firma local (ad hoc), sin notarizar.
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          GH_TOKEN: ${{ github.token }}
-          IPTVNATOR_EMBEDDED_MPV_PLATFORM: darwin
-          IPTVNATOR_EMBEDDED_MPV_ARCH: ${{ matrix.arch }}
-          IPTVNATOR_REQUIRE_EMBEDDED_MPV: "1"
-        run: pnpm run make:app -- --publishPolicy=never
-
-      - name: Localizar el .dmg
-        if: ${{ matrix.enabled }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p salida
-          find dist/executables -name "*.dmg" -exec cp {} salida/ \;
-          ls -lh salida
-          test -n "$(ls salida/*.dmg)"
-
-      - name: Descargar el publicador de Zenit Play
-        if: ${{ matrix.enabled }}
-        uses: actions/checkout@v7
-        with:
-          path: _zenitpub
-          sparse-checkout: zenit
-
-      - name: Publicar (R2 o Dropbox) y avisar a las apps
-        if: ${{ matrix.enabled }}
-        env:
-          ZENIT_BUILD: ${{ github.run_number }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ vars.R2_BUCKET }}
-          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
-          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
-          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
-          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
-          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
-          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
-        shell: bash
-        run: node _zenitpub/zenit/publish.mjs salida
-
-  windows:
-    if: ${{ inputs.windows }}
-    name: Windows x64
-    needs: preparar
-    permissions:
-      contents: read
-    runs-on: windows-2022
-    timeout-minutes: 120
-    steps:
-      - name: Descargar IPTVnator ${{ needs.preparar.outputs.ref }}
-        uses: actions/checkout@v7
-        with:
-          repository: 4gray/iptvnator
-          ref: ${{ needs.preparar.outputs.ref }}
-
-      - name: Descargar la capa de Zenit Play
-        uses: actions/checkout@v7
-        with:
-          path: _zenit
-          sparse-checkout: zenit
-
-      - name: Aplicar Zenit Play
-        shell: bash
-        run: |
-          node _zenit/zenit/apply.mjs .
-          rm -rf _zenit
-
-      - uses: pnpm/action-setup@v6.1.0
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-
-      - name: Instalar dependencias
-        run: pnpm install --frozen-lockfile
-
-      - name: Meter la clave de Zenit Play
-        env:
-          ZENIT_KEY: ${{ secrets.ZENIT_KEY }}
-          ZENIT_TMDB_KEY: ${{ secrets.ZENIT_TMDB_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${ZENIT_KEY:-}" ]; then
-            echo "::error::Falta el secreto ZENIT_KEY (Settings > Secrets and variables > Actions). Es la clave que genera el panel."
-            exit 1
-          fi
-          printf "export const FAMILY_KEY = '%s';\n" "$ZENIT_KEY" > apps/web/src/family-key.ts
-          # Número de compilación (el de Releases): las apps lo comparan con el del panel para avisar de versiones nuevas.
-          printf "export const ZENIT_BUILD: number = %s;\nexport const ZENIT_ARCH: string = '';\nexport const ZENIT_TMDB: string = '%s';\n" "$GITHUB_RUN_NUMBER" "${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" > apps/web/src/zenit-build.ts
-          # Clave de TMDB también para Mac y Windows (fichas, sinopsis y reparto sin configurar nada).
-          TMDB_API_KEY="${ZENIT_TMDB_KEY//[^A-Za-z0-9._-]/}" node tools/tmdb/inject-tmdb-key.mjs
-
-      # MPV integrado: IPTVnator usa un paquete ya compilado y verificado (versión fijada).
-      - name: Localizar el MPV integrado para Windows
-        id: mpv-pin
-        shell: bash
-        run: node tools/embedded-mpv/windows-runtime-pin.mjs --github-output
-
-      - name: Preparar el MPV integrado
-        shell: bash
-        env:
-          WINDOWS_RUNTIME_URL: ${{ steps.mpv-pin.outputs.url }}
-          WINDOWS_RUNTIME_SHA256: ${{ steps.mpv-pin.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          pnpm embedded-mpv:stage-runtime:windows-archive -- "${WINDOWS_RUNTIME_URL}" "${WINDOWS_RUNTIME_SHA256}"
-
-      - name: Solo instalador x64
-        shell: bash
-        run: |
-          node -e "
-            const fs = require('fs');
-            const cfg = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
-            cfg.win.target = [{ target: 'nsis', arch: ['x64'] }];
-            cfg.win.artifactName = 'Zenit-Play-Windows-\${arch}-setup.\${ext}';
-            cfg.nsis = { ...(cfg.nsis || {}), artifactName: 'Zenit-Play-Windows-\${arch}-setup.\${ext}' };
-            fs.writeFileSync('electron-builder.json', JSON.stringify(cfg, null, 4) + '\n');
-          "
-
-      - name: Compilar y empaquetar el instalador
-        shell: bash
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          GH_TOKEN: ${{ github.token }}
-          IPTVNATOR_EMBEDDED_MPV_PLATFORM: win32
-          IPTVNATOR_EMBEDDED_MPV_ARCH: x64
-          IPTVNATOR_REQUIRE_EMBEDDED_MPV: "1"
-        run: pnpm run make:app -- --publishPolicy=never
-
-      - name: Localizar el instalador
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p salida
-          find dist/executables -maxdepth 2 -name "*setup*.exe" -exec cp {} salida/ \;
-          ls -lh salida
-          test -n "$(ls salida/*.exe)"
-
-
-
-      - name: Descargar el publicador de Zenit Play
-        uses: actions/checkout@v7
-        with:
-          path: _zenitpub
-          sparse-checkout: zenit
-
-      - name: Publicar (R2 o Dropbox) y avisar a las apps
-        env:
-          ZENIT_BUILD: ${{ github.run_number }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ vars.R2_BUCKET }}
-          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
-          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
-          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
-          ZENIT_PANEL_PASSWORD: ${{ secrets.ZENIT_PANEL_PASSWORD }}
-          DROPBOX_FOLDER: ${{ vars.DROPBOX_FOLDER }}
-          DROPBOX_ANDROID_NAME: ${{ vars.DROPBOX_ANDROID_NAME }}
-          ZENIT_PANEL_URL: ${{ vars.ZENIT_PANEL_URL }}
-        shell: bash
-        run: node _zenitpub/zenit/publish.mjs salida
+        run: node _pruebas/pruebas/subir.mjs --iphone dist/apps/web
