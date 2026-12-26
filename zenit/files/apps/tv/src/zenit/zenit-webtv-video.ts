@@ -22,6 +22,7 @@ import {
     serverTrouble,
     tvRewrite,
 } from './zenit-failover';
+import type { ZenitWatching } from '../../../web/src/zenit-watching';
 import { openSubtitles, parseSrt, ServerSubtitles } from './zenit-mkv-subs';
 import type { FileSubtitles, MkvCue, MkvTrack } from './zenit-mkv-subs';
 import {
@@ -1028,7 +1029,15 @@ async function reopenLive(el: HTMLVideoElement, why: string): Promise<void> {
     live.busy = true;
     live.tries += 1;
     netToast('Reconectando…', 4000);
-    const other = await serverTrouble(url);
+    // A la vez se mira si en otro aparato han pulsado «Ver aquí»: entonces no se reconecta.
+    const [other, mine] = await Promise.all([
+        serverTrouble(url),
+        (window as unknown as { __zenitWatching?: ZenitWatching }).__zenitWatching?.stillMine() ?? true,
+    ]);
+    if (!mine) {
+        live.busy = false;
+        return;
+    }
     if (live.url !== url || liveUrl(el) !== url || el.paused) {
         live.busy = false;
         return; // ya se ve otra cosa o está en pausa

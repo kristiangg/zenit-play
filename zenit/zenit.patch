@@ -721,10 +721,10 @@ index df42e92..b1b7182 100644
              "OPEN_DOWNLOADS": "Abrir descargas",
              "OPEN_CONTEXT_ACTIONS": "Abrir acciones de la sección",
 diff --git a/apps/web/src/main.ts b/apps/web/src/main.ts
-index 4802425..bf48ba7 100644
+index 4802425..2e09dfd 100644
 --- a/apps/web/src/main.ts
 +++ b/apps/web/src/main.ts
-@@ -5,6 +5,38 @@ import { AppComponent } from './app/app.component';
+@@ -5,6 +5,39 @@ import { AppComponent } from './app/app.component';
  import { appConfig, getInitialLanguage } from './app/app.config';
  import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
  import { preparePlayerLoading } from './player-loading-rollback';
@@ -736,6 +736,7 @@ index 4802425..bf48ba7 100644
 +import { installAndroidDownloads } from './zenit-downloads-android';
 +import { installIphoneDownloads } from './zenit-downloads-iphone';
 +import { installZenitIphone } from './zenit-iphone';
++import { installWatching } from './zenit-watching';
 +
 +// iPhone (iphone.verzenit.com): lo que falta por ir en http, antes que nada.
 +installZenitIphone();
@@ -763,7 +764,7 @@ index 4802425..bf48ba7 100644
  
  const restoredHref = resolveRestoredRendererRoute(
      window.location.href,
-@@ -27,9 +59,80 @@ Promise.all([
+@@ -27,9 +60,82 @@ Promise.all([
      rendererRecovery,
      registerAppDateLocale(getInitialLanguage()),
      prepareSourceConnection(window.__IPTVNATOR_CONFIG__?.BACKEND_URL),
@@ -779,6 +780,8 @@ index 4802425..bf48ba7 100644
 +                import('./zenit-no-source').then((m) => m.keepFamilySource(appRef, error))
 +            )
 +            .catch((error) => console.error('[familia]', error));
++        // Zenit Play: aviso si la cuenta ya se está usando en otro aparato.
++        void familySession.then(() => installWatching());
 +        // Zenit Play: aviso de versión nueva (Mac y Windows), al abrir y cada 12 h.
 +        const checkUpdate = () =>
 +            import('./zenit-update')
@@ -1828,10 +1831,10 @@ index 8b687bf..704d1a0 100644
          // has an empty overview AND no trailer in en-US. Retry once in the
          // content's original language and fill only the missing fields.
 diff --git a/libs/tv/data-access/src/player.ts b/libs/tv/data-access/src/player.ts
-index abf0b4c..94a1022 100644
+index abf0b4c..cd68aa1 100644
 --- a/libs/tv/data-access/src/player.ts
 +++ b/libs/tv/data-access/src/player.ts
-@@ -1,6 +1,26 @@
+@@ -1,6 +1,40 @@
  import { Media, Playback, Progress } from '@iptvnator/tv/util';
  import { tvLog } from './tv-log';
  
@@ -1842,6 +1845,8 @@ index abf0b4c..94a1022 100644
 +    /** false: los canales en directo no se previsualizan en la página. */
 +    livePreview?: boolean;
 +    current(kind: string, url: string, id?: string): void;
++    /** Ya está descargado: se ve sin gastar la conexión de la cuenta. */
++    downloaded?(id: string): boolean;
 +    play?(
 +        url: string,
 +        startSeconds: number
@@ -1855,17 +1860,57 @@ index abf0b4c..94a1022 100644
 +    leave?(): void;
 +}
 +
++/** Zenit Play: límite de aparatos a la vez de la cuenta (zenit-watching.ts). */
++interface ZenitWindow {
++    __zenitPlayer?: ZenitPlayer;
++    __zenitWatching?: {
++        claim(url: string): true | Promise<boolean>;
++        release(): void;
++    };
++    __zenitHold?: () => { url: string; resume: () => void } | null;
++    __zenitTv?: { stop?: () => void };
++}
++const zenitWindow = () => window as unknown as ZenitWindow;
++
  /** The stream's file type from its path, never the address itself. */
  function mediaType(url: string) {
      try {
-@@ -139,6 +159,55 @@ export class NativePlayer {
+@@ -17,6 +51,10 @@ function mediaType(url: string) {
+ export class NativePlayer {
+     item?: Media;
+     lastPlayback?: { sourceId: string; url: string };
++    /** Zenit Play: lo que se está abriendo o viendo, para poder seguir tras soltarlo. */
++    private opening?: { playback: Playback; resume: number };
++    /** Zenit Play: se está preguntando o parando el otro aparato; aún no hay nada que reproducir. */
++    private waiting = false;
+     clearDiagnostic() {
+         this.lastPlayback = undefined;
+     }
+@@ -139,6 +177,72 @@ export class NativePlayer {
          this.revision = revision;
          this.lastPlayback = { sourceId: item.sourceId, url: playback.url };
          this.opened = Date.now();
 +        // Zenit Play (Android TV / Fire TV): películas y episodios se ven en el
 +        // reproductor nativo de Android, más fluido y con selección de audio.
-+        const zenit = (window as unknown as { __zenitPlayer?: ZenitPlayer })
-+            .__zenitPlayer;
++        const zenit = zenitWindow().__zenitPlayer;
++        // Si la cuenta ya se está usando en otro aparato, se pregunta antes de abrir nada.
++        this.opening = { playback, resume };
++        zenitWindow().__zenitHold = () => this.hold();
++        const free = zenitWindow().__zenitWatching?.claim(
++            item.kind !== 'live' && zenit?.downloaded?.(item.id)
++                ? ''
++                : playback.url
++        );
++        if (free && free !== true) {
++            this.waiting = true;
++            const ok = await free;
++            if (generation === this.generation) this.waiting = false;
++            if (generation !== this.generation) return;
++            if (!ok) {
++                zenitWindow().__zenitTv?.stop?.();
++                return;
++            }
++        }
 +        zenit?.current(item.kind, playback.url, item.id);
 +        if (
 +            zenit &&
@@ -1914,7 +1959,7 @@ index abf0b4c..94a1022 100644
          tvLog().info(
              'player',
              `Opening ${item.kind} (${mediaType(playback.url)})`
-@@ -163,6 +232,11 @@ export class NativePlayer {
+@@ -163,6 +267,11 @@ export class NativePlayer {
          this.changed();
      }
      private setSource(url: string) {
@@ -1926,6 +1971,43 @@ index abf0b4c..94a1022 100644
          let hls = false;
          try {
              hls = /\.m3u8$/i.test(new URL(url).pathname);
+@@ -210,8 +319,28 @@ export class NativePlayer {
+             )
+         );
+     }
++    /** Zenit Play: suelta la conexión sin salir del vídeo; devuelve cómo seguir por donde iba. */
++    private hold() {
++        const { item, opening, revision } = this;
++        if (!item || !opening) return null;
++        const seconds =
++            this.restore?.target ??
++            (this.confirmed ? this.video.currentTime : opening.resume);
++        this.stop();
++        const { generation } = this;
++        return {
++            url: opening.playback.url,
++            resume: () => {
++                if (generation === this.generation)
++                    void this.play(item, opening.playback, seconds, revision);
++            },
++        };
++    }
+     stop() {
+         this.persist();
++        this.opening = undefined;
++        this.waiting = false;
++        zenitWindow().__zenitWatching?.release();
+         this.cancelRestore();
+         this.item = undefined;
+         this.confirmed = false;
+@@ -224,6 +353,7 @@ export class NativePlayer {
+         this.video.load();
+     }
+     resume() {
++        if (this.waiting) return;
+         if (this.restore?.failed) this.startRestore(this.restore.target);
+         this.video
+             .play()
 diff --git a/libs/tv/data-access/src/provider-gateway.ts b/libs/tv/data-access/src/provider-gateway.ts
 index f66a15a..de5f299 100644
 --- a/libs/tv/data-access/src/provider-gateway.ts
@@ -4449,7 +4531,7 @@ index 3cd9a4f..9179adb 100644
 +    opacity: 0.9;
 +}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..d27313f 100644
+index 9e51ba8..03da74d 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 @@ -64,6 +64,10 @@ import {
@@ -4503,7 +4585,18 @@ index 9e51ba8..d27313f 100644
      readonly isErrored = computed(() => this.session()?.status === 'error');
      /**
       * The main process is waiting to reload a dropped stream or has the
-@@ -431,6 +461,47 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -240,6 +270,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+      */
+     readonly reconnectInfo = computed(() => this.session()?.reconnect ?? null);
+     readonly isReconnecting = computed(() => this.reconnectInfo() !== null);
++    /** Zenit Play: un corte puede ser porque en otro aparato han pulsado «Ver aquí» (zenit-watching.ts). */
++    private readonly zenitCut = effect(() => {
++        if (this.isReconnecting()) window.dispatchEvent(new Event('zenit-cut'));
++    });
+     readonly isLivePlayback = computed(() => {
+         const playback = this.playback();
+         if (typeof playback.isLive === 'boolean') {
+@@ -431,6 +465,47 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -4551,7 +4644,7 @@ index 9e51ba8..d27313f 100644
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +776,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +780,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
@@ -4560,7 +4653,7 @@ index 9e51ba8..d27313f 100644
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1065,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1069,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
@@ -4568,7 +4661,7 @@ index 9e51ba8..d27313f 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
-@@ -1056,3 +1130,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -1056,3 +1134,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
  }
  
  export type EmbeddedMpvAudioTrackView = EmbeddedMpvAudioTrack;
@@ -5477,10 +5570,84 @@ index 9f70bfc..18821c3 100644
              (issue.hls &&
                  !['manifest', 'level', 'segment'].includes(issue.hls.stage))
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
-index 29cf1d9..18c3915 100644
+index 29cf1d9..9b9fa79 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
-@@ -219,7 +219,7 @@
+@@ -170,7 +170,7 @@
+                 "
+                 [retryEnabled]="!companion.busy()"
+                 [(liveSubtitlesOff)]="embeddedMpvLiveSubtitlesOff"
+-                [playback]="embeddedMpvMove.playback()"
++                [playback]="zenitMpvPlayback()"
+                 [fullscreenTarget]="fullscreenSurface"
+                 [mediaTitle]="resolvedMediaTitle()"
+                 [upNext]="companion.active() ? null : upNext()"
+@@ -205,6 +205,64 @@
+     [enabled]="channelPanelAvailable()"
+ />
+ 
++<!-- Zenit Play: la cuenta se está usando en otro aparato. -->
++@if (zenitWatching.blocked()) {
++    <div class="zenit-watching" role="alertdialog" aria-live="polite">
++        @switch (zenitWatching.state()) {
++            @case ('ask') {
++                <h3>Tu cuenta ya se está usando en otro aparato</h3>
++                @if (zenitWatching.others().length === 1) {
++                    <p>Tu cuenta deja ver en un aparato a la vez.</p>
++                } @else {
++                    <p>
++                        Tu cuenta deja ver en {{ zenitWatching.limit() }}
++                        aparatos a la vez. ¿Cuál paramos para ver aquí?
++                    </p>
++                    @for (other of zenitWatching.others(); track other.d) {
++                        <button
++                            type="button"
++                            (click)="zenitWatching.pick(other.d)"
++                        >
++                            Parar: {{ other.name }}
++                        </button>
++                    }
++                }
++                <div>
++                    @if (zenitWatching.others().length === 1) {
++                        <button
++                            type="button"
++                            class="zenit-watching__main"
++                            (click)="
++                                zenitWatching.pick(zenitWatching.others()[0].d)
++                            "
++                        >
++                            Ver aquí y parar el otro
++                        </button>
++                    }
++                    <button type="button" (click)="zenitWatching.pick(null)">
++                        Cancelar
++                    </button>
++                </div>
++            }
++            @case ('taking') {
++                <h3>Parando el otro aparato…</h3>
++                <p>Puede tardar un poco.</p>
++            }
++            @case ('stopped') {
++                <h3>Se está viendo en otro aparato</h3>
++                <p>Tu cuenta se está usando en otro aparato.</p>
++                <button
++                    type="button"
++                    class="zenit-watching__main"
++                    (click)="zenitWatching.watchHere()"
++                >
++                    Ver aquí
++                </button>
++            }
++        }
++    </div>
++}
++
+ @let androidLinkStatus = recoveryActions.androidLinkStatus();
+ @if (androidPlayback.isShell) {
+     <span
+@@ -219,7 +277,7 @@
  @if (visiblePlaybackDiagnostic(); as issue) {
      <app-playback-diagnostic-panel
          [diagnostic]="issue"
@@ -5489,7 +5656,7 @@ index 29cf1d9..18c3915 100644
          [playback]="resolvedPlayback()"
          [supportsManagedExternalPlayers]="
              runtime.supportsManagedExternalPlayers
-@@ -242,7 +242,16 @@
+@@ -242,7 +300,16 @@
                        returning: androidPlayback.suspended(),
                        returnPending: androidPlayback.refreshingWeb(),
                    }
@@ -5507,7 +5674,7 @@ index 29cf1d9..18c3915 100644
          "
          (androidBuiltInRequested)="
              androidPlayback.open(
-@@ -254,7 +263,11 @@
+@@ -254,7 +321,11 @@
                  true
              )
          "
@@ -5520,21 +5687,87 @@ index 29cf1d9..18c3915 100644
          (retryRequested)="retryPlayback()"
          (playerRequested)="requestRecommendedPlayer($event)"
          (alternativeSourceRequested)="alternativeSourceRequested.emit($event)"
+diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
+index 2f717d6..9524e3a 100644
+--- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
++++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
+@@ -154,3 +154,60 @@ app-html-video-player {
+     visibility: hidden;
+     pointer-events: none;
+ }
++
++// Zenit Play: «Tu cuenta ya se está usando en otro aparato».
++.zenit-watching {
++    position: absolute;
++    inset: 0;
++    z-index: 7;
++    display: flex;
++    flex-direction: column;
++    align-items: center;
++    justify-content: safe center;
++    gap: 8px;
++    padding: 12px;
++    overflow: auto;
++    background: #0d0b16;
++    color: #fff;
++    text-align: center;
++
++    h3 {
++        margin: 0;
++        font-size: 17px;
++        font-weight: 600;
++        line-height: 1.3;
++        text-wrap: balance;
++    }
++
++    p {
++        margin: 0 0 4px;
++        opacity: 0.8;
++    }
++
++    div {
++        display: flex;
++        flex-wrap: wrap;
++        gap: 8px;
++        justify-content: center;
++    }
++
++    button {
++        flex: none;
++        max-width: 100%;
++        min-height: 44px;
++        padding: 8px 16px;
++        border: 1px solid rgb(255 255 255 / 0.3);
++        border-radius: 999px;
++        background: transparent;
++        color: inherit;
++        font: inherit;
++        font-weight: 600;
++        cursor: pointer;
++    }
++
++    .zenit-watching__main {
++        border-color: #f5c451;
++        background: #f5c451;
++        color: #1b1530;
++    }
++}
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-index 8a4c1ed..0fca236 100644
+index 8a4c1ed..fb138c9 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
-@@ -74,6 +74,9 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
+@@ -74,6 +74,10 @@ import { isPlaybackExternallyTransferable } from './web-player-recovery-policy';
  import { WebPlayerSavedEngine } from './web-player-saved-engine';
  import { provideWebPlayerView } from './web-player-view.providers';
  import { WebPlayerEmbeddedMpvMove } from './web-player-embedded-mpv-move';
 +import { isZenitIphone, openInVlc } from '../web-video-support/zenit-iphone';
 +import { isZenitApp } from './zenit-live-ts';
 +import { ZenitAndroidSound } from './zenit-android-sound';
++import { ZenitWatchingGate } from './zenit-watching-gate';
  
  @Component({
      selector: 'app-web-player-view',
-@@ -211,6 +214,8 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -211,6 +215,8 @@ export class WebPlayerViewComponent implements OnDestroy {
  
      private readonly savedEngine = new WebPlayerSavedEngine({
          preference: (): VideoPlayer =>
@@ -5543,7 +5776,7 @@ index 8a4c1ed..0fca236 100644
              // Read lazily: the move is created after the engine it steers.
              this.embeddedMpvMove.selected() ??
              this.playerOverride() ??
-@@ -236,6 +241,7 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -236,6 +242,7 @@ export class WebPlayerViewComponent implements OnDestroy {
          autoEnabled: () =>
              (this.settingsStore.streamFormat?.() ?? 'auto') === 'auto',
          injector: inject(Injector),
@@ -5551,7 +5784,7 @@ index 8a4c1ed..0fca236 100644
      });
      readonly recoveryActions: WebPlayerRecoveryActions =
          new WebPlayerRecoveryActions({
-@@ -291,6 +297,15 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -291,6 +298,29 @@ export class WebPlayerViewComponent implements OnDestroy {
              returnToWeb: this.recoveryActions.returnToWeb,
          }
      );
@@ -5564,10 +5797,33 @@ index 8a4c1ed..0fca236 100644
 +        sessionKey: this.playbackSessionKey,
 +        surface: this.fullscreenSurface,
 +    });
++    /** Zenit Play: aviso si la cuenta ya se está usando en otro aparato. */
++    readonly zenitWatching = new ZenitWatchingGate({
++        url: computed(() => this.resolvedPlayback().streamUrl),
++        position: () => this.effectiveStartTime(),
++    });
++    /** El MPV integrado solo sabe por dónde empezar por aquí. */
++    readonly zenitMpvPlayback = computed(() => {
++        const playback = this.embeddedMpvMove.playback();
++        const startTime = this.zenitWatching.resumeAt();
++        return startTime ? { ...playback, startTime } : playback;
++    });
++    private readonly zenitPending = computed(
++        () => this.liveAutoFormat.pending() || this.zenitWatching.blocked()
++    );
      readonly playbackSourceRevisionToken = this.applicationState.sourceRevision;
      readonly playbackApplicationToken = this.applicationState.token;
      private readonly historyTarget = () => ({
-@@ -398,6 +413,17 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -368,7 +398,7 @@ export class WebPlayerViewComponent implements OnDestroy {
+         binding: this.activeBinding,
+         selectedPlayer: this.selectedPlayer,
+         isLive: this.resolvedIsLive,
+-        renderable: () => !this.liveAutoFormat.pending(),
++        renderable: () => !this.zenitPending(),
+         suspended: this.androidPlayback.suspended,
+         handoff: this.applicationHandoff,
+     });
+@@ -398,6 +428,17 @@ export class WebPlayerViewComponent implements OnDestroy {
  
      constructor() {
          effect(() => this.activity.begin(this.playback()));
@@ -5585,7 +5841,22 @@ index 8a4c1ed..0fca236 100644
          effect(() => {
              const session = this.externalPlayback?.activeSession() ?? null;
              untracked(() => this.externalRecovery.observe(session));
-@@ -422,6 +448,10 @@ export class WebPlayerViewComponent implements OnDestroy {
+@@ -406,7 +447,7 @@ export class WebPlayerViewComponent implements OnDestroy {
+             recovery: this.recovery,
+             session: this.recoverySession,
+             handoff: this.applicationHandoff,
+-            pending: this.liveAutoFormat.pending,
++            pending: this.zenitPending,
+             application: this.applicationState,
+             player: this.selectedPlayer,
+             reloadToken: this.reloadToken,
+@@ -417,11 +458,16 @@ export class WebPlayerViewComponent implements OnDestroy {
+ 
+     ngOnDestroy(): void {
+         this.activity.flush();
++        this.zenitWatching.destroy();
+         this.liveAutoFormat.destroy();
+         this.externalRecovery.destroy();
          this.applicationHandoff.destroy();
      }
  

@@ -171,7 +171,7 @@ async function pickXtreamServer(
 async function readExpiry(injector: Injector, serverUrl: string, username: string, password: string): Promise<void> {
     try {
         const response = await injector.get(DataService).sendIpcEvent<{
-            payload?: { user_info?: { exp_date?: unknown; status?: unknown } };
+            payload?: { user_info?: { exp_date?: unknown; status?: unknown; max_connections?: unknown } };
         }>('XTREAM_REQUEST', {
             url: serverUrl,
             params: { username, password },

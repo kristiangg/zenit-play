@@ -91,6 +91,7 @@ async function d1(env) {
       env.SYNC.prepare("CREATE TABLE IF NOT EXISTS sync (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, blob TEXT NOT NULL, at INTEGER NOT NULL)"),
       env.SYNC.prepare("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY, last_seen TEXT, apps TEXT)"),
       env.SYNC.prepare("CREATE TABLE IF NOT EXISTS notes (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER) WITHOUT ROWID"),
+      env.SYNC.prepare("CREATE TABLE IF NOT EXISTS watching (id TEXT NOT NULL, d TEXT NOT NULL, app TEXT, since INTEGER NOT NULL, at INTEGER NOT NULL, stop INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id, d)) WITHOUT ROWID"),
     ]);
     d1Ready = true;
   }
@@ -212,6 +213,7 @@ async function deleteSync(env, id) {
     await db.batch([
       db.prepare("DELETE FROM sync WHERE id = ? OR id LIKE ?").bind(id, `${id}~%`),
       db.prepare("DELETE FROM seen WHERE id = ?").bind(id),
+      db.prepare("DELETE FROM watching WHERE id = ?").bind(id),
     ]);
 }
 
@@ -220,6 +222,76 @@ async function deleteProfileSync(env, docId) {
   await env.USERS.delete(`s2:${docId}`);
   const db = await d1(env).catch(() => null);
   if (db) await db.prepare("DELETE FROM sync WHERE id = ?").bind(docId).run();
+}
+
+// ---------- quién está viendo (límite de conexiones de la cuenta) ----------
+// Cada aparato avisa al empezar y luego cada 45 s mientras ve algo; si se abre Zenit en otro de la misma cuenta
+// (fila «*»), se le dice que pregunte más a menudo unos minutos, por si allí pulsan «Ver aquí» (quick).
+// Solo se guarda el aparato y su tipo de app: ni qué ve ni con qué perfil. Un aparato solo se para si en otro se ha pulsado «Ver aquí» (stop); un corte del
+// servidor no pone esa marca. El que lo ha pulsado espera a que el otro se pare (gone): hay proveedores que cortan
+// al nuevo y no al que ya estaba. Si D1 no va, todos pueden ver, como antes de existir esto.
+const WATCH_ALIVE = 120_000; // sin avisar en este tiempo, el aparato cuenta como apagado
+const WATCH_MISSED = 60_000; // si se le ha pedido parar y ya no avisa, no se le espera más
+const WATCH_QUICK = 180_000;
+const WATCH_WRITE = 20_000; // la hora se apunta como mucho cada tanto: preguntar no gasta una escritura cada vez
+
+async function watching(env, id, body, app) {
+  const d = String(body.d || "");
+  if (!/^[\w-]{4,40}$/.test(d)) return null;
+  const db = await d1(env).catch(() => null);
+  if (!db) return { state: "ok" };
+  const at = Date.now();
+  const alive = at - WATCH_ALIVE;
+  const others = async () =>
+    (await db.prepare("SELECT d, app, since FROM watching WHERE id = ? AND d <> ? AND stop = 0 AND at > ? ORDER BY since").bind(id, d, alive).all()).results;
+
+  // Se ha abierto Zenit en este aparato (o quiere ver algo y no hay sitio): que los demás estén atentos.
+  const opened = () =>
+    db
+      .prepare("INSERT INTO watching (id, d, app, since, at, stop) VALUES (?1, '*', ?2, ?3, ?3, 1) ON CONFLICT(id, d) DO UPDATE SET app = ?2, at = ?3")
+      .bind(id, d, at)
+      .run();
+  if (body.open) {
+    await opened();
+    return { state: "ok" };
+  }
+  if (body.end) {
+    await db.batch([
+      db.prepare("DELETE FROM watching WHERE id = ? AND d = ?").bind(id, d),
+      db.prepare("DELETE FROM watching WHERE at < ?").bind(at - 864e5),
+    ]);
+    return { state: "ok" };
+  }
+  // ¿Se ha parado ya el otro? Al pararse, él mismo quita su apunte.
+  if (body.gone) {
+    const other = await db.prepare("SELECT at, stop FROM watching WHERE id = ? AND d = ?").bind(id, String(body.gone)).first();
+    return { state: "ok", gone: !other || !other.stop || other.at < at - WATCH_MISSED };
+  }
+  if (!body.fresh) {
+    // Lo normal: «sigo viendo».
+    const rows = (await db.prepare("SELECT d, app, at, stop FROM watching WHERE id = ? AND d IN (?, '*')").bind(id, d).all()).results;
+    const mine = rows.find((x) => x.d === d);
+    const quick = rows.some((x) => x.d === "*" && x.app !== d && x.at > at - WATCH_QUICK);
+    if (mine?.stop) return { state: "stopped" };
+    if (mine) {
+      if (at - mine.at > WATCH_WRITE) await db.prepare("UPDATE watching SET at = ? WHERE id = ? AND d = ?").bind(at, id, d).run();
+      return { state: "ok", quick };
+    }
+  }
+  if (body.take) await db.prepare("UPDATE watching SET stop = ? WHERE id = ? AND d = ?").bind(at, id, String(body.take)).run();
+  // Al empezar, solo si queda sitio. Se cuenta y se apunta de una vez, por si dos aparatos empiezan a la par.
+  const max = body.fresh && !body.take ? Math.max(0, Math.floor(Number(body.max) || 0)) : 0;
+  const res = await db
+    .prepare(
+      "INSERT INTO watching (id, d, app, since, at, stop) SELECT ?1, ?2, ?3, ?4, ?4, 0 " +
+        "WHERE ?6 = 0 OR (SELECT COUNT(*) FROM watching WHERE id = ?1 AND d <> ?2 AND stop = 0 AND at > ?5) < ?6 " +
+        "ON CONFLICT(id, d) DO UPDATE SET app = ?3, since = CASE WHEN stop = 0 AND at > ?5 THEN since ELSE ?4 END, at = ?4, stop = 0"
+    )
+    .bind(id, d, app, at, alive, max)
+    .run();
+  if ((res.meta?.changes ?? 1) > 0) return { state: "ok" };
+  await opened();
+  return { state: "full", others: await others() };
 }
 
 // ---------- tokens firmados ----------
@@ -637,6 +709,18 @@ async function handleApi(request, env, url, ctx) {
     const next = { rev: (current.rev || 0) + 1, blob, at: Date.now() };
     if (!(await putSync(env, docId, current.rev || 0, next))) return json(await getSync(env, docId), 409);
     return json({ rev: next.rev, at: next.at });
+  }
+
+  // Límite de conexiones: qué aparatos de la cuenta están viendo algo ahora. La cuenta se mira en KV solo al
+  // empezar; el «sigo viendo» va muy a menudo y le basta con la firma del token.
+  if (path === "/api/watching" && method === "POST") {
+    const body = await readJson(request);
+    const p = await verifyToken(env, tokenFrom(request));
+    const id = body.fresh ? (await userFromToken(env, request))?.id : p?.role === "user" ? p.u : null;
+    if (!id) return json({ error: "Sesión no válida" }, 401);
+    const app = APP_RE.exec(String(url.searchParams.get("app") || ""))?.[1] || "";
+    const r = await watching(env, id, body, app);
+    return r ? json(r) : json({ error: "Datos no válidos" }, 400);
   }
 
   // Deportes hoy: agenda de todos los deportes para la pantalla de Inicio.
@@ -3434,7 +3518,7 @@ async function handleAyuda(request, env, url, ctx) {
 }
 
 // Las apps llaman desde otro origen: solo se abren sus rutas, no las del panel.
-const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock"]);
+const PUBLIC_API = new Set(["/api/login", "/api/me", "/api/source", "/api/playlist", "/api/app-version", "/api/sync", "/api/account-info", "/api/agenda", "/api/agenda/teams", "/api/notices", "/api/clock", "/api/watching"]);
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",

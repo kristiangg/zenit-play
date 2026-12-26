@@ -55,6 +55,7 @@ import { installWebTvVideo } from './zenit-webtv-video';
 import { installSportsTv } from './zenit-sports-tv';
 import { installNoticesTv, installRemindersTv } from './zenit-reminders-tv';
 import { installKidsTimeTv } from './zenit-kids-time-tv';
+import { installWatchingTv } from './zenit-watching-tv';
 
 export const ZENIT_SOURCE_ID = 'zenit';
 const SYNCED_VERSION_KEY = 'zenit.tv.syncedVersion';
@@ -135,7 +136,7 @@ async function xtreamAccepts(
             payload = await providerRequest({ url: server, username, password }, {}, controller.signal);
         }
         const info = (
-            payload as { user_info?: { auth?: unknown; exp_date?: unknown; status?: unknown } } | null
+            payload as { user_info?: { auth?: unknown; exp_date?: unknown; status?: unknown; max_connections?: unknown } } | null
         )?.user_info;
         const ok = Number(info?.auth) === 1;
         // Cuándo caduca la línea (lo dice el proveedor): aviso y Ajustes.
@@ -329,6 +330,8 @@ async function syncSource(fresh: boolean): Promise<void> {
     const due =
         fresh ||
         !existing ||
+        // Aún no se sabe en cuántos aparatos deja ver a la vez (zenit-watching.ts).
+        expiry()?.max === undefined ||
         (listVersion && listVersion !== read(SYNCED_VERSION_KEY)) ||
         Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
     if (!due) {
@@ -437,6 +440,7 @@ export async function zenitStart(): Promise<void> {
             installRemindersTv();
             installNoticesTv();
             installKidsTimeTv();
+            installWatchingTv();
             showExpiryWarning();
             if (isWebTv()) await backFromMsx();
             void reportExpiry(getFamilyToken()).catch(() => undefined);

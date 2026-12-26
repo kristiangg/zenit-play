@@ -19,6 +19,7 @@ import {
     forgotten,
     forgottenHistory,
     mergeTombs,
+    seriesKey,
     type HistoryTombs,
 } from '../../../web/src/zenit-history';
 import {
@@ -306,6 +307,37 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
     };
 }
 
+/**
+ * El móvil, el iPhone y el ordenador guardan por dónde vas en cada capítulo, pero
+ * no lo apuntan en el historial, que es de donde la tele saca «Seguir viendo».
+ * Aquí se apunta el último capítulo de cada serie, si no estaba ya.
+ */
+function withSeriesHistory(doc: SyncDoc): SyncDoc {
+    const known = new Set(doc.history.map((p) => p.item.id));
+    const latest = new Map<string, Progress>();
+    for (const p of Object.values(doc.positions)) {
+        // Sin minutos vistos es un capítulo marcado a mano, no algo que se haya visto.
+        if (p.item.kind !== 'episode' || p.reset || !(p.seconds > 60) || expired(p)) continue;
+        const series = seriesKey(p.item.id);
+        if (series && (latest.get(series)?.updated ?? 0) < p.updated) latest.set(series, p);
+    }
+    const removed = Object.entries(doc.tombs?.removed ?? {});
+    const added = [...latest].filter(
+        ([series, p]) =>
+            !known.has(p.item.id) &&
+            !forgottenHistory(doc.tombs, p.item.id, p.updated) &&
+            // Quitado del historial capítulo a capítulo: no vuelve por otro de la misma serie.
+            !removed.some(([id, at]) => at >= p.updated && seriesKey(id) === series)
+    );
+    if (!added.length) return doc;
+    return {
+        ...doc,
+        history: [...doc.history, ...added.map(([, p]) => p)]
+            .sort((x, y) => y.updated - x.updated)
+            .slice(0, HISTORY_MAX),
+    };
+}
+
 /** Clave estable para comparar documentos sin importar el orden. */
 function fingerprint(doc: SyncDoc): string {
     const fav = Object.entries(doc.favorites)
@@ -415,7 +447,7 @@ async function syncProfile(repo: Repo): Promise<void> {
         const mine = replace
             ? ({ v: 1, favorites: {}, positions: {}, history: [] } as SyncDoc)
             : localDoc(repo.data);
-        const merged = merge(mine, remoteDoc);
+        const merged = withSeriesHistory(merge(mine, remoteDoc));
         if (main && merged.org && (merged.org.at ?? 0) > (currentOrg().at ?? 0)) applyRemoteOrg(merged.org);
         if (main) applyRemoteProfiles(merged.profiles);
         applyRemoteChoices(merged.sports);

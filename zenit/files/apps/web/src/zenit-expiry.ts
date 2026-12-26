@@ -7,6 +7,8 @@
  * - enseñarla en Ajustes,
  * - mandarla CIFRADA al panel, para que el administrador vea en su lista
  *   cuándo caduca cada uno (Cloudflare solo ve texto ilegible).
+ * En la misma respuesta va en cuántos aparatos deja ver a la vez
+ * (max_connections): lo usa zenit-watching.ts.
  */
 import { familySeal } from './family-crypto';
 import { familyApi } from './family-config';
@@ -20,6 +22,8 @@ interface Stored {
     /** "Active", "Expired"… tal como lo dice el proveedor. */
     status: string;
     at: number;
+    /** Aparatos a la vez que permite la cuenta; 0 = no se sabe o sin límite. */
+    max?: number;
 }
 
 const user = () => {
@@ -46,11 +50,19 @@ const write = (k: string, v: unknown) => {
 };
 
 /** Lo que dice el proveedor de la cuenta (user_info). */
-export function noteExpiry(info: { exp_date?: unknown; status?: unknown } | null | undefined): void {
+export function noteExpiry(
+    info: { exp_date?: unknown; status?: unknown; max_connections?: unknown } | null | undefined
+): void {
     if (!info) return;
     const raw = Number(info.exp_date);
     const exp = Number.isFinite(raw) && raw > 0 ? raw * 1000 : 0;
-    write(key('expiry'), { exp, status: String(info.status ?? ''), at: Date.now() } satisfies Stored);
+    const max = Math.max(0, Math.floor(Number(info.max_connections)) || 0);
+    write(key('expiry'), { exp, status: String(info.status ?? ''), at: Date.now(), max } satisfies Stored);
+}
+
+/** En cuántos aparatos a la vez deja ver la cuenta; 0 = no se sabe o sin límite. */
+export function maxConnections(): number {
+    return expiry()?.max ?? 0;
 }
 
 export function expiry(): Stored | null {

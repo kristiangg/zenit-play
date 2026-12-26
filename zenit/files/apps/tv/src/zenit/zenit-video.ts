@@ -13,6 +13,7 @@ import { isDownloaded } from './zenit-downloads';
 import { gatePlayback, recordingOf, subscribeRecordings } from './zenit-recordings';
 import { askPin, channelNeedsPin } from './zenit-org';
 import { isProviderUrl, netToast, onOtherServers, serverTrouble, setIdleCheck, tvRewrite } from './zenit-failover';
+import type { ZenitWatching } from '../../../web/src/zenit-watching';
 
 export interface AudioTrack {
     group: number;
@@ -658,7 +659,12 @@ async function recover(
     clearStall();
     netToast('Reconectando…', 8000);
     // Un servidor ocupado responde: ni se comprueba ni se busca nada en él.
-    const next = busy ? null : await serverTrouble(failed);
+    // A la vez se mira si en otro aparato han pulsado «Ver aquí»: entonces no se reconecta.
+    const [next, mine] = await Promise.all([
+        busy ? null : serverTrouble(failed),
+        (window as unknown as { __zenitWatching?: ZenitWatching }).__zenitWatching?.stillMine() ?? true,
+    ]);
+    if (!mine) return;
     const copy = !next && !busy && !live && http ? await currentCopy(loaded) : null;
     recovering = false;
     if (st.loadedUrl !== loaded || expected !== failed) return; // ya se ve otra cosa
@@ -1045,7 +1051,10 @@ export function installNativeVideo(): boolean {
     const player = (window as unknown as { __zenitPlayer?: { current?: unknown } })
         .__zenitPlayer;
     if (player)
-        player.current = (_kind: string, url: string, id?: string) => openingVideo(url, id);
+        Object.assign(player, {
+            current: (_kind: string, url: string, id?: string) => openingVideo(url, id),
+            downloaded: isDownloaded,
+        });
     document.documentElement.classList.add('zenit-native-video');
     startNativeVideo();
     return true;
