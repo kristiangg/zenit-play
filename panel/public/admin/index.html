@@ -67,6 +67,7 @@
   .stack > * + * { margin-top:12px; }
   ol.steps { padding-left:20px; color:var(--muted); font-size:14px; } ol.steps li { margin:6px 0; }
   ol.steps b { color:var(--text); }
+  body.second [data-main], body:not(.second) [data-second]{ display:none !important; }
   @media (max-width:760px){ .grid{ grid-template-columns:1fr; } .grid .two{ grid-column:auto; } td.actions button{ margin:2px 0 2px 4px; } }
 </style>
 </head>
@@ -106,9 +107,9 @@
     </div>
 
     <div id="keyPaste" class="stack hidden">
-      <p class="muted" style="margin:0">Este navegador no tiene la clave. Pégala (la tienes en tu gestor de contraseñas y en el secreto <span class="mono">ZENIT_KEY</span> de GitHub).</p>
+      <p class="muted" style="margin:0">Este navegador no tiene la clave. Pégala <span data-main>(la tienes en tu gestor de contraseñas y en el secreto <span class="mono">ZENIT_KEY</span> de GitHub)</span><span data-second>(te la da quien te ha dado la contraseña). Solo se pide una vez en cada navegador</span>.</p>
       <input id="keyInput" class="mono" autocomplete="off" spellcheck="false" placeholder="Pega aquí la clave">
-      <div class="row-end"><button class="danger small" id="lostKeyBtn">He perdido la clave</button><button id="useKeyBtn">Usar esta clave</button></div>
+      <div class="row-end"><button class="danger small" id="lostKeyBtn" data-main>He perdido la clave</button><button id="useKeyBtn">Usar esta clave</button></div>
     </div>
   </div>
 </div>
@@ -150,7 +151,7 @@
     </details>
   </div>
 
-  <div class="card">
+  <div class="card" data-main>
     <h2>Versiones de las apps</h2>
     <p class="desc">Cuando compiles una versión nueva, pon aquí su <b>número de compilación</b> (el que sale en GitHub Releases: «compilación 57») y dónde descargarla (si configuras R2 o Dropbox en GitHub, esto se rellena solo al compilar; con R2 el enlace es <span class="mono">/descargar/…</span> de este panel). Las apps más antiguas avisan al abrirse. En Android TV / Fire TV, si el enlace es directo al <span class="mono">.apk</span>, la app se actualiza sola con «Actualizar ahora». El aviso sale como mucho una vez al día; marca <b>Importante</b> (y guarda) si hay que actualizar sí o sí: entonces sale cada vez que abran la app hasta que actualicen.</p>
     <form id="verForm">
@@ -167,7 +168,7 @@
     </form>
   </div>
 
-  <div class="card">
+  <div class="card" data-main>
     <h2>Avisos para los usuarios</h2>
     <p class="desc">Un mensaje que sale en todas las apps la próxima vez que las abran, hasta que pulsen «Entendido» (una vez en cada aparato). Pasada la fecha ya no le sale a nadie, lo haya visto o no. Se cifra en este navegador.</p>
     <form id="noticeForm" class="stack">
@@ -185,7 +186,7 @@
     </table>
   </div>
 
-  <div class="card">
+  <div class="card" data-main>
     <h2>Agenda deportiva (Deportes hoy)</h2>
     <p class="desc">La pantalla de Inicio de las apps enseña los deportes de hoy con la agenda de tu Worker de Telegram. Pon aquí su dirección (la de <span class="mono">workers.dev</span>, sin <span class="mono">/events</span>). El panel la pide cada 15 minutos; las apps no ven esa dirección.</p>
     <form id="agendaForm" class="grid">
@@ -391,8 +392,12 @@ async function api(path, opts = {}) {
 function logout() { token = null; try { sessionStorage.removeItem("adminToken"); } catch {} screen("login"); }
 
 /* ===================== Clave ===================== */
+let second = false; // segunda entrada (ADMIN2_PASSWORD): solo sus proveedores y sus usuarios
 async function ensureKey() {
-  const { keyCheck } = await api("/api/admin/keycheck");
+  const { keyCheck, ...who } = await api("/api/admin/keycheck");
+  second = Boolean(who.second);
+  document.body.classList.toggle("second", second);
+  if (second && !keyCheck) { logout(); show($("#loginMsg"), "El panel aún no está preparado: falta la clave de cifrado.", "err"); return; }
   const saved = store.get("zenitKey");
   clear($("#keyMsg"));
   if (!keyCheck) { // primera vez
@@ -444,9 +449,9 @@ $("#forgetKey").addEventListener("click", (e) => { e.preventDefault(); store.del
 async function load() {
   screen("app");
   loadVersions();
-  loadAgenda();
+  if (!second) loadAgenda();
   try {
-    const [pr, us, legacy] = await Promise.all([api("/api/admin/providers"), api("/api/admin/users"), api("/api/admin/legacy")]);
+    const [pr, us, legacy] = await Promise.all([api("/api/admin/providers"), api("/api/admin/users"), second ? { count: 0 } : api("/api/admin/legacy")]);
     providers = await Promise.all(pr.providers.map(async (p) => ({ ...p, servers: (await open_(p.serversEnc))?.servers || [] })));
     users = await Promise.all(us.users.map(async (u) => ({
       ...u,
@@ -467,7 +472,7 @@ async function load() {
         await api("/api/admin/legacy", { method:"DELETE" }); load();
       });
     } else lg.classList.add("hidden");
-    renderProviders(); renderUsers(); loadNotices();
+    renderProviders(); renderUsers(); if (!second) loadNotices();
   } catch (e) { show($("#msg"), e.message, "err"); }
 }
 

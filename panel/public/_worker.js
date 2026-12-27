@@ -418,6 +418,9 @@ async function sourceFor(env, d) {
 }
 const listVersion = async (env, d) => sha256Short(JSON.stringify(await sourceFor(env, d)));
 
+/** Dueño (`own`) de los usuarios y proveedores de la segunda entrada (ADMIN2_PASSWORD). Los de siempre no lo llevan. */
+const OWN2 = "2";
+
 const publicUser = (id, d) => ({
   id,
   nameEnc: d.nameEnc,
@@ -451,7 +454,8 @@ async function applySource(env, d, b) {
     return null;
   }
   if (b.mode === "provider") {
-    if (!(await getProvider(env, b.providerId))) return "Elige un proveedor";
+    const p = await getProvider(env, b.providerId);
+    if (!p || (p.own || "") !== (d.own || "")) return "Elige un proveedor";
     const cred = b.credEnc ?? d.credEnc;
     if (!isBlob(cred)) return "Faltan el usuario y la contraseña del proveedor";
     Object.assign(d, {
@@ -609,8 +613,9 @@ async function rememberTeams(env, data) {
 // El texto va cifrado (lo cifra el navegador del administrador y lo abren las apps).
 // "to" es "all" o la lista de ids de usuario (HMAC del nombre, como siempre).
 const getNotices = async (env) => (await env.USERS.get("notices", "json")) || [];
-const noticesFor = (list, id) =>
-  list.filter((n) => (n.to === "all" || (Array.isArray(n.to) && n.to.includes(id))) && (!n.until || Date.parse(n.until) > Date.now()));
+// Los de «todos» son para los usuarios de la entrada principal, que es quien los manda.
+const noticesFor = (list, id, own) =>
+  list.filter((n) => ((n.to === "all" && !own) || (Array.isArray(n.to) && n.to.includes(id))) && (!n.until || Date.parse(n.until) > Date.now()));
 
 async function userFromToken(env, request) {
   const p = await verifyToken(env, tokenFrom(request));
@@ -743,7 +748,7 @@ async function handleApi(request, env, url, ctx) {
   if (path === "/api/notices" && method === "GET") {
     const who = await userFromToken(env, request);
     if (!who) return json({ error: "Sesión no válida" }, 401);
-    const list = noticesFor(await getNotices(env), who.id).map(({ id, textEnc, at, until }) => ({ id, textEnc, at, until: until || null }));
+    const list = noticesFor(await getNotices(env), who.id, who.data.own).map(({ id, textEnc, at, until }) => ({ id, textEnc, at, until: until || null }));
     return json({ notices: list });
   }
 
@@ -756,12 +761,15 @@ async function handleApi(request, env, url, ctx) {
     if (!env.ADMIN_PASSWORD) return json({ error: "Falta configurar ADMIN_PASSWORD" }, 500);
     if (await tooManyFails(env, "admin", ip)) return json({ error: "Demasiados intentos. Prueba en 15 minutos." }, 429);
     const { password } = await readJson(request);
-    if (!password || !safeEqual(password, env.ADMIN_PASSWORD)) {
+    // Segunda entrada (opcional): mismo panel, pero con sus propios proveedores y usuarios.
+    const main = Boolean(password) && safeEqual(password, env.ADMIN_PASSWORD);
+    const second = !main && Boolean(password && env.ADMIN2_PASSWORD) && safeEqual(password, env.ADMIN2_PASSWORD);
+    if (!main && !second) {
       await registerFail(env, "admin", ip);
       return json({ error: "Contraseña incorrecta" }, 401);
     }
     await clearFails(env, "admin", ip);
-    return json({ token: await signToken(env, { role: "admin", exp: Date.now() + 12 * 3600e3 }) });
+    return json({ token: await signToken(env, { role: "admin", ...(second ? { own: OWN2 } : {}), exp: Date.now() + 12 * 3600e3 }) });
   }
 
   // La hora de verdad y la zona horaria de la conexión: hay teles con la hora mal
@@ -777,11 +785,16 @@ async function handleApi(request, env, url, ctx) {
 
   if (!path.startsWith("/api/admin/")) return json({ error: "No encontrado" }, 404);
   const adm = await verifyToken(env, tokenFrom(request));
-  if (!adm || adm.role !== "admin") return json({ error: "No autorizado" }, 401);
+  if (!adm || adm.role !== "admin" || (adm.own && !env.ADMIN2_PASSWORD)) return json({ error: "No autorizado" }, 401);
+  // Cada entrada ve y cambia solo lo suyo; a la segunda no se le deja nada más que proveedores y usuarios.
+  const own = adm.own || "";
+  const mine = (x) => ((x?.own || "") === own ? x : null);
+  if (own && !/^\/api\/admin\/(providers|users)(\/|$)/.test(path) && !(method === "GET" && /^\/api\/admin\/(keycheck|app-version)$/.test(path)))
+    return json({ error: "No disponible" }, 403);
 
   // Comprobación de clave: un dato cifrado conocido para saber si la clave pegada es la buena.
   if (path === "/api/admin/keycheck") {
-    if (method === "GET") return json({ keyCheck: await env.USERS.get("meta:keycheck") });
+    if (method === "GET") return json({ keyCheck: await env.USERS.get("meta:keycheck"), second: Boolean(own) });
     if (method === "PUT") {
       const { keyCheck, replace } = await readJson(request);
       if (!isBlob(keyCheck)) return json({ error: "Comprobación no válida" }, 400);
@@ -898,7 +911,7 @@ async function handleApi(request, env, url, ctx) {
   }
   if (path === "/api/admin/providers" && method === "GET") {
     // Cuántos usuarios tiene cada uno lo cuenta el panel con la lista de usuarios.
-    const providers = (await listPrefix(env, "p2:")).map(([, p]) => p);
+    const providers = (await listPrefix(env, "p2:")).map(([, p]) => p).filter(mine);
     providers.sort((a, b) => a.name.localeCompare(b.name));
     return json({ providers });
   }
@@ -917,14 +930,14 @@ async function handleApi(request, env, url, ctx) {
   if (path === "/api/admin/providers" && method === "POST") {
     const r = readProvider(await readJson(request));
     if (r.error) return json({ error: r.error }, 400);
-    const p = { id: crypto.randomUUID().slice(0, 8), ...r, updatedAt: now() };
+    const p = { id: crypto.randomUUID().slice(0, 8), ...r, ...(own ? { own } : {}), updatedAt: now() };
     await putProvider(env, p);
     return json({ provider: p }, 201);
   }
 
   const pm = path.match(/^\/api\/admin\/providers\/([\w-]+)$/);
   if (pm) {
-    const p = await getProvider(env, pm[1]);
+    const p = mine(await getProvider(env, pm[1]));
     if (!p) return json({ error: "Proveedor no encontrado" }, 404);
     if (method === "DELETE") {
       const inUse = (await listUsers(env)).filter(([, d]) => d.providerId === p.id).length;
@@ -944,7 +957,7 @@ async function handleApi(request, env, url, ctx) {
   // Usuarios
   if (path === "/api/admin/users" && method === "GET") {
     const seen = await allSeen(env).catch(() => new Map());
-    const users = (await listUsers(env)).map(([id, d]) => publicUser(id, { ...d, ...(seen.get(id) || {}) }));
+    const users = (await listUsers(env)).filter(([, d]) => mine(d)).map(([id, d]) => publicUser(id, { ...d, ...(seen.get(id) || {}) }));
     return json({ users, syncStore: env.SYNC ? "d1" : "kv" });
   }
 
@@ -953,7 +966,7 @@ async function handleApi(request, env, url, ctx) {
     if (!ID_RE.test(String(b.id || "")) || !isBlob(b.nameEnc)) return json({ error: "Usuario no válido" }, 400);
     if (typeof b.pass !== "string" || b.pass.length < 16) return json({ error: "Contraseña no válida" }, 400);
     if (await getUser(env, b.id)) return json({ error: "Ese usuario ya existe" }, 409);
-    const d = { enabled: true, nameEnc: b.nameEnc, createdAt: now(), tokenVersion: 0 };
+    const d = { enabled: true, nameEnc: b.nameEnc, createdAt: now(), tokenVersion: 0, ...(own ? { own } : {}) };
     if (isBlob(b.noteEnc)) d.noteEnc = b.noteEnc;
     const err = await applySource(env, d, b);
     if (err || !d.mode) return json({ error: err || "Elige la lista del usuario" }, 400);
@@ -966,11 +979,11 @@ async function handleApi(request, env, url, ctx) {
     const b = await readJson(request);
     const ids = Array.isArray(b.ids) ? b.ids.filter((x) => ID_RE.test(String(x))) : [];
     if (!ids.length) return json({ error: "No has seleccionado usuarios" }, 400);
-    const target = b.providerId ? await getProvider(env, b.providerId) : null;
+    const target = b.providerId ? mine(await getProvider(env, b.providerId)) : null;
     if (b.providerId && !target) return json({ error: "Proveedor no encontrado" }, 404);
     const results = [];
     for (const id of ids) {
-      const d = await getUser(env, id);
+      const d = mine(await getUser(env, id));
       if (!d) { results.push({ id, error: "no existe" }); continue; }
       if (typeof b.enabled === "boolean") d.enabled = b.enabled;
       if (target) {
@@ -991,7 +1004,7 @@ async function handleApi(request, env, url, ctx) {
   const um = path.match(/^\/api\/admin\/users\/([A-Za-z0-9_-]{16,64})$/);
   if (um) {
     const id = um[1];
-    const d = await getUser(env, id);
+    const d = mine(await getUser(env, id));
     if (!d) return json({ error: "Usuario no encontrado" }, 404);
     if (method === "DELETE") {
       await delUser(env, id);
@@ -1211,8 +1224,14 @@ async function zPassHash(env, name, pass) {
   const login = b64u.enc(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256));
   return hashPassword(login);
 }
+/** El bot no toca las cuentas de la segunda entrada del panel. */
+async function zUser(env, id) {
+  const d = await getUser(env, id);
+  if (d?.own) throw new Error("Ese usuario es de la otra entrada del panel: no se ha tocado");
+  return d;
+}
 async function zProvider(env) {
-  const all = (await listPrefix(env, "p2:")).map(([, p]) => p);
+  const all = (await listPrefix(env, "p2:")).map(([, p]) => p).filter((p) => !p.own);
   const want = String(env.BOT_PROVIDER || "").trim().toLowerCase();
   const p = want ? all.find((x) => x.id === env.BOT_PROVIDER || String(x.name).trim().toLowerCase() === want) : all.length === 1 ? all[0] : null;
   if (!p) throw new Error(want ? `No encuentro el proveedor «${env.BOT_PROVIDER}» en Zenit` : "Pon el secreto BOT_PROVIDER con el nombre del proveedor de Zenit");
@@ -1220,7 +1239,7 @@ async function zProvider(env) {
 }
 async function zCreate(env, name, pass, note) {
   const id = await zId(env, name);
-  const old = await getUser(env, id);
+  const old = await zUser(env, id);
   const p = await zProvider(env);
   const d = old || { enabled: true, createdAt: now(), tokenVersion: 0 };
   Object.assign(d, {
@@ -1237,7 +1256,7 @@ async function zCreate(env, name, pass, note) {
 }
 async function zUpdate(env, name, fn) {
   const id = await zId(env, name);
-  const d = await getUser(env, id);
+  const d = await zUser(env, id);
   if (!d) return "no estaba";
   await fn(d, id);
   await putUser(env, id, d);
@@ -1247,7 +1266,7 @@ async function zUpdate(env, name, fn) {
 // (se borran y la cuenta entra como nueva); los datos de la cuenta (proveedor, activa…) se quedan.
 async function zRename(env, oldName, newName, pass, clean) {
   const oldId = await zId(env, oldName), newId = await zId(env, newName);
-  const d = await getUser(env, oldId);
+  const d = await zUser(env, oldId);
   if (!d) return zCreate(env, newName, pass);
   if (await getUser(env, newId)) throw new Error(`«${newName}» ya existe en Zenit`);
   Object.assign(d, {
@@ -2192,7 +2211,7 @@ async function doDelete(env, chat, msg, id) {
   await dropChange(env, id);
   try {
     const zid = await zId(env, l.username);
-    if (await getUser(env, zid)) {
+    if (await zUser(env, zid)) {
       await delUser(env, zid);
       await deleteSync(env, zid);
       out.push(["Zenit", "hecho"]);

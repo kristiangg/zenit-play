@@ -26,6 +26,22 @@ añádela en GitHub como secreto **ZENIT_KEY** (repositorio zenit-play → Setti
 npx wrangler pages deploy --branch main
 ```
 
+## Segunda entrada (otra persona con sus propios usuarios)
+
+Con la misma dirección `/admin`, pero con otra contraseña, otra persona lleva **sus** proveedores y usuarios. Empieza
+vacío, no ve ni puede cambiar los tuyos, y tú no ves los suyos en tu entrada (para verlos, entra con su contraseña).
+Sus usuarios entran en las mismas apps. Solo tiene «Proveedores», «Nuevo usuario», «Importar» y «Usuarios»: las
+versiones, los avisos y la agenda son de la entrada principal, y los avisos «para todos» no les llegan a sus usuarios.
+Los bots no tocan sus cuentas. Un nombre de usuario no puede estar en las dos entradas.
+
+```bash
+npx wrangler pages secret put ADMIN2_PASSWORD --project-name zenit-play-app
+npx wrangler pages deploy --branch main
+```
+
+La primera vez, en su navegador, pide la clave de cifrado (la misma del panel). Para quitarle el acceso, borra el secreto
+y vuelve a publicar; sus usuarios siguen funcionando.
+
 ## Base D1 (para muchos usuarios, gratis)
 
 KV solo admite unas 1.000 escrituras al día en el plan gratis. La sincronización de favoritos,
