@@ -5,6 +5,7 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 ## Próxima versión
 
 - 💡 «Recomendaciones para ti» en Inicio, también en la tele, el móvil y el iPhone: películas y series parecidas a lo último que has visto, solo con lo que está en tu lista.
+- [tele] 🗑 Ya puedes quitar una película o una serie de «Seguir viendo»: pulsa OK en su tarjeta y elige «Quitar de Seguir viendo».
 
 ## Compilación 82
 

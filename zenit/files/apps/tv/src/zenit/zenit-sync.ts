@@ -152,6 +152,8 @@ let applying = false;
 let running: Promise<void> | null = null;
 let dirty = false;
 let lastPush = 0;
+/** Lo que se quita a mano se sube enseguida (hora a la que toca), para que se vaya ya de los demás aparatos. */
+let pushSoon = 0;
 let pushTimer: number | undefined;
 const status = { last: 0, error: '' };
 
@@ -204,7 +206,9 @@ function onLocalChange(data: UserData): void {
 
 function schedulePush(): void {
     clearTimeout(pushTimer);
-    const wait = Math.max(PUSH_DEBOUNCE, lastPush + PUSH_MIN_GAP - Date.now());
+    const wait = pushSoon
+        ? Math.max(0, pushSoon - Date.now())
+        : Math.max(PUSH_DEBOUNCE, lastPush + PUSH_MIN_GAP - Date.now());
     pushTimer = window.setTimeout(() => void sync(), wait);
 }
 
@@ -500,6 +504,7 @@ export function sync(): Promise<void> {
         .finally(() => {
             running = null;
         });
+    pushSoon = 0;
     return running;
 }
 
@@ -513,8 +518,16 @@ export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
     const now = Date.now();
     const tombs = readTombs();
     if (ids === 'all') tombs.cleared = now;
-    else for (const id of ids) tombs.removed[id] = now;
+    else
+        for (const id of ids) {
+            // Con el reloj de la tele atrasado, lo visto en otro aparato puede llevar una hora posterior.
+            const seen = [...Object.values(repo.data.positions), ...repo.data.history]
+                .filter((p) => p.item.id === id || seriesKey(p.item.id) === id)
+                .map((p) => p.updated);
+            tombs.removed[id] = Math.max(now, ...seen);
+        }
     writeTombs(mergeTombs(tombs));
+    pushSoon = now + 5000;
     await repo.update((d) => {
         const positions = { ...d.positions };
         for (const [id, p] of Object.entries(positions))
@@ -522,7 +535,7 @@ export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
         return {
             ...d,
             positions,
-            history: d.history.filter((p) => !forgotten(tombs, p.item.id, p.updated)),
+            history: d.history.filter((p) => !forgottenHistory(tombs, p.item.id, p.updated)),
         };
     });
     dirty = true;
@@ -592,6 +605,8 @@ export function installSync(): void {
     };
     (window as unknown as { __zenitHistory?: unknown }).__zenitHistory = {
         remove: (ids: string[]) => forgetHistory(ids),
+        // De «Seguir viendo»: la serie entera (sus capítulos siguen vistos), o la película.
+        hide: (id: string) => forgetHistory([seriesKey(id) ?? id]),
         clearAll: () => forgetHistory('all'),
     };
     w.__zenitSyncChanged = onLocalChange;

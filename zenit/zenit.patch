@@ -3986,7 +3986,7 @@ index 938e72b..6b421d0 100644
          replayPending: !!replayRequest && !replayRequest.aborted,
          back,
 diff --git a/libs/tv/feature/src/viewing-card.tsx b/libs/tv/feature/src/viewing-card.tsx
-index edb7abd..8ea652a 100644
+index edb7abd..37bb1c7 100644
 --- a/libs/tv/feature/src/viewing-card.tsx
 +++ b/libs/tv/feature/src/viewing-card.tsx
 @@ -39,6 +39,12 @@ export function ViewingCard({
@@ -4030,7 +4030,7 @@ index edb7abd..8ea652a 100644
                          {item.kind !== 'live' ? (
                              <button
                                  onClick={() => {
-@@ -94,6 +112,23 @@ export function ViewingCard({
+@@ -94,6 +112,53 @@ export function ViewingCard({
                                  Details
                              </button>
                          ) : null}
@@ -4049,6 +4049,36 @@ index edb7abd..8ea652a 100644
 +                                }}
 +                            >
 +                                🗑 Quitar del historial
++                            </button>
++                        ) : null}
++                        {/* Zenit Play: fuera de «Seguir viendo», aquí y en los demás aparatos. */}
++                        {date === undefined &&
++                        item.kind !== 'live' &&
++                        (window as unknown as { __zenitHistory?: unknown }).__zenitHistory ? (
++                            <button
++                                onClick={async () => {
++                                    const cards = Array.from(
++                                        document.querySelectorAll<HTMLElement>(
++                                            '[data-rail="continue"] [data-focus]'
++                                        ),
++                                        (card) => card.dataset.focus ?? ''
++                                    );
++                                    const at = cards.indexOf(focusKey);
++                                    close();
++                                    actions.leave();
++                                    await (
++                                        window as unknown as {
++                                            __zenitHistory: { hide(id: string): Promise<void> };
++                                        }
++                                    ).__zenitHistory.hide(item.id);
++                                    restoreFocus(
++                                        cards[at + 1] ?? cards[at - 1] ?? 'hero-resume',
++                                        'hero-resume',
++                                        origin.current.scroll
++                                    );
++                                }}
++                            >
++                                🗑 Quitar de Seguir viendo
 +                            </button>
 +                        ) : null}
                          {item.kind === 'movie' || item.kind === 'episode' ? (
