@@ -27,7 +27,7 @@ import {
 } from './zenit-history';
 import { familyOpen, familySeal } from './family-crypto';
 import { getFamilyToken } from './family-gate';
-import { applyOrg, localOrg, type Org } from './zenit-org-desktop';
+import { applyOrg, emptyOrg, localOrg, type Org } from './zenit-org-desktop';
 import {
     applyRemoteChoices,
     localChoices,
@@ -651,6 +651,9 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
             delete remoteDoc.profiles;
         }
         const lastUser = localStorage.getItem('zenit.dsync.user') ?? '';
+        // Ha entrado otra cuenta: nada de la anterior se queda aquí ni se sube a la nueva.
+        const newAccount = !!lastUser && lastUser !== user() && !lastUser.startsWith(`${user()}~`);
+        if (newAccount) await forgetAccount(api, pid);
         const local = await localDoc(api, pid);
         const org = main ? await localOrg(pid).catch(() => undefined) : undefined;
         if (org?.at) local.doc.org = org;
@@ -675,6 +678,7 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
             refreshPhone();
         }
         localStorage.setItem('zenit.dsync.user', syncUser());
+        if (newAccount) refreshViews();
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
         const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
         if (sent.status === 200) return;
@@ -739,6 +743,47 @@ async function wipeDesktop(api: DesktopDb, pid: string): Promise<void> {
     for (const key of [`zenit.dsync.fav:${k}`, `zenit.dsync.pos:${k}`, `zenit.dsync.hist:${k}`])
         localStorage.removeItem(key);
     localStorage.removeItem('zenit.dsync.user');
+}
+
+interface ParentalPin {
+    service: {
+        initialize(): Promise<void>;
+        pinHash?: { set(v: string | null): void };
+        persistEnabled?(v: boolean): Promise<boolean>;
+        setXtreamLocks(playlistId: string, type: string, ids: number[]): Promise<boolean>;
+    };
+    storage: { writePinHash(hash: string): Promise<boolean> };
+}
+
+/**
+ * Al entrar otra cuenta en este aparato la lista es la misma y solo cambian sus
+ * datos, así que lo guardado en ella (favoritos, vistos, categorías ocultas o
+ * bloqueadas y el PIN) sería el de la cuenta anterior: se vacía. Lo suyo sigue
+ * en el panel por si vuelve a entrar.
+ */
+async function forgetAccount(api: DesktopDb, pid: string): Promise<void> {
+    const parental = () => (window as unknown as { __zenitParental?: ParentalPin }).__zenitParental;
+    for (let i = 0; i < 20 && !parental(); i++) await new Promise((r) => setTimeout(r, 500));
+    const p = parental();
+    // Sin esto no se puede quitar el PIN: se intenta entero la próxima vez.
+    if (!p) throw new Error('Control parental sin cargar');
+    await p.service.initialize();
+    // Primero el PIN: con él puesto, la app no deja quitar bloqueos.
+    await p.storage.writePinHash('');
+    p.service.pinHash?.set(null);
+    await p.service.persistEnabled?.(false);
+    for (const type of ['live', 'movies', 'series']) await p.service.setXtreamLocks(pid, type, []);
+    // Lo último, para que esto no cuente como un cambio hecho por la cuenta nueva.
+    await applyOrg(pid, emptyOrg());
+    lastPositions = undefined;
+    await wipeDesktop(api, pid);
+}
+
+/** Lo que ya está pintado en pantalla se vuelve a leer. */
+function refreshViews(): void {
+    for (const name of ['iptvnator-history-changed', 'iptvnator-favorites-changed'])
+        window.dispatchEvent(new Event(name));
+    void import('@iptvnator/services/activity-changes').then((m) => m.announceActivityChange());
 }
 
 /** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
