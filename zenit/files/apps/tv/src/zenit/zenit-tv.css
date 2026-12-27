@@ -980,6 +980,38 @@ html.zenit-video-fs #zenit-net-toast {
     visibility: visible;
 }
 
+/* «Parando el otro aparato…» (zenit-watching-tv.ts). */
+#zenit-taking {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    box-sizing: border-box;
+    max-width: 80%;
+    padding: 36px 56px;
+    border-radius: 24px;
+    background: rgba(20, 16, 40, 0.94);
+    color: #fff;
+    text-align: center;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    visibility: visible;
+}
+#zenit-taking b,
+#zenit-taking span {
+    display: block;
+}
+#zenit-taking b {
+    font-size: 36px;
+    line-height: 1.25;
+}
+#zenit-taking span {
+    margin-top: 10px;
+    font-size: 24px;
+    opacity: 0.85;
+}
+
 /* Deportes hoy (Inicio). */
 .zenit-sports .zenit-sports-chips {
     gap: 12px;
