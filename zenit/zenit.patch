@@ -6111,10 +6111,18 @@ index a941f73..91bdf47 100644
                      jest.useRealTimers();
                  }
 diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
-index a608f0e..c27d82f 100644
+index a608f0e..a81ee08 100644
 --- a/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
 +++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-data.service.ts
-@@ -59,6 +59,7 @@ import {
+@@ -14,6 +14,7 @@ import {
+     effect,
+     inject,
+     signal,
++    untracked,
+ } from '@angular/core';
+ import { Store } from '@ngrx/store';
+ import { TranslateService } from '@ngx-translate/core';
+@@ -59,6 +60,7 @@ import {
      buildXtreamCollectionUid,
      xtreamContentType,
      COLLECTION_VIEW_STATE_KEY,
@@ -6122,7 +6130,31 @@ index a608f0e..c27d82f 100644
      PORTAL_PLAYBACK_POSITIONS,
      WorkspaceNavigationTarget,
  } from '@iptvnator/portal/shared/util';
-@@ -320,9 +321,16 @@ export class DashboardDataService {
+@@ -77,6 +79,7 @@ import {
+     type DashboardContentKind,
+ } from './dashboard-navigation.util';
+ import { createDashboardContinueWatching } from './dashboard-continue-watching';
++import { loadPhoneRecentlyAdded } from './zenit-phone-recently-added';
+ import {
+     emptyDashboardPlaybackPositionMaps,
+     loadDashboardPlaybackPositions,
+@@ -201,6 +204,15 @@ export class DashboardDataService {
+             (!this.hasXtreamPlaylists() || this.xtreamRecentlyAddedLoaded())
+     );
+ 
++    /** Zenit: no history and no favorites, so the dashboard would be blank. */
++    private readonly nothingToShow = computed(
++        () =>
++            this.globalRecentLoaded() &&
++            this.globalFavoritesLoaded() &&
++            this.globalRecentItems().length === 0 &&
++            this.globalFavoriteItems().length === 0
++    );
++
+     private readonly playlistFavoritesReloadKey = computed(() => {
+         if (!this.playlistsLoaded()) {
+             return null;
+@@ -320,9 +332,16 @@ export class DashboardDataService {
          item: PortalActivityItem
      ): PlaybackPositionData | null {
          const continuation = this.continueWatching.continuationFor(item);
@@ -6142,6 +6174,40 @@ index a608f0e..c27d82f 100644
      }
  
      private storedPlaybackPositionForItem(
+@@ -640,13 +659,31 @@ export class DashboardDataService {
+             .sort((a, b) => toTimestamp(b.added_at) - toTimestamp(a.added_at));
+     }
+ 
+-    async reloadXtreamRecentlyAddedItems(limit = 20): Promise<void> {
++    async reloadXtreamRecentlyAddedItems(
++        limit = 20,
++        signal?: AbortSignal
++    ): Promise<void> {
+         if (!this.xtreamRecentlyAddedLoaded()) {
+             this.xtreamRecentlyAddedLoadingState.set(true);
+         }
+ 
+         if (!this.hasPortalActivityStorage) {
+-            this.xtreamRecentlyAddedItemsState.set([]);
++            // Read before the first await: the dashboard calls this from an
++            // effect, which must run again when the account stops being empty.
++            const download = this.nothingToShow();
++            if (
++                download &&
++                !untracked(this.xtreamRecentlyAddedItemsState).length
++            ) {
++                this.xtreamRecentlyAddedLoadingState.set(true);
++            }
++            const items = await loadPhoneRecentlyAdded(
++                this.xtreamDataSource,
++                untracked(() => this.getXtreamPlaylists()),
++                { limit, download, signal }
++            );
++            if (signal?.aborted) return;
++            this.xtreamRecentlyAddedItemsState.set(items);
+             this.xtreamRecentlyAddedLoadingState.set(false);
+             this.xtreamRecentlyAddedLoadedState.set(true);
+             return;
 diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts
 index 2b7495e..fabf203 100644
 --- a/libs/workspace/dashboard/data-access/src/lib/dashboard-series-continuation.util.spec.ts
@@ -6388,7 +6454,7 @@ index 5ccf659..d5510d2 100644
          });
      });
 diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
-index 1677972..23cc598 100644
+index 1677972..8e8348d 100644
 --- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
 +++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
 @@ -19,7 +19,11 @@ import { stalkerFavoriteReference } from '@iptvnator/shared/interfaces/favorites
@@ -6421,7 +6487,31 @@ index 1677972..23cc598 100644
  
      private readonly continueWatchingItems = computed(() =>
          this.data
-@@ -445,6 +453,9 @@ export class WorkspaceDashboardRailsComponent {
+@@ -352,7 +360,8 @@ export class WorkspaceDashboardRailsComponent {
+         // populates the rail without a manual dashboard reload. The Xtream
+         // recently-added query can be the slowest dashboard worker request on
+         // startup, so let favorites claim the worker first.
+-        effect(() => {
++        // Zenit: leaving the dashboard cancels the phone's catalog download.
++        effect((onCleanup) => {
+             if (
+                 this.xtreamPlaylistCount() === 0 ||
+                 !this.data.globalFavoritesLoaded()
+@@ -360,7 +369,12 @@ export class WorkspaceDashboardRailsComponent {
+                 return;
+             }
+ 
+-            void this.data.reloadXtreamRecentlyAddedItems(RAIL_ITEM_LIMIT);
++            const request = new AbortController();
++            onCleanup(() => request.abort());
++            void this.data.reloadXtreamRecentlyAddedItems(
++                RAIL_ITEM_LIMIT,
++                request.signal
++            );
+         });
+ 
+         // Reload playback positions when the VOD/series recent set changes.
+@@ -445,6 +459,9 @@ export class WorkspaceDashboardRailsComponent {
              case 'resume':
                  this.resumeRecentItem(item);
                  break;
@@ -6431,7 +6521,7 @@ index 1677972..23cc598 100644
              case 'mark-watched':
                  this.runContinueWatchingMutation(() =>
                      this.data.markRecentItemWatched(item)
-@@ -458,6 +469,35 @@ export class WorkspaceDashboardRailsComponent {
+@@ -458,6 +475,35 @@ export class WorkspaceDashboardRailsComponent {
          }
      }
  
@@ -6467,7 +6557,7 @@ index 1677972..23cc598 100644
      private resumeRecentItem(item: GlobalRecentItem): void {
          const navigation = this.data.getRecentItemResumeNavigation(item);
          if (!navigation) {
-@@ -524,6 +564,7 @@ export class WorkspaceDashboardRailsComponent {
+@@ -524,6 +570,7 @@ export class WorkspaceDashboardRailsComponent {
                            canResume:
                                this.data.getRecentItemResumeNavigation(item) !==
                                null,

@@ -7,6 +7,7 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 - [tele] ▶️ Las series que empiezas en el móvil, el iPhone o el ordenador también salen en «Seguir viendo» de la tele.
 - [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
 - [tele] 📢 Los avisos que cierras con Atrás ya no vuelven a salir.
+- 📱 En el móvil y el iPhone, si aún no has visto nada, Inicio ya no sale vacío: te enseña lo último que ha llegado.
 
 ## Compilación 77
 
