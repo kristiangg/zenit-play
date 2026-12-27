@@ -105,6 +105,8 @@ interface SyncDoc extends SyncExtras {
 
 const empty = (): SyncDoc => ({ v: 1, favorites: {}, positions: {}, history: [] });
 const HISTORY_MAX = 120;
+/** Con qué lista de este aparato se sincronizó la última vez. */
+const LIST_KEY = 'zenit.dsync.list';
 // Pocas escrituras en el panel (plan gratuito de Cloudflare: 1000 al día).
 const SYNC_EVERY = 15 * 60 * 1000;
 
@@ -654,6 +656,10 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
         // Ha entrado otra cuenta: nada de la anterior se queda aquí ni se sube a la nueva.
         const newAccount = !!lastUser && lastUser !== user() && !lastUser.startsWith(`${user()}~`);
         if (newAccount) await forgetAccount(api, pid);
+        // La lista se quitó y se ha vuelto a poner («Cerrar sesión» en su menú, o se perdió): está
+        // vacía porque es nueva, no porque se haya borrado nada. Lo de la cuenta se baja otra vez.
+        const lastList = localStorage.getItem(LIST_KEY);
+        if (lastList && lastList !== pid) forgetMarks();
         const local = await localDoc(api, pid);
         const org = main ? await localOrg(pid).catch(() => undefined) : undefined;
         if (org?.at) local.doc.org = org;
@@ -678,6 +684,7 @@ async function syncProfile(api: DesktopDb, pid: string): Promise<void> {
             refreshPhone();
         }
         localStorage.setItem('zenit.dsync.user', syncUser());
+        localStorage.setItem(LIST_KEY, pid);
         if (newAccount) refreshViews();
         if (remote.data.blob && fingerprint(merged) === fingerprint(remoteDoc)) return;
         const sent = await request('POST', { base: rev, blob: await familySeal(merged) });
@@ -739,10 +746,15 @@ async function wipeDesktop(api: DesktopDb, pid: string): Promise<void> {
         await api.dbClearPlaybackPosition?.(pid, p.contentXtreamId, p.contentType).catch(() => undefined);
     // Lo apuntado de este perfil en este ordenador ya no vale (se ha vaciado):
     // si no, lo que falta se tomaría por borrado y se borraría en los demás.
+    forgetMarks();
+    localStorage.removeItem('zenit.dsync.user');
+}
+
+/** Olvida lo que había aquí la última vez: lo que ahora falte no cuenta como borrado. */
+function forgetMarks(): void {
     const k = syncUser();
     for (const key of [`zenit.dsync.fav:${k}`, `zenit.dsync.pos:${k}`, `zenit.dsync.hist:${k}`])
         localStorage.removeItem(key);
-    localStorage.removeItem('zenit.dsync.user');
 }
 
 interface ParentalPin {

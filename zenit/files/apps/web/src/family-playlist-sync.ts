@@ -20,7 +20,7 @@ import {
     saveServerList,
     serverOf,
 } from './zenit-servers';
-import { expiryBanner, expiryWarning, noteExpiry, reportExpiry } from './zenit-expiry';
+import { expiry, expiryBanner, expiryWarning, noteExpiry, reportExpiry } from './zenit-expiry';
 import {
     PlaylistActions,
     selectPlaylistsLoadingFlag,
@@ -282,7 +282,9 @@ export async function syncFamilyPlaylist(
             !!me.listVersion && me.listVersion !== read(SYNCED_VERSION_KEY);
         const stale =
             Date.now() - Number(read(LAST_SYNC_KEY) || 0) > REFRESH_EVERY_MS;
-        if (!force && existing && !changed && !stale) {
+        // Aún no se sabe en cuántos aparatos deja ver a la vez (zenit-watching.ts): recién actualizada.
+        const unknownLimit = !!existing?.serverUrl && expiry()?.max === undefined;
+        if (!force && existing && !changed && !stale && !unknownLimit) {
             restoreServers(injector, existing);
             expiryChecks(token);
             return null;
