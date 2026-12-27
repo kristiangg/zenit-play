@@ -2,6 +2,7 @@
  * Zenit Play: Ajustes → Cómo funciona. Lo más útil en la tele y un QR para
  * abrir la guía completa en el móvil (página /guia del panel).
  */
+import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -21,7 +22,9 @@ const TIPS: [string, string][] = [
     ['▼', 'En Inicio, baja para ver tus canales recientes, tus favoritos y lo último que ha llegado.'],
     ['+', 'Si tenías una serie al día y sale un capítulo nuevo, vuelve sola a «Seguir viendo» con «Capítulo nuevo».'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
-    ['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.'],
+    ...(ZENIT_DOWNLOADS
+        ? ([['⏺', '«Grabar» en un canal graba ahora o programa un programa de la guía. «Descargar» en una ficha guarda la película o el capítulo.']] as [string, string][])
+        : []),
     ['★', 'En Organizar: oculta categorías, crea «Mis categorías», pon un PIN y elige las categorías de peques y su tiempo al día (el modo peques es un perfil de peques).'],
     ['🗑', 'En Historial puedes borrar una cosa, varias o todo.'],
     ['🔗', 'Si usas Simkl o Sofa Time: en Mi cuenta, «Vincular con Simkl». Lo que veas se marca allí y favoritos y pendientes se comparten.'],

@@ -97,7 +97,7 @@ export function ZenitSubtitleSettings() {
         <div class="source-form zenit-subs-settings">
             <h2>Audio y subtítulos</h2>
             <p class="muted">
-                Se aplica a películas, series, lo emitido y grabaciones (si el vídeo
+                Se aplica a películas, series, lo emitido (si el vídeo
                 trae ese idioma). Siempre puedes cambiarlo en cada vídeo con
                 «🔊 Audio» y «💬 Subtítulos».
             </p>

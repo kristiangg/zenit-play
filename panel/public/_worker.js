@@ -2229,7 +2229,6 @@ const HELP = {
   problemas: { btn: "😕 No sé qué le pasa: que elija", icon: "😕", what: "qué hacer si algo no te funciona", to: "pr" },
   // Más cosas
   "audio-subtitulos-tele": { btn: "💬 Audio y subtítulos en Samsung o LG", icon: "💬", what: "cómo cambiar el audio y poner subtítulos en Zenit Play en tu tele Samsung o LG", to: "msx:s" },
-  "descargas-iphone": { btn: "📥 Guardar pelis en iPhone o iPad", icon: "📥", what: "cómo guardar pelis y series en tu iPhone o iPad", to: "iph:d" },
   "video-maxplayer": { btn: "🎬 Vídeo: cómo funciona MaxPlayer", icon: "🎬", what: "un vídeo que enseña cómo funciona MaxPlayer", to: "vid" },
   guia: { btn: "📖 Guía de Zenit Play", icon: "📖", what: "la guía de Zenit Play, con todo lo que puedes hacer", to: "https://zenit-play-app.pages.dev/guia" },
   avisos: { btn: "🚨 Si hay alguna incidencia ahora", icon: "🚨", what: "el estado del servicio ahora mismo, por si hay alguna incidencia", to: "av" },
@@ -2239,7 +2238,7 @@ const HELP = {
 // Grupos de botones: [título, filas de claves de HELP]. Los de cada aparato se rellenan abajo.
 const HELP_GROUPS = {
   problemas: ["😕 <b>¿Qué le pasa?</b>", [["se-corta"], ["peli-zenit"], ["peli-iberica"], ["peli-otra"], ["entrar"], ["no-instala"], ["actualizar"], ["zenit-tele-falla"], ["zenit-iphone-falla"], ["problemas"]]],
-  mas: ["➕ <b>Más cosas</b>", [["guia"], ["video-maxplayer"], ["audio-subtitulos-tele"], ["descargas-iphone"], ["avisos"], ["ideas"], ["menu"]]],
+  mas: ["➕ <b>Más cosas</b>", [["guia"], ["video-maxplayer"], ["audio-subtitulos-tele"], ["avisos"], ["ideas"], ["menu"]]],
 };
 // Cada aparato con las apps que le valen: aparato → [botón, icono, «en tu…», { app: pantalla }].
 const HELP_APPS = {
@@ -2257,7 +2256,7 @@ const HELP_DEVICES = {
   androidtv: ["📺 Android TV u otro Box", "📺", "tu Android TV o TV Box", helpTv("a")],
   samsung: ["📺 Tele Samsung", "📺", "tu tele Samsung", { maxplayer: "g:max:0", zenit: "g:msx:0", iptv: "ap:i:sl" }, [["audio-subtitulos-tele"], ["zenit-tele-falla"], ["comprar"]]],
   lg: ["📺 Tele LG", "📺", "tu tele LG", { maxplayer: "g:max:0", zenit: "g:msx:0", iptv: "ap:i:sl" }, [["audio-subtitulos-tele"], ["zenit-tele-falla"], ["comprar"]]],
-  iphone: ["🍎 iPhone o iPad", "🍎", "tu iPhone o iPad", { maxplayer: "g:max:0", zenit: "g:iph:0", iptv: "ap:i:ap" }, [["descargas-iphone"], ["zenit-iphone-falla"]]],
+  iphone: ["🍎 iPhone o iPad", "🍎", "tu iPhone o iPad", { maxplayer: "g:max:0", zenit: "g:iph:0", iptv: "ap:i:ap" }, [["zenit-iphone-falla"]]],
   appletv: ["🍎 Apple TV", "🍎", "tu Apple TV", { maxplayer: "g:max:0" }],
   movil: ["📱 Móvil o tablet Android", "📱", "tu móvil o tablet Android", { ...helpDl((key) => `an:${key}`), maxplayer: "g:max:0", iptv: "ap:i:an", p2ptv: "ap:p" }],
   mac: ["💻 Mac", "💻", "tu Mac", { zenit: "zpc", maxplayer: "g:max:0", iptv: "ap:i:pc" }],
@@ -2754,7 +2753,6 @@ async function handleBot(request, env, url, ctx) {
 const AYUDA_CONTACTO = "https://t.me/digitaltvpremiumtv?text=" + encodeURIComponent("¡Hola! Vengo del asistente de ayuda 👋");
 const AYUDA_GUIA = "https://zenit-play-app.pages.dev/guia";
 const AYUDA_APPLE_MAX = "https://apps.apple.com/es/app/max-player/id1660982028";
-const AYUDA_APPLE_VLC = "https://apps.apple.com/app/id650377962";
 const AYUDA_IPHONE = "https://iphone.verzenit.com";
 const AYUDA_PLAY_MAX = "https://play.google.com/store/apps/details?id=tv.maxplayer.android";
 const AYUDA_IBE_APK = "https://aftv.news/8910420";
@@ -2894,7 +2892,7 @@ const GUIDES = {
       ["iphone-5-icono", "<b>5.</b> Ya tienes <b>Zenit Play</b> con tus otras apps. Ábrela <b>siempre desde ese icono</b>: ocupa toda la pantalla y se acuerda de ti."],
       ["zenit-login", "<b>6.</b> Pon tu <b>usuario</b> y tu <b>contraseña</b> (respeta mayúsculas y minúsculas) y pulsa <b>Entrar</b>. ¡Listo! 🎉\n\nNo hay que actualizar nada: al abrirla tienes la última versión."],
     ],
-    extra: [[["📥 Guardar pelis y series sin internet", "iph:d"]], [["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
+    extra: [[["😕 No me funciona", "iph:p"]], [["📖 Guía de Zenit Play", AYUDA_GUIA]]],
     back: "ap:i:ap",
   },
   zupd: {
@@ -2915,10 +2913,9 @@ const IPTV_NOTE = "━━━━━━━━━━━━━━━\n📡 <b>ESTAS 
 const IPTV_ONLY = "━━━━━━━━━━━━━━━\n📡 Aquí solo hay apps de <b>IPTV</b>. Si tu cuenta es de <b>P2PTV</b> (OTT P2PTV, NEWEDEN, EDT…), en este aparato <b>no funciona</b>: necesitas Fire TV Stick, TV Box o móvil Android.\n━━━━━━━━━━━━━━━\n\n";
 const P2_NOTE = "━━━━━━━━━━━━━━━\n🧩 <b>ESTAS SON APPS DE P2PTV</b>\nSolo funcionan con una cuenta de <b>P2PTV</b>.\nSi tu cuenta es de <b>IPTV</b> (Zenit Play, Ibérica o MaxPlayer), estas <b>no te van a funcionar</b>.\n━━━━━━━━━━━━━━━\n\n";
 const TWO_APPS = "━━━━━━━━━━━━━━━\n⚠️ <b>MUY IMPORTANTE: TEN SIEMPRE AL MENOS DOS APPS INSTALADAS</b>\nSi una falla o la estamos mejorando, entras por la otra y sigues viendo sin esperar.\nUsa la que más te guste: la ⭐ es solo nuestra recomendación.\n━━━━━━━━━━━━━━━\n\n";
-const D_ZEN = "\n<i>Nuestra app más completa: perfiles, descargar pelis y series, grabar canales, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
-// En Samsung y LG no se puede descargar ni grabar.
-const D_ZEN_TV = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… En estas teles es nueva y todavía no deja descargar ni grabar.</i>";
-const D_ZEN_IPHONE = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, descargar pelis y series, deportes de hoy (pulsas el partido y te lleva al canal)… En el iPhone es nueva y todavía no tiene ventana flotante.</i>";
+const D_ZEN = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… y la seguimos mejorando con lo que nos pedís.</i>";
+const D_ZEN_TV = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… En estas teles es nueva y la seguimos mejorando.</i>";
+const D_ZEN_IPHONE = "\n<i>Nuestra app más completa: perfiles, seguir viendo, favoritos, deportes de hoy (pulsas el partido y te lleva al canal)… En el iPhone es nueva y todavía no tiene ventana flotante.</i>";
 const D_IBE = "\n<i>Nuestra app sencilla: básica y muy fácil de usar.</i>";
 const D_MAX = "\n<i>Muy estable y fácil de usar, y está en casi todos los aparatos (teles Samsung y LG, iPhone, Mac…). Ya incluida en tu servicio: no tienes que pagar nada.</i>";
 const LEGEND = "<i>⭐ = la que te recomendamos · ✅ = también funciona</i>\n\n";
@@ -3104,7 +3101,7 @@ async function screen(env, id, origin) {
           "📺 <b>Tele Samsung o LG</b>\n\n" + IPTV_ONLY.replace(/\n━+\n\n$/, "\n\n") + TWO_APPS.replace(/^━+\n/, "") + LEGEND +
           "⭐ <b>MaxPlayer</b> · búscala en la tienda de apps de la tele" + D_MAX + "\n\n" +
           "✅ <b>Zenit Play</b> · se abre desde <b>Media Station X</b>, una app gratis de la tienda de la tele" + D_ZEN_TV + "\n\n" +
-          "💡 Para tener <b>Ibérica</b> y <b>P2PTV</b>, o descargar y grabar con Zenit Play, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
+          "💡 Para tener <b>Ibérica</b> y <b>P2PTV</b>, conecta a la tele un <b>TV Box</b> (te decimos cuál en el botón de abajo).\n\n" + SPACE,
         rows: [
           [["⬇ Cómo instalar MaxPlayer (IPTV)", "g:max:0"]],
           [["⬇ Cómo instalar Zenit Play (IPTV)", "g:msx:0"]],
@@ -3167,19 +3164,6 @@ async function screen(env, id, origin) {
           [["😕 No me funciona Zenit Play", "iph:p"]],
           [["⬅ Atrás", "in"], HOME_BTN],
         ],
-      };
-    case "iph:d":
-      return {
-        text:
-          "📥 <b>Guardar pelis y series en el iPhone o iPad con Zenit Play</b>\n\n" +
-          "Se guarda en el iPhone y se ve con <b>VLC</b> (gratis en el App Store), también sin internet.\n\n" +
-          "1. En la película, o junto al capítulo, pulsa <b>Descargar</b>. Se abre Safari.\n" +
-          "2. Pulsa <b>Descargar</b> y deja esa página abierta y la pantalla encendida hasta que acabe.\n" +
-          "3. Pulsa <b>Guardar en el iPhone</b> y luego <b>Descargar</b>.\n" +
-          "4. Abre la app <b>Archivos → Descargas</b>, deja el dedo puesto en el vídeo, pulsa <b>Compartir</b> y elige <b>VLC</b>.\n\n" +
-          "🔊 Lleva todos los idiomas y subtítulos: se eligen en VLC.\n" +
-          "💾 Mira que tengas sitio: un capítulo puede ocupar más de 2 GB.",
-        rows: [[["🍎 VLC en el App Store", AYUDA_APPLE_VLC]], [["⬅ Atrás", "g:iph:5"], HOME_BTN]],
       };
     case "iph:p":
       return {

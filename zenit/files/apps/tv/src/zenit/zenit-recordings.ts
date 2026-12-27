@@ -11,6 +11,7 @@
  *
  * La grabación la hace la app Android (ZenitRecordings.java).
  */
+import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
 import { isAndroidShell, runNativePlayer, shellPost } from './android-shell';
 import { button, dialog, downloadsState, gb, line, pauseDownload } from './zenit-downloads';
 
@@ -453,11 +454,24 @@ export function installRecordings(): void {
         __zenitRecordingsEvent?: (s: { items: RecordingItem[] }) => void;
         __zenitRecord?: unknown;
     };
+    let checked = false;
     w.__zenitRecordingsEvent = (next) => {
+        // Quitado de la app: se para la que esté en marcha y se quitan las
+        // programadas. Lo ya grabado no se borra. La lista queda vacía: así no
+        // sale ningún aviso de «Se está grabando».
+        if (!ZENIT_DOWNLOADS) {
+            if (checked) return;
+            checked = true;
+            for (const i of next?.items ?? []) {
+                if (i.status === 'recording') stopRecording(i.id);
+                if (i.status === 'scheduled') deleteRecording(i.id);
+            }
+            return;
+        }
         items = Array.isArray(next?.items) ? next.items : [];
         listeners.forEach((l) => l(items));
     };
-    w.__zenitRecord = {
+    if (ZENIT_DOWNLOADS) w.__zenitRecord = {
         open: (channel: Channel, epg: Programme[]) => void openRecord(channel, epg),
         subscribe: subscribeRecordings,
         recordingOf,

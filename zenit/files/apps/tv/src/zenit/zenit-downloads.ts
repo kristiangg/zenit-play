@@ -5,6 +5,7 @@
  * o una tarjeta. Aquí están el botón "Descargar" (elegir dónde guardarlo),
  * el estado que pinta la pantalla "Descargas" y la reproducción del fichero.
  */
+import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
 import { isAndroidShell, shellPost } from './android-shell';
 
 export interface DownloadItem {
@@ -249,14 +250,25 @@ export function installDownloads(): void {
         __zenitDownloadsEvent?: (s: DownloadsState) => void;
         __zenitDownloads?: unknown;
     };
+    let checked = false;
     w.__zenitDownloadsEvent = (next) => {
+        // Quitado de la app: lo que estuviera a medias se para, porque ya no
+        // hay dónde verlo ni pararlo. Lo ya descargado no se borra.
+        if (!ZENIT_DOWNLOADS && !checked) {
+            checked = true;
+            (next?.items ?? [])
+                .filter((i) => i.status === 'downloading' || i.status === 'queued')
+                .forEach((i) => pauseDownload(i.id));
+        }
         state = {
-            items: Array.isArray(next?.items) ? next.items : [],
+            items: (Array.isArray(next?.items) ? next.items : []).filter(
+                (i) => ZENIT_DOWNLOADS || i.status === 'done'
+            ),
             volumes: Array.isArray(next?.volumes) ? next.volumes : [],
         };
         listeners.forEach((l) => l(state));
     };
-    w.__zenitDownloads = {
+    if (ZENIT_DOWNLOADS) w.__zenitDownloads = {
         request: (item: MediaLike) => void requestDownload(item),
         subscribe,
         pause: pauseDownload,

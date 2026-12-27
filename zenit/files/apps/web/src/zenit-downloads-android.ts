@@ -11,6 +11,8 @@
  * `libs/services/.../zenit-downloads-bridge.ts` lo usa cuando no hay Electron.
  */
 
+import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
+
 type Shell = { postMessage(message: string): void };
 
 interface NativeItem {
@@ -143,6 +145,19 @@ export function installAndroidDownloads(): void {
             /* el puente puede no estar mientras se cierra la página */
         }
     };
+
+    if (!ZENIT_DOWNLOADS) {
+        // Quitado de la app: lo que estuviera a medias se para, porque ya no
+        // hay dónde verlo ni pararlo. Lo ya descargado no se borra.
+        w.__zenitDownloadsEvent = (state) => {
+            w.__zenitDownloadsEvent = undefined;
+            (state?.items ?? [])
+                .filter((i) => i.status === 'downloading' || i.status === 'queued')
+                .forEach((i) => send('pause', { id: i.id }));
+        };
+        send('list');
+        return;
+    }
 
     w.__zenitDownloadsEvent = (state) => {
         items = Array.isArray(state?.items) ? state.items : [];

@@ -292,27 +292,28 @@ index 5dfef7b..1861800 100644
          this.initSettings();
      }
 diff --git a/apps/web/src/app/app.routes.ts b/apps/web/src/app/app.routes.ts
-index 9e39c14..9f10e62 100644
+index 9e39c14..2232a7c 100644
 --- a/apps/web/src/app/app.routes.ts
 +++ b/apps/web/src/app/app.routes.ts
-@@ -15,6 +15,7 @@ import {
+@@ -15,6 +15,8 @@ import {
      profilePickerRouteGuard,
  } from './profiles/profile-picker.guard';
  import { settingsUnsavedChangesGuard } from './settings/settings-unsaved-changes.guard';
++import { zenitDownloadsGuard } from '../zenit-downloads-guard';
 +import { zenitKidsGuard } from '../zenit-kids-desktop';
  
  // The workspace activates only once settings AND the parental lock state
  // (PIN, lock store) are known: before that the lock reads as off and a
-@@ -86,6 +87,8 @@ export const routes: Routes = [
+@@ -86,6 +88,8 @@ export const routes: Routes = [
      {
          path: 'workspace',
          canActivate: [serverAccessGuard, profilePickerGuard],
 +        // Zenit: en modo peques solo las categorías para peques.
-+        canActivateChild: [zenitKidsGuard],
++        canActivateChild: [zenitKidsGuard, zenitDownloadsGuard],
          resolve: {
              settingsReady: settingsReadyResolver,
          },
-@@ -107,6 +110,14 @@ export const routes: Routes = [
+@@ -107,6 +111,14 @@ export const routes: Routes = [
                          (c) => c.WorkspaceDashboardRailsComponent
                      ),
              },
@@ -595,7 +596,7 @@ index c29fb24..94ef940 100644
  export const SETTINGS_EMBEDDED_PLAYER_OPTIONS: SettingsPlayerOption[] = [
      {
 diff --git a/apps/web/src/app/settings/settings-playback-section.component.html b/apps/web/src/app/settings/settings-playback-section.component.html
-index 8c83224..d93ff2b 100644
+index 8c83224..04c8139 100644
 --- a/apps/web/src/app/settings/settings-playback-section.component.html
 +++ b/apps/web/src/app/settings/settings-playback-section.component.html
 @@ -4,6 +4,11 @@
@@ -610,11 +611,34 @@ index 8c83224..d93ff2b 100644
      <section class="settings-section">
          <div class="settings-section__header">
              <h3>{{ 'SETTINGS.CARD_PLAYER' | translate }}</h3>
+@@ -823,6 +828,7 @@
+                     </div>
+                 </div>
+ 
++                @if (zenitRecordings) {
+                 <div
+                     class="setting-item"
+                     data-setting-id="recording-folder"
+@@ -863,6 +869,7 @@
+                         </mat-form-field>
+                     </div>
+                 </div>
++                }
+             </div>
+         </section>
+     }
 diff --git a/apps/web/src/app/settings/settings-playback-section.component.ts b/apps/web/src/app/settings/settings-playback-section.component.ts
-index b83427d..073cca0 100644
+index b83427d..6f298b1 100644
 --- a/apps/web/src/app/settings/settings-playback-section.component.ts
 +++ b/apps/web/src/app/settings/settings-playback-section.component.ts
-@@ -28,12 +28,14 @@ import { SettingsPlayerOption } from './settings.models';
+@@ -22,18 +22,21 @@ import { getAndroidSettingsControls } from '@iptvnator/services';
+ import {
+     StreamFormat,
+     VideoPlayer,
++    ZENIT_DOWNLOADS,
+     reportsPlaybackFailures,
+ } from '@iptvnator/shared/interfaces';
+ import { SettingsPlayerOption } from './settings.models';
  import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
  import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
  import { merge } from 'rxjs';
@@ -629,6 +653,15 @@ index b83427d..073cca0 100644
          MatButtonModule,
          MatFormFieldModule,
          MatIconModule,
+@@ -62,6 +65,8 @@ export class SettingsPlaybackSectionComponent {
+         '--height=360',
+     ].join('\n');
+ 
++    /** Zenit Play: sin grabar, no hay carpeta de grabaciones que elegir. */
++    readonly zenitRecordings = ZENIT_DOWNLOADS;
+     readonly form = input.required<FormGroup>();
+ 
+     readonly players = input.required<SettingsPlayerOption[]>();
 diff --git a/apps/web/src/app/settings/settings.component.html b/apps/web/src/app/settings/settings.component.html
 index 6ec54c3..035eb4d 100644
 --- a/apps/web/src/app/settings/settings.component.html
@@ -1656,22 +1689,23 @@ index 7decad5..d5989ce 100644
              console.error(
                  '[DownloadsService] Error clearing completed:',
 diff --git a/libs/services/src/lib/runtime-capabilities.service.ts b/libs/services/src/lib/runtime-capabilities.service.ts
-index 78c9fa4..b5faf99 100644
+index 78c9fa4..e76bc77 100644
 --- a/libs/services/src/lib/runtime-capabilities.service.ts
 +++ b/libs/services/src/lib/runtime-capabilities.service.ts
-@@ -1,6 +1,8 @@
+@@ -1,5 +1,7 @@
  import { Injectable } from '@angular/core';
- import { ElectronBridgeApi } from '@iptvnator/shared/interfaces';
- 
-+const ZENIT_NO_EXTERNAL = true as boolean;
+-import { ElectronBridgeApi } from '@iptvnator/shared/interfaces';
++import { ElectronBridgeApi, ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
 +
++const ZENIT_NO_EXTERNAL = true as boolean;
+ 
  export type RuntimeEnvironment = 'electron' | 'pwa';
  
- type RuntimeElectronBridge = Partial<ElectronBridgeApi>;
-@@ -314,6 +316,14 @@ export class RuntimeCapabilitiesService {
+@@ -314,6 +316,15 @@ export class RuntimeCapabilitiesService {
      }
  
      get supportsDownloads(): boolean {
++        if (!ZENIT_DOWNLOADS) return false;
 +        // Zenit Play: móvil/tablet Android (apps/web/src/zenit-downloads-android.ts).
 +        if (
 +            typeof window !== 'undefined' &&
@@ -1683,7 +1717,15 @@ index 78c9fa4..b5faf99 100644
          return [
              'downloadsStart',
              'downloadsCancel',
-@@ -391,6 +401,8 @@ export class RuntimeCapabilitiesService {
+@@ -337,6 +348,7 @@ export class RuntimeCapabilitiesService {
+     // all-or-nothing, and folding the recordings bridge into it would make
+     // older Electron builds lose the entire download manager.
+     get supportsRecordings(): boolean {
++        if (!ZENIT_DOWNLOADS) return false;
+         return [
+             'recordingsGetList',
+             'recordingsGet',
+@@ -391,6 +403,8 @@ export class RuntimeCapabilitiesService {
      }
  
      get supportsManagedExternalPlayers(): boolean {
@@ -3241,10 +3283,12 @@ index 272bdb4..fa588d8 100644
                          {current?.kind !== 'live' ? (
                              <label class="seek">
 diff --git a/libs/tv/feature/src/navigation.ts b/libs/tv/feature/src/navigation.ts
-index d480260..1760871 100644
+index d480260..a174ae3 100644
 --- a/libs/tv/feature/src/navigation.ts
 +++ b/libs/tv/feature/src/navigation.ts
-@@ -2,6 +2,7 @@ import type { Kind, Media } from '@iptvnator/tv/util';
+@@ -1,7 +1,9 @@
++import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
+ import type { Kind, Media } from '@iptvnator/tv/util';
  export type View =
      | 'home'
      | 'live'
@@ -3252,7 +3296,7 @@ index d480260..1760871 100644
      | 'movies'
      | 'series'
      | 'favorites'
-@@ -9,23 +10,30 @@ export type View =
+@@ -9,23 +11,31 @@ export type View =
      | 'search'
      | 'sources'
      | 'settings'
@@ -3269,7 +3313,9 @@ index d480260..1760871 100644
      ['favorites', 'Favorites'],
      ['history', 'History'],
      ['search', 'Search'],
-     ['sources', 'Sources'],
+-    ['sources', 'Sources'],
++    // Zenit Play: «Descargas», con ZENIT_DOWNLOADS.
++    ...(ZENIT_DOWNLOADS ? ([['sources', 'Sources']] as [View, string][]) : []),
 +    // Zenit Play: perfil, Simkl, cuenta y actualizar (Descargas queda solo para descargas).
 +    ['account', 'My account'],
      ['settings', 'Settings'],
@@ -4600,10 +4646,18 @@ index 3cd9a4f..9179adb 100644
 +    opacity: 0.9;
 +}
 diff --git a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-index 9e51ba8..03da74d 100644
+index 9e51ba8..41b0615 100644
 --- a/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
 +++ b/libs/ui/playback/src/lib/embedded-mpv-player/embedded-mpv-player.component.ts
-@@ -64,6 +64,10 @@ import {
+@@ -25,6 +25,7 @@ import {
+     RecordingStartMetadata,
+     RecordingStoppedEvent,
+     ResolvedPortalPlayback,
++    ZENIT_DOWNLOADS,
+ } from '@iptvnator/shared/interfaces';
+ import { sameTimelineSegments } from '../player-controls/chapter-timeline-segments';
+ import { PlayerControlsComponent } from '../player-controls/player-controls.component';
+@@ -64,6 +65,10 @@ import {
      subtitleTrackLabel,
      volumeIcon,
  } from './embedded-mpv-format.utils';
@@ -4614,7 +4668,7 @@ index 9e51ba8..03da74d 100644
  import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
  
  const RECORDING_MESSAGE_DISMISS_DELAY_MS = 5000;
-@@ -131,6 +135,13 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -131,6 +136,13 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
       */
      private readonly translationsTick = injectTranslationTick();
      readonly controller = inject(EmbeddedMpvSessionController);
@@ -4628,7 +4682,7 @@ index 9e51ba8..03da74d 100644
      private readonly videoFitSessionId = computed(() =>
          this.controller.sessionId()
      );
-@@ -232,6 +243,25 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -232,6 +244,25 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              this.session()?.status === 'ended'
      );
      readonly isPlaying = computed(() => this.session()?.status === 'playing');
@@ -4654,7 +4708,7 @@ index 9e51ba8..03da74d 100644
      readonly isErrored = computed(() => this.session()?.status === 'error');
      /**
       * The main process is waiting to reload a dropped stream or has the
-@@ -240,6 +270,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -240,6 +271,10 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
       */
      readonly reconnectInfo = computed(() => this.session()?.reconnect ?? null);
      readonly isReconnecting = computed(() => this.reconnectInfo() !== null);
@@ -4665,7 +4719,15 @@ index 9e51ba8..03da74d 100644
      readonly isLivePlayback = computed(() => {
          const playback = this.playback();
          if (typeof playback.isLive === 'boolean') {
-@@ -431,6 +465,47 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -366,6 +401,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+     );
+     readonly canRecord = computed(
+         () =>
++            ZENIT_DOWNLOADS &&
+             this.capabilities().recording &&
+             this.isLivePlayback() &&
+             this.isSupported() &&
+@@ -431,6 +467,47 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      constructor() {
@@ -4713,7 +4775,7 @@ index 9e51ba8..03da74d 100644
          this.legacyInteractions = new EmbeddedMpvLegacyInteractions({
              isAvailable: () => !this.isFrameCopyEngine(),
              playerRoot: () => this.playerRoot()?.nativeElement ?? null,
-@@ -705,6 +780,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -705,6 +782,8 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
      }
  
      ngOnDestroy(): void {
@@ -4722,7 +4784,7 @@ index 9e51ba8..03da74d 100644
          this.shortcuts.detach();
          this.feedback.dispose();
          if (typeof document !== 'undefined') {
-@@ -992,6 +1069,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -992,6 +1071,7 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
              defaultLabel: this.translate.instant(
                  'EMBEDDED_MPV.PLAYER.TRACK_DEFAULT'
              ),
@@ -4730,7 +4792,7 @@ index 9e51ba8..03da74d 100644
          });
      };
      subtitleLabel = (track: EmbeddedMpvAudioTrack, index: number) => {
-@@ -1056,3 +1134,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
+@@ -1056,3 +1136,16 @@ export class EmbeddedMpvPlayerComponent implements OnDestroy {
  }
  
  export type EmbeddedMpvAudioTrackView = EmbeddedMpvAudioTrack;
@@ -6661,7 +6723,7 @@ index f833cf7..c500a70 100644
          </ng-template>
      `,
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.html b/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.html
-index a98b74f..5f19240 100644
+index a98b74f..c58aa6e 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.html
 +++ b/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.html
 @@ -1,6 +1,7 @@
@@ -6697,6 +6759,15 @@ index a98b74f..5f19240 100644
          </button>
      }
  
+@@ -265,7 +271,7 @@
+                     <mat-icon>bolt</mat-icon>
+                 </button>
+             }
+-            @if (isElectron()) {
++            @if (isElectron() && zenitDownloads) {
+                 <span class="download-btn-wrap">
+                     @if (hasActiveDownloads()) {
+                         <span class="download-activity-bar" aria-hidden="true">
 diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.scss b/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.scss
 index 0c985d7..1296bea 100644
 --- a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.scss
@@ -7080,13 +7151,14 @@ index 146cc17..e8ab09d 100644
          actions.push({
              id: 'mark-watched',
 diff --git a/libs/shared/interfaces/src/index.ts b/libs/shared/interfaces/src/index.ts
-index 1c8d663..1d6f594 100644
+index 1c8d663..934426e 100644
 --- a/libs/shared/interfaces/src/index.ts
 +++ b/libs/shared/interfaces/src/index.ts
-@@ -97,6 +97,7 @@ export * from './lib/xtream-restore-state.util';
+@@ -97,6 +97,8 @@ export * from './lib/xtream-restore-state.util';
  export * from './lib/xtream-favorite.interface';
  export * from './lib/xtream-server-timezone.util';
  export * from './lib/xtream-recently-added.utils';
++export * from './lib/zenit-features';
 +export * from './lib/zenit-list-match';
  export * from './lib/xtream-content-stream-fields';
  export * from './lib/xtream-performance-marker.interface';
@@ -7442,6 +7514,77 @@ index f413aa2..57de2ee 100644
          host.languageTick();
          untracked(() => void host.trendingService.load());
      });
+diff --git a/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts b/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts
+index 9085237..80fc751 100644
+--- a/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts
++++ b/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts
+@@ -1,3 +1,5 @@
++import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
++
+ export type KeyboardShortcutGroupId =
+     'global' | 'navigation' | 'playback' | 'dialogs';
+ 
+@@ -233,6 +235,8 @@ export const APP_KEYBOARD_SHORTCUTS: readonly KeyboardShortcutDefinition[] = [
+         keys: ['Escape'],
+         order: 30,
+     },
++    ...(ZENIT_DOWNLOADS
++        ? ([
+     {
+         id: 'downloads-open-item',
+         group: 'dialogs',
+@@ -241,4 +245,6 @@ export const APP_KEYBOARD_SHORTCUTS: readonly KeyboardShortcutDefinition[] = [
+         keys: ['Enter', 'Space'],
+         order: 40,
+     },
++          ] as KeyboardShortcutDefinition[])
++        : []),
+ ];
+diff --git a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.ts b/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.ts
+index 5524679..4532aa9 100644
+--- a/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.ts
++++ b/libs/workspace/shell/feature/src/lib/workspace-shell/components/workspace-shell-header/workspace-shell-header.component.ts
+@@ -27,7 +27,7 @@ import {
+     WorkspaceBackTarget,
+     WorkspaceHeaderAction,
+ } from '@iptvnator/portal/shared/util';
+-import { PlaylistMeta } from '@iptvnator/shared/interfaces';
++import { PlaylistMeta, ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
+ import { ImeInputDirective } from '@iptvnator/ui/components';
+ import { WorkspaceHeaderSidebarToggle } from '../../services/helpers/workspace-shell-constants';
+ import { LayoutSlideDirective } from '../../layout-slide.directive';
+@@ -92,6 +92,7 @@ export class WorkspaceShellHeaderComponent {
+         null
+     );
+     readonly isElectron = input(false);
++    readonly zenitDownloads = ZENIT_DOWNLOADS;
+     readonly hasNoPlaylists = input(false);
+     readonly isDownloadsView = input(false);
+     readonly activeDownloadsCount = input(0);
+diff --git a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries-playback.ts b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries-playback.ts
+index 7902401..702ddd8 100644
+--- a/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries-playback.ts
++++ b/libs/workspace/shell/util/src/lib/settings-search/settings-search-entries-playback.ts
+@@ -1,3 +1,4 @@
++import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
+ import { SettingsSearchEntry } from './settings-search.types';
+ 
+ const MPV = ['mpv', 'external player'];
+@@ -197,6 +198,8 @@ export const PLAYBACK_SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] =
+             keywords: ['playback bar', 'footer', ...MPV, ...VLC],
+             requires: ['desktop'],
+         },
++        // Zenit Play: solo si se puede grabar.
++        ...(ZENIT_DOWNLOADS ? ([
+         {
+             id: 'recording-folder',
+             section: 'playback',
+@@ -205,4 +208,5 @@ export const PLAYBACK_SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] =
+             keywords: ['recording', 'record', 'dvr', 'folder', 'directory'],
+             requires: ['desktop'],
+         },
++        ] as SettingsSearchEntry[]) : []),
+     ];
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

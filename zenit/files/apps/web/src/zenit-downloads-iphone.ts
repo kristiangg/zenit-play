@@ -14,6 +14,7 @@
  * Worker cambia https por http y lo que va detrás de # se conserva.
  * https://bugs.webkit.org/show_bug.cgi?id=240025
  */
+import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
 import { isZenitIphone } from './zenit-iphone';
 
 const VLC_STORE = 'https://apps.apple.com/app/id650377962';
@@ -108,7 +109,7 @@ function ask(name: string): Promise<boolean> {
 }
 
 export function installIphoneDownloads(): void {
-    if (!isZenitIphone()) return;
+    if (!ZENIT_DOWNLOADS || !isZenitIphone()) return;
     const style = document.createElement('style');
     style.textContent = STYLE;
     document.head.append(style);
