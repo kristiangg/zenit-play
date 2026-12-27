@@ -5570,7 +5570,7 @@ index 9f70bfc..18821c3 100644
              (issue.hls &&
                  !['manifest', 'level', 'segment'].includes(issue.hls.stage))
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
-index 29cf1d9..9b9fa79 100644
+index 29cf1d9..f5f18e0 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.html
 @@ -170,7 +170,7 @@
@@ -5582,7 +5582,7 @@ index 29cf1d9..9b9fa79 100644
                  [fullscreenTarget]="fullscreenSurface"
                  [mediaTitle]="resolvedMediaTitle()"
                  [upNext]="companion.active() ? null : upNext()"
-@@ -205,6 +205,64 @@
+@@ -205,6 +205,74 @@
      [enabled]="channelPanelAvailable()"
  />
  
@@ -5591,9 +5591,17 @@ index 29cf1d9..9b9fa79 100644
 +    <div class="zenit-watching" role="alertdialog" aria-live="polite">
 +        @switch (zenitWatching.state()) {
 +            @case ('ask') {
-+                <h3>Tu cuenta ya se está usando en otro aparato</h3>
++                <h3
++                    [class.zenit-watching__extra]="
++                        zenitWatching.others().length > 1
++                    "
++                >
++                    Tu cuenta ya se está usando en otro aparato
++                </h3>
 +                @if (zenitWatching.others().length === 1) {
-+                    <p>Tu cuenta deja ver en un aparato a la vez.</p>
++                    <p class="zenit-watching__extra">
++                        Tu cuenta deja ver en un aparato a la vez.
++                    </p>
 +                } @else {
 +                    <p>
 +                        Tu cuenta deja ver en {{ zenitWatching.limit() }}
@@ -5631,7 +5639,9 @@ index 29cf1d9..9b9fa79 100644
 +            }
 +            @case ('stopped') {
 +                <h3>Se está viendo en otro aparato</h3>
-+                <p>Tu cuenta se está usando en otro aparato.</p>
++                <p class="zenit-watching__extra">
++                    Tu cuenta se está usando en otro aparato.
++                </p>
 +                <button
 +                    type="button"
 +                    class="zenit-watching__main"
@@ -5647,7 +5657,7 @@ index 29cf1d9..9b9fa79 100644
  @let androidLinkStatus = recoveryActions.androidLinkStatus();
  @if (androidPlayback.isShell) {
      <span
-@@ -219,7 +277,7 @@
+@@ -219,7 +287,7 @@
  @if (visiblePlaybackDiagnostic(); as issue) {
      <app-playback-diagnostic-panel
          [diagnostic]="issue"
@@ -5656,7 +5666,7 @@ index 29cf1d9..9b9fa79 100644
          [playback]="resolvedPlayback()"
          [supportsManagedExternalPlayers]="
              runtime.supportsManagedExternalPlayers
-@@ -242,7 +300,16 @@
+@@ -242,7 +310,16 @@
                        returning: androidPlayback.suspended(),
                        returnPending: androidPlayback.refreshingWeb(),
                    }
@@ -5674,7 +5684,7 @@ index 29cf1d9..9b9fa79 100644
          "
          (androidBuiltInRequested)="
              androidPlayback.open(
-@@ -254,7 +321,11 @@
+@@ -254,7 +331,11 @@
                  true
              )
          "
@@ -5688,10 +5698,10 @@ index 29cf1d9..9b9fa79 100644
          (playerRequested)="requestRecommendedPlayer($event)"
          (alternativeSourceRequested)="alternativeSourceRequested.emit($event)"
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
-index 2f717d6..9524e3a 100644
+index 2f717d6..19abd6a 100644
 --- a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
 +++ b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.scss
-@@ -154,3 +154,60 @@ app-html-video-player {
+@@ -154,3 +154,78 @@ app-html-video-player {
      visibility: hidden;
      pointer-events: none;
  }
@@ -5711,6 +5721,7 @@ index 2f717d6..9524e3a 100644
 +    background: #0d0b16;
 +    color: #fff;
 +    text-align: center;
++    container-type: size;
 +
 +    h3 {
 +        margin: 0;
@@ -5750,6 +5761,23 @@ index 2f717d6..9524e3a 100644
 +        border-color: #f5c451;
 +        background: #f5c451;
 +        color: #1b1530;
++    }
++
++    // El hueco del vídeo es muy bajo en algunos móviles: que se vean siempre los botones.
++    @container (max-height: 170px) {
++        h3 {
++            font-size: 15px;
++        }
++
++        .zenit-watching__extra {
++            display: none;
++        }
++
++        button {
++            min-height: 40px;
++            padding: 6px 14px;
++            font-size: 14px;
++        }
 +    }
 +}
 diff --git a/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts b/libs/ui/playback/src/lib/web-player-view/web-player-view.component.ts
