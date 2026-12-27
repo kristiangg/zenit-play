@@ -4,6 +4,10 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
+- 💡 «Recomendaciones para ti» en Inicio, también en la tele, el móvil y el iPhone: películas y series parecidas a lo último que has visto, solo con lo que está en tu lista.
+
+## Compilación 82
+
 - [tele] ▶️ Las series que empiezas en el móvil, el iPhone o el ordenador también salen en «Seguir viendo» de la tele.
 - [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
 - [tele] 📢 Los avisos que cierras con Atrás ya no vuelven a salir.

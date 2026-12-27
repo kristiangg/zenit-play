@@ -1,12 +1,11 @@
 /**
- * Zenit Play (iPhone y móvil Android): «Tendencias de la semana» con lo que hay
- * en la lista. Solo mira las listas ya cargadas en memoria; no pide ninguna.
+ * Zenit Play (iPhone y móvil Android): «Tendencias de la semana» y
+ * «Recomendaciones para ti» con lo que hay en la lista. Solo mira las listas ya cargadas en memoria; no pide ninguna.
  */
 import type {
     IXtreamDataSource,
     XtreamContentItem,
 } from '@iptvnator/portal/xtream/data-access';
-import type { TmdbTrendingEntry } from '@iptvnator/services';
 import {
     matchTitlesInList,
     type CatalogTitleMatch,
@@ -18,6 +17,11 @@ type Source = Pick<
     'getContent' | 'getPlaylist' | 'hasContent'
 >;
 type Kind = 'movie' | 'series';
+export interface PhoneWantedTitle {
+    readonly mediaType: 'movie' | 'tv';
+    readonly title: string;
+    readonly year: number | null;
+}
 const KINDS: readonly Kind[] = ['movie', 'series'];
 
 const xtreamOnly = (playlists: readonly PlaylistMeta[]) =>
@@ -41,7 +45,7 @@ export async function hasPhoneCatalog(
 export async function matchPhoneTitles(
     source: Source,
     playlists: readonly PlaylistMeta[],
-    entries: readonly TmdbTrendingEntry[]
+    entries: readonly PhoneWantedTitle[]
 ): Promise<CatalogTitleMatch[]> {
     const matches: CatalogTitleMatch[] = [];
     for (const playlist of xtreamOnly(playlists)) {

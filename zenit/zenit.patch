@@ -2107,7 +2107,7 @@ index a741775..fa6696b 100644
          this.pending = operation.catch(() => undefined);
          return operation;
 diff --git a/libs/tv/data-access/src/tmdb.ts b/libs/tv/data-access/src/tmdb.ts
-index ca4e5d0..e8c0d46 100644
+index ca4e5d0..a23b2bc 100644
 --- a/libs/tv/data-access/src/tmdb.ts
 +++ b/libs/tv/data-access/src/tmdb.ts
 @@ -21,6 +21,7 @@ import {
@@ -2118,7 +2118,103 @@ index ca4e5d0..e8c0d46 100644
  } from '@iptvnator/shared/tmdb';
  import {
      pickSeasonMarkedTitle,
-@@ -148,7 +149,8 @@ export class TvMetadata {
+@@ -82,6 +83,51 @@ export class TvMetadata {
+             ).getPersonDetails(personId)
+         );
+     }
++    private details(item: Media, abort: AbortSignal, report: () => void) {
++        const runtime = this.runtime();
++        const api = new TmdbApiClient(abort);
++        const client = new TmdbMetadataClient(
++            runtime,
++            api,
++            this.cache,
++            new TmdbIdResolver(runtime, api, this.cache),
++            report
++        );
++        const payload = item.raw.details as
++            { info?: Record<string, unknown> } | undefined;
++        const info = payload?.info ?? item.raw;
++        const query = {
++            title: item.seriesTitle || item.title,
++            originalTitle:
++                typeof info.original_name === 'string'
++                    ? info.original_name
++                    : undefined,
++            year: extractYear(
++                item.seriesYear || item.year,
++                item.seriesTitle || item.title
++            ),
++            // Series provider IDs are not show-level TMDB IDs.
++            tmdbId:
++                item.kind === 'movie'
++                    ? (info.tmdb_id as string | number | undefined)
++                    : undefined,
++        };
++        return item.kind === 'movie'
++            ? client.enrichMovie(query)
++            : client.enrichTv(query);
++    }
++    /** Zenit Play: títulos parecidos a este según TMDB; `undefined` si no ha contestado. */
++    async recommended(item: Media, signal: AbortSignal) {
++        if (!this.enabled() || signal.aborted) return undefined;
++        let failed = false;
++        const details = await withDeadline(signal, (abort) =>
++            this.details(item, abort, () => {
++                failed = true;
++            })
++        ).catch(() => undefined);
++        if (!details) return failed || signal.aborted ? undefined : [];
++        return details.recommendations?.results ?? [];
++    }
+     async enrich(
+         item: Media,
+         signal: AbortSignal
+@@ -97,40 +143,9 @@ export class TvMetadata {
+             return { item, failed: false };
+         return withDeadline(signal, async (abort) => {
+             let failed = false;
+-            const runtime = this.runtime();
+-            const api = new TmdbApiClient(abort);
+-            const client = new TmdbMetadataClient(
+-                runtime,
+-                api,
+-                this.cache,
+-                new TmdbIdResolver(runtime, api, this.cache),
+-                () => {
+-                    failed = true;
+-                }
+-            );
+-            const payload = item.raw.details as
+-                { info?: Record<string, unknown> } | undefined;
+-            const info = payload?.info ?? item.raw;
+-            const query = {
+-                title: item.seriesTitle || item.title,
+-                originalTitle:
+-                    typeof info.original_name === 'string'
+-                        ? info.original_name
+-                        : undefined,
+-                year: extractYear(
+-                    item.seriesYear || item.year,
+-                    item.seriesTitle || item.title
+-                ),
+-                // Series provider IDs are not show-level TMDB IDs.
+-                tmdbId:
+-                    item.kind === 'movie'
+-                        ? (info.tmdb_id as string | number | undefined)
+-                        : undefined,
+-            };
+-            const details =
+-                item.kind === 'movie'
+-                    ? await client.enrichMovie(query)
+-                    : await client.enrichTv(query);
++            const details = await this.details(item, abort, () => {
++                failed = true;
++            });
+             if (signal.aborted || abort.aborted || !details)
+                 return {
+                     item,
+@@ -148,7 +163,8 @@ export class TvMetadata {
                      description:
                          item.kind === 'episode'
                              ? item.description || details.overview?.trim()
@@ -3397,20 +3493,22 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
-index 9549f9f..e5654d4 100644
+index 9549f9f..1f7811a 100644
 --- a/libs/tv/feature/src/screens.tsx
 +++ b/libs/tv/feature/src/screens.tsx
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  import { RecentChannels } from './recent-channels';
 +import { newEpisodeSeries } from './zenit-new-episodes';
++import { useZenitRecommended } from './zenit-recommended';
 +import { useZenitTrending } from './zenit-trending';
  import type { HomeFeature } from './use-home-feature';
  import { storedMediaPoster } from '@iptvnator/tv/data-access';
  import { CatalogOrder, CatalogSortNotice } from './catalog-order';
-@@ -32,10 +34,13 @@ export function Home({
+@@ -32,10 +35,14 @@ export function Home({
          tv.data.sources.find((s) => s.id === item.sourceId)?.name ??
          'Source unavailable';
      const history = feature.history;
++    const recommended = useZenitRecommended(tv);
 +    const trending = useZenitTrending(tv);
      const catalogSource =
          tv.data.sources.find((s) => s.id === tv.data.activeId)?.name ??
@@ -3421,7 +3519,7 @@ index 9549f9f..e5654d4 100644
          [
              'favorite-channels',
              'Favorite channels',
-@@ -59,16 +64,19 @@ export function Home({
+@@ -59,16 +66,21 @@ export function Home({
                  .slice(-12)
                  .reverse(),
          ],
@@ -3438,12 +3536,14 @@ index 9549f9f..e5654d4 100644
 +            'Series con novedades',
              tv.home.filter((m) => m.kind === 'series'),
          ],
++        // Zenit Play: según lo último que ha visto este perfil.
++        ['recommended', 'Recomendaciones para ti', recommended],
 +        // Zenit Play: lo más visto de la semana que esté en tu lista.
 +        ['trending', 'Tendencias de la semana', trending],
          [
              'catalog-live',
              `On television · ${catalogSource}`,
-@@ -90,7 +98,7 @@ export function Home({
+@@ -90,7 +102,7 @@ export function Home({
                  compact={tv.data.layout === 'shelf'}
              />
              {history.length ? (
@@ -3452,7 +3552,7 @@ index 9549f9f..e5654d4 100644
                      <h2>Continue watching</h2>
                      <HorizontalRail label="Continue watching">
                          <div class="rail" data-tv-horizontal>
-@@ -110,7 +118,7 @@ export function Home({
+@@ -110,7 +122,7 @@ export function Home({
              {rails
                  .filter(([, , list]) => list.length)
                  .map(([railId, title, list]) => (
@@ -3461,7 +3561,7 @@ index 9549f9f..e5654d4 100644
                          <h2>{title}</h2>
                          <HorizontalRail label={title}>
                              <div class="rail" data-tv-horizontal>
-@@ -168,7 +176,7 @@ export function Home({
+@@ -168,7 +180,7 @@ export function Home({
                              <h2>Your screen, your sources.</h2>
                              <button
                                  class="primary"
@@ -7494,7 +7594,7 @@ index 91290bb..6e3f356 100644
          const pending = service.load();
  
 diff --git a/libs/workspace/dashboard/feature/src/lib/rails/dashboard-tmdb-rails.ts b/libs/workspace/dashboard/feature/src/lib/rails/dashboard-tmdb-rails.ts
-index f413aa2..57de2ee 100644
+index f413aa2..481d7d5 100644
 --- a/libs/workspace/dashboard/feature/src/lib/rails/dashboard-tmdb-rails.ts
 +++ b/libs/workspace/dashboard/feature/src/lib/rails/dashboard-tmdb-rails.ts
 @@ -19,6 +19,8 @@ export interface DashboardTmdbRailsHost {
@@ -7514,6 +7614,14 @@ index f413aa2..57de2ee 100644
          host.languageTick();
          untracked(() => void host.trendingService.load());
      });
+@@ -74,6 +77,7 @@ export function connectDashboardTmdbRails(host: DashboardTmdbRailsHost): void {
+         host.data.playbackPositions$();
+         host.data.globalFavoriteItems();
+         host.data.playlists();
++        host.data.xtreamRecentlyAddedItems?.();
+         // Language feeds the service's load key (localized payloads)
+         host.languageTick();
+         untracked(() => void host.recommendationsService.load());
 diff --git a/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts b/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts
 index 9085237..80fc751 100644
 --- a/libs/portal/shared/util/src/lib/keyboard-shortcut-definitions.ts
@@ -7585,6 +7693,286 @@ index 7902401..702ddd8 100644
          },
 +        ] as SettingsSearchEntry[]) : []),
      ];
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.ts
+index 16b3f73..1c525db 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.ts
+@@ -10,6 +10,7 @@ import {
+     CatalogTitleMatch,
+     normalizeTitleKeys,
+ } from '@iptvnator/shared/interfaces';
++import { XTREAM_DATA_SOURCE } from '@iptvnator/portal/xtream/data-access';
+ import { DashboardDataService } from './dashboard-data.service';
+ import {
+     DashboardTmdbLookupItem,
+@@ -32,6 +33,11 @@ import {
+     toCandidates,
+     trustedReleaseYear,
+ } from './dashboard-recommendations.util';
++import {
++    hasPhoneCatalog,
++    matchPhoneTitles,
++    type PhoneWantedTitle,
++} from './zenit-phone-trending';
+ 
+ interface LoadedRecommendations {
+     candidates: readonly RecommendationCandidate[];
+@@ -73,7 +79,8 @@ const MAX_ITEMS = 18;
+  * already watched/favorited titles are dropped, and ONE batched
+  * `matchTitles` call keeps only titles that exist in an imported library.
+  *
+- * Requires the TMDB opt-in and the Electron DB worker — hidden in the PWA.
++ * Requires the TMDB opt-in and the Electron DB worker, or on a phone the
++ * lists in memory (zenit-phone-trending.ts).
+  * A load is keyed by the seed set AND the watched/favorited exclusion set,
+  * so watching something new re-seeds the rail and favoriting a recommended
+  * title removes it on the next dashboard visit; failed loads (TMDB
+@@ -86,6 +93,7 @@ export class DashboardRecommendationsService {
+     private readonly enrichment = inject(TmdbEnrichmentService);
+     private readonly titleMatch = inject(CatalogTitleMatchService);
+     private readonly data = inject(DashboardDataService);
++    private readonly source = inject(XTREAM_DATA_SOURCE);
+ 
+     /** The last load's candidates and ALL their catalog matches. */
+     private readonly loaded = signal<LoadedRecommendations>(EMPTY_LOAD);
+@@ -115,7 +123,11 @@ export class DashboardRecommendationsService {
+         const contributed = new Set(this.items().map((item) => item.seedTitle));
+         return this.seedOrder().filter((title) => contributed.has(title));
+     });
+-    readonly loading = signal(false);
++    private readonly busy = signal(false);
++    /** Zenit: no placeholder on a phone, where the rail may well stay hidden. */
++    readonly loading = computed(
++        () => this.busy() && this.titleMatch.isAvailable
++    );
+ 
+     private loadedKey: string | null = null;
+     private rerunQueued = false;
+@@ -123,15 +135,24 @@ export class DashboardRecommendationsService {
+     private matches: TmdbMatchService | null = null;
+ 
+     get isAvailable(): boolean {
+-        return this.enrichment.isEnabled() && this.titleMatch.isAvailable;
++        return this.enrichment.isEnabled();
+     }
+ 
+     async load(): Promise<void> {
+         if (!this.isAvailable) {
+             return;
+         }
++        // Zenit: a phone has no database, only the lists already opened in
++        // this session. Until then there is no rail.
++        const phone = !this.titleMatch.isAvailable;
++        if (
++            phone &&
++            !(await hasPhoneCatalog(this.source, this.data.playlists()))
++        ) {
++            return;
++        }
+         this.matches ??= (await this.enrichment.getMatches?.()) ?? null;
+-        if (this.loading()) {
++        if (this.busy()) {
+             // Re-run after the active load settles — its result may be for
+             // a seed/exclusion set that just went stale.
+             this.rerunQueued = true;
+@@ -166,7 +187,7 @@ export class DashboardRecommendationsService {
+             return;
+         }
+ 
+-        this.loading.set(true);
++        this.busy.set(true);
+         try {
+             const perSeed = await Promise.all(
+                 seeds.map((seed) => this.recommendationsForSeed(seed))
+@@ -208,9 +229,10 @@ export class DashboardRecommendationsService {
+                     // enrichment misses are cached and the catalog match is
+                     // one batched `matchTitles` call (worker requests of
+                     // five titles, other reads in between).
+-                    this.loadedKey = answered.every((seed) => seed.resolved)
+-                        ? loadKey
+-                        : null;
++                    this.loadedKey =
++                        phone || answered.every((seed) => seed.resolved)
++                            ? loadKey
++                            : null;
+                 } else {
+                     // Below the threshold the rail is hidden — and NOT
+                     // latched: an empty match result is indistinguishable
+@@ -225,13 +247,15 @@ export class DashboardRecommendationsService {
+                     // otherwise hit the equality guard and stay empty.
+                     this.loaded.set(EMPTY_LOAD);
+                     this.seedOrder.set([]);
+-                    this.loadedKey = null;
++                    // Zenit: the lists in memory cannot fail that way, and
++                    // reading them on every visit would only cost battery.
++                    this.loadedKey = phone ? loadKey : null;
+                 }
+             }
+         } catch (error) {
+             console.warn('Dashboard recommendations load failed:', error);
+         } finally {
+-            this.loading.set(false);
++            this.busy.set(false);
+         }
+ 
+         if (this.rerunQueued) {
+@@ -548,6 +572,28 @@ export class DashboardRecommendationsService {
+         // lookup prefers the localized form. Built with a loop rather than
+         // flatMap — the web app compiles this lib against `lib: es2018`,
+         // which predates Array.prototype.flatMap.
++        if (!this.titleMatch.isAvailable) {
++            const wanted: PhoneWantedTitle[] = [];
++            for (const {
++                mediaType,
++                year,
++                title,
++                originalTitle,
++            } of candidates) {
++                wanted.push({ mediaType, year, title });
++                if (originalTitle) {
++                    wanted.push({ mediaType, year, title: originalTitle });
++                }
++            }
++            return {
++                candidates,
++                matches: await matchPhoneTitles(
++                    this.source,
++                    this.data.playlists(),
++                    wanted
++                ),
++            };
++        }
+         const queryTitles: string[] = [];
+         for (const candidate of candidates) {
+             queryTitles.push(candidate.title);
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.spec.ts
+index 0083853..d2b4573 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.service.spec.ts
+@@ -4,6 +4,7 @@ import {
+     CatalogTitleMatchService,
+     TmdbEnrichmentService,
+ } from '@iptvnator/services';
++import { XTREAM_DATA_SOURCE } from '@iptvnator/portal/xtream/data-access';
+ import { CatalogTitleMatch } from '@iptvnator/shared/interfaces';
+ import { DashboardDataService } from './dashboard-data.service';
+ import { DashboardRecommendationsService } from './dashboard-recommendations.service';
+@@ -78,7 +79,9 @@ describe('DashboardRecommendationsService', () => {
+     let recentVod: ActivityStub[];
+     let recentAll: ActivityStub[];
+     let favorites: ActivityStub[];
+-    let playlists: { _id: string }[];
++    let playlists: { _id: string; serverUrl?: string }[];
++    /** A phone's lists, by kind; one not opened yet is missing. */
++    let inMemory: Record<string, unknown[]>;
+     let tmdbLanguage: string;
+ 
+     /**
+@@ -132,6 +135,19 @@ describe('DashboardRecommendationsService', () => {
+                             matches.filter((m) => !isWithheld(m)),
+                     },
+                 },
++                {
++                    provide: XTREAM_DATA_SOURCE,
++                    useValue: {
++                        hasContent: async (_id: string, kind: string) =>
++                            kind in inMemory,
++                        getPlaylist: async () => ({}),
++                        getContent: async (
++                            _id: string,
++                            _credentials: unknown,
++                            kind: string
++                        ) => inMemory[kind],
++                    },
++                },
+                 {
+                     provide: DashboardDataService,
+                     useValue: {
+@@ -165,6 +181,7 @@ describe('DashboardRecommendationsService', () => {
+         recentAll = [...recentVod];
+         favorites = [];
+         playlists = [{ _id: 'pl-1' }];
++        inMemory = {};
+         tmdbLanguage = 'en-US';
+     });
+ 
+@@ -231,7 +248,9 @@ describe('DashboardRecommendationsService', () => {
+         expect(service.items()).toEqual([]);
+     });
+ 
+-    it('does nothing without the Electron title matcher (PWA)', async () => {
++    it('waits on a phone until both lists are in memory', async () => {
++        playlists = [{ _id: 'pl-1', serverUrl: 'http://x' }];
++        inMemory = { movie: [] };
+         const service = createService({ matchingAvailable: false });
+ 
+         await service.load();
+@@ -239,6 +258,45 @@ describe('DashboardRecommendationsService', () => {
+         expect(enrichMovie).not.toHaveBeenCalled();
+     });
+ 
++    it('builds the rail on a phone from the lists in memory, once', async () => {
++        playlists = [{ _id: 'pl-1', serverUrl: 'http://x' }];
++        inMemory = {
++            series: [],
++            movie: [...recTitles.slice(0, 6), 'Otra cosa'].map((title, i) => ({
++                title: `${title} (2010)`,
++                xtream_id: 50 + i,
++                category_id: 7,
++            })),
++        };
++        const service = createService({ matchingAvailable: false });
++
++        const loading = service.load();
++        expect(service.loading()).toBe(false);
++        await loading;
++        await service.load();
++
++        expect(service.items().map((item) => item.match.xtreamId)).toEqual([
++            50, 51, 52, 53, 54, 55,
++        ]);
++        expect(enrichMovie).toHaveBeenCalledTimes(1);
++        expect(matchTitles).not.toHaveBeenCalled();
++    });
++
++    it('stays hidden on a phone below the minimum, without retrying', async () => {
++        playlists = [{ _id: 'pl-1', serverUrl: 'http://x' }];
++        inMemory = {
++            series: [],
++            movie: [{ title: 'Tenet', xtream_id: 1, category_id: 7 }],
++        };
++        const service = createService({ matchingAvailable: false });
++
++        await service.load();
++        await service.load();
++
++        expect(service.items()).toEqual([]);
++        expect(enrichMovie).toHaveBeenCalledTimes(1);
++    });
++
+     it('builds the rail from matched seed recommendations', async () => {
+         const service = createService();
+ 
+diff --git a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.match-choice.spec.ts b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.match-choice.spec.ts
+index 5d00b5c..1e5903e 100644
+--- a/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.match-choice.spec.ts
++++ b/libs/workspace/dashboard/data-access/src/lib/dashboard-recommendations.match-choice.spec.ts
+@@ -7,6 +7,7 @@ import {
+     CatalogTitleMatch,
+     type PlaybackPositionData,
+ } from '@iptvnator/shared/interfaces';
++import { XTREAM_DATA_SOURCE } from '@iptvnator/portal/xtream/data-access';
+ import { DashboardDataService } from './dashboard-data.service';
+ import { DashboardRecommendationsService } from './dashboard-recommendations.service';
+ 
+@@ -77,6 +78,7 @@ describe('DashboardRecommendationsService and TMDB match choices', () => {
+                             matches,
+                     },
+                 },
++                { provide: XTREAM_DATA_SOURCE, useValue: {} },
+                 {
+                     provide: DashboardDataService,
+                     useValue: {
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
