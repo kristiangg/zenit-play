@@ -4,7 +4,6 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
-- 📺 Si tu cuenta ya se está usando en otro aparato, Zenit te avisa y te deja elegir: «Ver aquí y parar el otro» o cancelar. Se acabó que dos aparatos se corten el uno al otro todo el rato. Los dos tienen que estar actualizados.
 - [tele] ▶️ Las series que empiezas en el móvil, el iPhone o el ordenador también salen en «Seguir viendo» de la tele.
 - [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
 - [tele] 📢 Los avisos que cierras con Atrás ya no vuelven a salir.
