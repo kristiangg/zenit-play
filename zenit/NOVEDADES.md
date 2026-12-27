@@ -8,6 +8,7 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 - [tele] ⏳ Si el servidor está ocupado al abrir una película o un capítulo, Zenit espera un momento y sigue solo, en vez de rendirse enseguida.
 - [tele] 📢 Los avisos que cierras con Atrás ya no vuelven a salir.
 - 📱 En el móvil y el iPhone, si aún no has visto nada, Inicio ya no sale vacío: te enseña lo último que ha llegado.
+- 🔥 «Tendencias de la semana» en Inicio, también en la tele y el móvil: lo más visto estos días, solo con lo que está en tu lista.
 
 ## Compilación 77
 
