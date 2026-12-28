@@ -1399,3 +1399,7 @@ html.zenit-video-fs #zenit-net-toast {
 .zenit-home-order li span { flex: 1; }
 .zenit-home-order li button { margin-left: 8px; }
 .zenit-home-order button[aria-disabled='true']:not(:focus) { opacity: 0.55; }
+.zenit-home-visibility { min-width: 7em; }
+.zenit-home-visibility[aria-pressed='false']:not(:focus) {
+    opacity: 0.7;
+}

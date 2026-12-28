@@ -1,4 +1,4 @@
-/** Orden de las filas de Inicio, por perfil en este dispositivo. */
+/** Preferencias de las filas de Inicio, por perfil en este dispositivo. */
 export const HOME_RAIL_LABELS = {
     continue: 'Seguir viendo',
     'recent-channels': 'Canales recientes',
@@ -49,14 +49,42 @@ export function readHomeRails(surface: 'tv' | 'web'): HomeRail[] {
     }
 }
 
-export function saveHomeRails(surface: 'tv' | 'web', order: readonly HomeRail[]): boolean {
+function saveHomePreference(
+    surface: 'tv' | 'web',
+    rails: readonly HomeRail[],
+    suffix = ''
+): boolean {
     try {
-        localStorage.setItem(storageKey(surface), JSON.stringify(order));
+        localStorage.setItem(storageKey(surface) + suffix, JSON.stringify(rails));
     } catch {
         return false;
     }
     window.dispatchEvent(new Event(HOME_RAILS_CHANGED));
     return true;
+}
+
+export function saveHomeRails(surface: 'tv' | 'web', order: readonly HomeRail[]): boolean {
+    return saveHomePreference(surface, order);
+}
+
+/** Solo se guardan las filas ocultas. Un perfil sin preferencias las ve todas. */
+export function readHiddenTvHomeRails(): Set<HomeRail> {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(storageKey('tv') + ':hidden') ?? 'null');
+        const available = defaultHomeRails('tv');
+        const hidden = Array.isArray(value)
+            ? value.filter((id): id is HomeRail => available.includes(id))
+            : [];
+        return new Set(hidden);
+    } catch {
+        return new Set();
+    }
+}
+
+export function toggleTvHomeRail(id: HomeRail): boolean {
+    const hidden = readHiddenTvHomeRails();
+    if (!hidden.delete(id)) hidden.add(id);
+    return saveHomePreference('tv', [...hidden], ':hidden');
 }
 
 export function moveHomeRail(order: readonly HomeRail[], id: HomeRail, by: -1 | 1): HomeRail[] {

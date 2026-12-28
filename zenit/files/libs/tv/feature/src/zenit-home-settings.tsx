@@ -4,15 +4,21 @@ import {
     HOME_RAIL_LABELS,
     HOME_RAILS_CHANGED,
     moveHomeRail,
+    readHiddenTvHomeRails,
     readHomeRails,
     saveHomeRails,
+    toggleTvHomeRail,
     type HomeRail,
 } from '@iptvnator/shared/interfaces';
 
-export function useHomeRails(): HomeRail[] {
-    const [order, setOrder] = useState(() => readHomeRails('tv'));
+function readTvHomePreferences() {
+    return { order: readHomeRails('tv'), hidden: readHiddenTvHomeRails() };
+}
+
+export function useTvHomeRails() {
+    const [preferences, setPreferences] = useState(readTvHomePreferences);
     useEffect(() => {
-        const refresh = () => setOrder(readHomeRails('tv'));
+        const refresh = () => setPreferences(readTvHomePreferences());
         window.addEventListener(HOME_RAILS_CHANGED, refresh);
         window.addEventListener('zenit-profiles-changed', refresh);
         return () => {
@@ -20,11 +26,11 @@ export function useHomeRails(): HomeRail[] {
             window.removeEventListener('zenit-profiles-changed', refresh);
         };
     }, []);
-    return order;
+    return preferences;
 }
 
 export function ZenitHomeSettings() {
-    const order = useHomeRails();
+    const { order, hidden } = useTvHomeRails();
     const [failed, setFailed] = useState(false);
     function save(next: HomeRail[]): boolean {
         const saved = saveHomeRails('tv', next);
@@ -51,6 +57,13 @@ export function ZenitHomeSettings() {
                     <li key={id}>
                         <span>{HOME_RAIL_LABELS[id]}</span>
                         <button
+                            class="zenit-home-visibility"
+                            data-focus={`home-visible:${id}`}
+                            aria-label={`Mostrar ${HOME_RAIL_LABELS[id]}`}
+                            aria-pressed={!hidden.has(id)}
+                            onClick={() => setFailed(!toggleTvHomeRail(id))}
+                        >{hidden.has(id) ? 'Oculta' : 'Visible'}</button>
+                        <button
                             data-focus={`home-order:${id}:-1`}
                             aria-label={`Subir ${HOME_RAIL_LABELS[id]}`}
                             aria-disabled={index === 0}
@@ -68,7 +81,7 @@ export function ZenitHomeSettings() {
             <button data-focus="home-order:reset" onClick={() => save(defaultHomeRails('tv'))}>
                 Restablecer el orden
             </button>
-            {failed ? <p role="alert">No se ha podido guardar el orden.</p> : null}
+            {failed ? <p role="alert">No se ha podido guardar el cambio.</p> : null}
         </section>
     );
 }
