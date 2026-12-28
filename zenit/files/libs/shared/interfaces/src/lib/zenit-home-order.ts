@@ -34,16 +34,38 @@ export function normalizeHomeRails(value: unknown, fallback: readonly HomeRail[]
     ]));
 }
 
-function storageKey(surface: 'tv' | 'web'): string {
-    const user = localStorage.getItem('family.user') ?? '';
-    const profile = localStorage.getItem(`zenit.profile:${user}`) ?? '';
+interface HomeRailStorage {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+}
+
+// El módulo también se compila en el servidor de escritorio, sin tipos DOM.
+interface HomeRailBrowser {
+    localStorage: HomeRailStorage;
+    Event: new (type: string) => unknown;
+    dispatchEvent(event: unknown): void;
+}
+
+function homeRailBrowser(): HomeRailBrowser | undefined {
+    return (globalThis as { window?: HomeRailBrowser }).window;
+}
+
+function storageKey(storage: HomeRailStorage, surface: 'tv' | 'web'): string {
+    const user = storage.getItem('family.user') ?? '';
+    const profile = storage.getItem(`zenit.profile:${user}`) ?? '';
     return `zenit.home-order:${JSON.stringify([surface, user, profile])}`;
+}
+
+function readHomePreference(surface: 'tv' | 'web', suffix = ''): unknown {
+    const storage = homeRailBrowser()?.localStorage;
+    if (!storage) return null;
+    return JSON.parse(storage.getItem(storageKey(storage, surface) + suffix) ?? 'null');
 }
 
 export function readHomeRails(surface: 'tv' | 'web'): HomeRail[] {
     const fallback = defaultHomeRails(surface);
     try {
-        return normalizeHomeRails(JSON.parse(localStorage.getItem(storageKey(surface)) ?? 'null'), fallback);
+        return normalizeHomeRails(readHomePreference(surface), fallback);
     } catch {
         return fallback;
     }
@@ -54,12 +76,15 @@ function saveHomePreference(
     rails: readonly HomeRail[],
     suffix = ''
 ): boolean {
+    const browser = homeRailBrowser();
+    if (!browser) return false;
     try {
-        localStorage.setItem(storageKey(surface) + suffix, JSON.stringify(rails));
+        const storage = browser.localStorage;
+        storage.setItem(storageKey(storage, surface) + suffix, JSON.stringify(rails));
     } catch {
         return false;
     }
-    window.dispatchEvent(new Event(HOME_RAILS_CHANGED));
+    browser.dispatchEvent(new browser.Event(HOME_RAILS_CHANGED));
     return true;
 }
 
@@ -70,7 +95,7 @@ export function saveHomeRails(surface: 'tv' | 'web', order: readonly HomeRail[])
 /** Solo se guardan las filas ocultas. Un perfil sin preferencias las ve todas. */
 export function readHiddenTvHomeRails(): Set<HomeRail> {
     try {
-        const value: unknown = JSON.parse(localStorage.getItem(storageKey('tv') + ':hidden') ?? 'null');
+        const value = readHomePreference('tv', ':hidden');
         const available = defaultHomeRails('tv');
         const hidden = Array.isArray(value)
             ? value.filter((id): id is HomeRail => available.includes(id))
