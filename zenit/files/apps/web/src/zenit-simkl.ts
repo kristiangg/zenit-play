@@ -7,8 +7,7 @@
  * - Los favoritos de pelis y series pasan a «Pendientes» (Plan to Watch) de
  *   Simkl si allí no están ya en ninguna lista.
  * - Lo que hay en «Pendientes» de Simkl y está en tu lista pasa a favoritos.
- * - Nunca se borra nada en ningún lado: quitar algo aquí no lo quita en Simkl
- *   ni al revés.
+ * - Solo se reflejan las bajas confirmadas. Nunca se borra el historial visto.
  *
  * El vínculo (el permiso que da Simkl) va dentro del documento sincronizado y
  * cifrado del perfil, así basta con vincular en un aparato. Todo va directo
@@ -457,6 +456,7 @@ interface Lib {
     act: string;
     at: number;
     items: LibItem[];
+    removed?: RemovalActivity;
 }
 interface AllItems {
     movies?: { status?: string; movie?: SimklEntity }[];
@@ -468,13 +468,23 @@ interface SimklEntity {
     year?: number;
     ids?: { simkl?: number; tmdb?: number | string };
 }
+const removalTypes = ['movies', 'tv_shows', 'anime'] as const;
+type RemovalActivity = Partial<Record<(typeof removalTypes)[number], string>>;
+type Activities = { all?: string } &
+    Partial<Record<(typeof removalTypes)[number], { removed_from_list?: string }>>;
 
 async function library(force: boolean): Promise<Lib> {
     const saved = readJson<Lib | null>(libKey(), null);
-    const act = await api<{ all?: string } | null>('GET', '/sync/activities').catch(() => null);
+    const act = await api<Activities | null>('GET', '/sync/activities').catch(() => null);
     const stamp = act?.all ?? '';
-    if (saved && !force && stamp && saved.act === stamp) return saved;
+    if (saved && !force && stamp && saved.act === stamp && saved.removed) return saved;
     const all = (await api<AllItems | null>('GET', '/sync/all-items/')) ?? {};
+    const removed: RemovalActivity = {};
+    for (const type of removalTypes) {
+        const bucket = act?.[type];
+        if (bucket && typeof bucket === 'object')
+            removed[type] = typeof bucket.removed_from_list === 'string' ? bucket.removed_from_list : '';
+    }
     const items: LibItem[] = [];
     const push = (k: 'movie' | 'show', status: string | undefined, e?: SimklEntity) => {
         if (!e?.ids?.simkl) return;
@@ -490,7 +500,7 @@ async function library(force: boolean): Promise<Lib> {
     for (const m of all.movies ?? []) push('movie', m.status, m.movie);
     for (const s of all.shows ?? []) push('show', s.status, s.show);
     for (const s of all.anime ?? []) push('show', s.status, s.show);
-    const lib = { act: stamp, at: Date.now(), items };
+    const lib = { act: stamp, at: Date.now(), items, removed };
     writeJson(libKey(), lib);
     return lib;
 }
@@ -606,11 +616,13 @@ export function setSimklFavRemover(fn: SimklFavRemover): void {
 }
 /** Estado de cada título en Simkl la última vez (para ver qué ha cambiado allí). */
 const stKey = () => `zenit.simkl.st:${syncUser()}`;
+const removedActivityKey = () => `zenit.simkl.removed:${syncUser()}`;
 /** Favoritos quitados en Zenit ya tratados (id → hora). */
 const unfKey = () => `zenit.simkl.unf:${syncUser()}`;
 /** Título de cada favorito (al quitarlo, el documento ya no lo trae). */
 const fmKey = () => `zenit.simkl.fm:${syncUser()}`;
 const ACTIVE = new Set(['plantowatch', 'watching', 'hold']);
+const INACTIVE = new Set(['completed', 'dropped']);
 /** Lo que se pasa a favoritos: Pendientes y lo que estás viendo. */
 const NOW = new Set(['plantowatch', 'watching']);
 
@@ -631,6 +643,34 @@ function videoPlaying(): boolean {
     } catch {
         return false;
     }
+}
+
+/** Confirma las bajas de Simkl con la lista de identificadores. */
+async function confirmedMissing(ids: string[], activity?: RemovalActivity): Promise<Set<number>> {
+    const key = removedActivityKey();
+    const previous = readJson<RemovalActivity>(key, {});
+    const changed = removalTypes.some((type) => {
+        const value = activity?.[type];
+        return !!value && previous[type] !== undefined && value !== previous[type];
+    });
+    if (!changed || !ids.length) {
+        writeJson(key, { ...previous, ...activity });
+        return new Set();
+    }
+    const inventory = await api<AllItems | null>('GET', '/sync/all-items?extended=simkl_ids_only');
+    // Si la respuesta está incompleta, conserva el último estado conocido.
+    if (!Array.isArray(inventory?.movies) || !Array.isArray(inventory.shows) || !Array.isArray(inventory.anime))
+        return new Set();
+    const current = [
+        ...inventory.movies.map((entry) => Number(entry?.movie?.ids?.simkl)),
+        ...inventory.shows.map((entry) => Number(entry?.show?.ids?.simkl)),
+        ...inventory.anime.map((entry) => Number(entry?.show?.ids?.simkl)),
+    ];
+    if (current.length >= 60_000 || current.some((id) => !Number.isSafeInteger(id) || id <= 0))
+        return new Set();
+    const present = new Set(current);
+    writeJson(key, { ...previous, ...activity });
+    return new Set(ids.map(Number).filter((id) => !present.has(id)));
 }
 
 async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Promise<Set<number>> {
@@ -661,12 +701,15 @@ async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Pro
         for (const [s, st] of Object.entries(now))
             if (ACTIVE.has(st) && !ACTIVE.has(prev[s] ?? '')) back.add(Number(s));
     // Simkl → Zenit: lo que deja de estar activo allí.
+    const previousStatuses = prev ?? {};
+    const missing = Object.keys(previousStatuses).filter(
+        (s) => ACTIVE.has(previousStatuses[s]) && !now[s]
+    );
+    const confirmed = await confirmedMissing(missing, lib.removed);
     if (prev && removeFav) {
-        const gone = new Set(
-            Object.keys(prev)
-                .filter((s) => ACTIVE.has(prev[s]) && !ACTIVE.has(now[s] ?? ''))
-                .map(Number)
-        );
+        const gone = new Set(confirmed);
+        for (const [id, status] of Object.entries(prev))
+            if (ACTIVE.has(status) && INACTIVE.has(now[id])) gone.add(Number(id));
         if (gone.size)
             for (const [id, f] of entries) {
                 if (!f.on) continue;
@@ -696,6 +739,7 @@ async function mirror(doc: SimklDoc, lib: Lib, fav: Record<string, number>): Pro
         writeJson(libKey(), { ...lib, act: '' });
     }
     writeJson(unfKey(), unf);
+    for (const s of missing) if (!confirmed.has(Number(s))) now[s] = previousStatuses[s];
     writeJson(stKey(), now);
     // Solo se guardan los que siguen siendo favoritos o se han quitado hace poco.
     for (const id of Object.keys(known)) if (!(id in (doc.favorites ?? {}))) delete known[id];

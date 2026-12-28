@@ -86,6 +86,8 @@ Java de la tele: copiar a un proyecto Android ya generado y
 
 ### Probar sin aparatos
 
+Para comprobar la continuidad de favoritos, usa perfiles ficticios. El iPhone y Android solo publican bajas locales registradas al quitar un favorito o confirmadas por Simkl. Una lectura parcial se reconcilia con el estado del perfil. En Simkl, una fila ausente requiere un cambio en `removed_from_list` y una consulta válida de identificadores. Si falta confirmación, se conserva el último estado conocido. En la tele, Inicio consulta en serie hasta 12 fichas recientes con el límite de tiempo existente y deja de pedirlas al llenar las ocho tarjetas de «Seguir viendo».
+
 - Servidor Xtream de pruebas: `PORT=43331 npx tsx --tsconfig tsconfig.base.json apps/xtream-mock-server/src/main.ts`
   (usuario `user`, contraseña `pass`).
 - Panel local: `npx wrangler pages dev --port 8788` en la carpeta del panel (con `.dev.vars`).

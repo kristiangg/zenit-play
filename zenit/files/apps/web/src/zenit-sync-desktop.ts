@@ -114,6 +114,17 @@ const SYNC_EVERY = 15 * 60 * 1000;
 const tvId = (kind: string, id: string | number) =>
     JSON.stringify(['zenit', 'xtream', kind, String(id)]);
 
+type FavoriteMarks = Record<string, Pick<FavMark, 'on' | 'at'>>;
+const favoriteMetaKey = (owner: string) => `zenit.dsync.fav:${owner}`;
+
+function markPhoneFavoriteRemoved(owner: string, ids: string[]): void {
+    if (!ids.length) return;
+    const key = favoriteMetaKey(owner);
+    const marks = readJson<FavoriteMarks>(key, {});
+    for (const id of ids) marks[id] = { on: false, at: Math.max(Date.now(), (marks[id]?.at ?? 0) + 1) };
+    writeJson(key, marks);
+}
+
 const newer = (a?: Progress, b?: Progress): boolean => {
     if (!a) return false;
     if (!b) return true;
@@ -282,22 +293,24 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
 }> {
     // Cada perfil tiene lo suyo (zenit-profiles.ts): «usuario» o «usuario~perfil».
     const k = syncUser();
-    const favMetaKey = `zenit.dsync.fav:${k}`;
+    const favMetaKey = favoriteMetaKey(k);
     const posMetaKey = `zenit.dsync.pos:${k}`;
-    const firstRun = localStorage.getItem(favMetaKey) === null;
-    const favMeta = readJson<Record<string, { on: boolean; at: number }>>(favMetaKey, {});
-    const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
-    const now = Date.now();
-
     const favorites = ((await api.dbGetFavorites(pid)) ?? []).filter((f) =>
         ['live', 'movie', 'series'].includes(f.type)
     );
+    const firstRun = localStorage.getItem(favMetaKey) === null;
+    const favMeta = readJson<FavoriteMarks>(favMetaKey, {});
+    const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
+    const now = Date.now();
+
     const favIds = new Set<string>();
     const doc = empty();
     for (const f of favorites) {
         const id = tvId(f.type, f.xtream_id);
         favIds.add(id);
-        if (!favMeta[id]?.on) favMeta[id] = { on: true, at: firstRun ? 1 : now };
+        const previous = favMeta[id];
+        if (!previous?.on)
+            favMeta[id] = { on: true, at: firstRun ? 1 : Math.max(now, (previous?.at ?? 0) + 1) };
         doc.favorites[id] = {
             ...favMeta[id],
             media: {
@@ -312,7 +325,9 @@ async function localDoc(api: DesktopDb, pid: string): Promise<{
         };
     }
     for (const [id, mark] of Object.entries(favMeta)) {
-        if (mark.on && !favIds.has(id)) favMeta[id] = { on: false, at: now };
+        // En el móvil una lectura parcial no prueba que el usuario
+        // haya quitado nada. Las bajas se apuntan en la propia acción.
+        if (!api.zenitNames && mark.on && !favIds.has(id)) favMeta[id] = { on: false, at: now };
         if (!favMeta[id].on) doc.favorites[id] = { on: false, at: favMeta[id].at };
     }
     writeJson(favMetaKey, favMeta);
@@ -460,12 +475,16 @@ async function applyToDesktop(
 ): Promise<void> {
     const k = syncUser();
     api.zenitNames?.(namesOf(merged));
-    const favMeta: Record<string, { on: boolean; at: number }> = {};
+    const favMeta: FavoriteMarks = {};
+    const key = favoriteMetaKey(k);
+    const before = api.zenitNames ? readJson<FavoriteMarks>(key, {}) : undefined;
     const byId = new Map(local.favorites.map((f) => [tvId(f.type, f.xtream_id), f]));
     for (const [id, mark] of Object.entries(merged.favorites)) {
         const [, , kind, raw] = JSON.parse(id) as string[];
         if (!['live', 'movie', 'series'].includes(kind)) continue;
         const have = byId.get(id);
+        const pending = before?.[id];
+        if (pending && !pending.on && pending.at > mark.at) continue;
         let ok = true;
         if (mark.on && !have) {
             ok = false;
@@ -484,7 +503,16 @@ async function applyToDesktop(
         // Lo que no se ha podido aplicar aquí no se apunta: así no se "deshace" en los demás.
         if (ok) favMeta[id] = { on: mark.on, at: mark.at };
     }
-    writeJson(`zenit.dsync.fav:${k}`, favMeta);
+    // Conserva una baja hecha mientras se aplicaban los cambios del panel.
+    if (before) {
+        const latest = readJson<FavoriteMarks>(key, {});
+        for (const [id, mark] of Object.entries(latest)) {
+            const applied = merged.favorites[id];
+            if (!mark.on && (mark.at > (applied?.at ?? 0) || mark.at > (before[id]?.at ?? 0)))
+                favMeta[id] = mark;
+        }
+    }
+    writeJson(key, favMeta);
 
     const posMetaKey = `zenit.dsync.pos:${k}`;
     const posMeta = readJson<Record<string, PosMeta>>(posMetaKey, {});
@@ -801,6 +829,16 @@ function refreshViews(): void {
 /** Mac y Windows: al abrir, cada 5 minutos y al volver a la ventana. */
 export function installDesktopSync(): void {
     if (!zenitSyncs()) return;
+    if (isZenitPhone())
+        window.addEventListener('zenit-phone-favorites-removed', (event) => {
+            const detail = (event as CustomEvent<{ playlistId: string; keys: (string | number)[] }>).detail;
+            if (!detail || detail.playlistId !== playlistId() || !user() || wiping) return;
+            const ids = detail.keys.flatMap((key) => {
+                const match = /^(live|movie|series):(\d+)$/.exec(String(key));
+                return match ? [tvId(match[1], match[2])] : [];
+            });
+            markPhoneFavoriteRemoved(syncUser(), ids);
+        });
     // Espera a que se elija perfil («¿Quién está viendo?», zenit-profiles-desktop.ts).
     const first = () =>
         (window as unknown as { __zenitPicking?: boolean }).__zenitPicking
@@ -835,13 +873,16 @@ export function installDesktopSync(): void {
     setSimklFavRemover(async (id) => {
         const api = db();
         const pid = playlistId();
+        const owner = syncUser();
         if (!api?.dbGetFavorites || !pid) return false;
         const [, , kind, raw] = JSON.parse(id) as string[];
         const row = ((await api.dbGetFavorites(pid).catch(() => [])) ?? []).find(
             (f) => f.type === kind && String(f.xtream_id) === String(raw)
         );
-        if (!row) return false;
+        if (!row || owner !== syncUser() || pid !== playlistId()) return false;
         await api.dbRemoveFavorite({ favoriteId: row.favorite_id }, pid);
+        if (api.zenitNames && owner === syncUser() && pid === playlistId())
+            markPhoneFavoriteRemoved(owner, [id]);
         return true;
     });
     // Simkl: sus «Pendientes» que estén en la lista pasan a favoritos.

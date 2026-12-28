@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
+- Los favoritos se conservan si el móvil, el iPhone o Simkl los cargan de forma incompleta.
+- [tele] «Seguir viendo» busca más series cuando todavía quedan huecos en la fila.
 - [tele] Las categorías de Películas y Series aparecen a la izquierda, junto a las carátulas.
 - Películas y Series vuelven a ordenarse por «Añadidos recientemente» al entrar de nuevo.
 - En Ajustes puedes cambiar el orden de las secciones de Inicio. En la tele también puedes elegir cuáles quieres mostrar.

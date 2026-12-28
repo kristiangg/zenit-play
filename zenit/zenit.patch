@@ -9033,6 +9033,81 @@ index 033a6bf..48a0161 100644
 -        }
      }
  </section>
+diff --git a/libs/portal/xtream/data-access/src/lib/data-sources/pwa-favorite-write.ts b/libs/portal/xtream/data-access/src/lib/data-sources/pwa-favorite-write.ts
+--- a/libs/portal/xtream/data-access/src/lib/data-sources/pwa-favorite-write.ts
++++ b/libs/portal/xtream/data-access/src/lib/data-sources/pwa-favorite-write.ts
+@@ -25,13 +25,16 @@
+         throw new Error(XTREAM_FAVORITE_IDENTITY_CONFLICT);
+
+     const allFavorites = storage.getFavoritesFromStorage();
+-    if (allFavorites[playlistId]) {
+-        const matchingKeys = matchingKeysFor(allFavorites[playlistId]);
+-        allFavorites[playlistId] = allFavorites[playlistId].filter(
+-            (id) => !matchingKeys.has(id)
+-        );
++    const previous = allFavorites[playlistId] ?? [];
++    const matchingKeys = matchingKeysFor(previous);
++    if (allFavorites[playlistId])
++        allFavorites[playlistId] = previous.filter((id) => !matchingKeys.has(id));
++    storage.saveFavoritesToStorage(allFavorites);
++    if (previous.some((id) => matchingKeys.has(id)) && typeof window !== 'undefined') {
++        window.dispatchEvent(new CustomEvent('zenit-phone-favorites-removed', {
++            detail: { playlistId, keys: [key] },
++        }));
+     }
+-    storage.saveFavoritesToStorage(allFavorites);
+ }
+
+ /** Cold-detail preparation belongs to the explicit action, not app startup. */
+diff --git a/libs/tv/feature/src/use-vod-sequence.ts b/libs/tv/feature/src/use-vod-sequence.ts
+--- a/libs/tv/feature/src/use-vod-sequence.ts
++++ b/libs/tv/feature/src/use-vod-sequence.ts
+@@ -1,6 +1,7 @@
+ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+ import { findParentSeries } from '@iptvnator/tv/data-access';
+ import {
++    continueWatching,
+     LatestRequest,
+     Media,
+     nextEpisode,
+@@ -8,6 +9,8 @@
+     seriesForEpisode,
+ } from '@iptvnator/tv/util';
+ import type { TvModel } from './use-tv';
++
++const HOME_LOOKUP_LIMIT = 12;
+
+ /** Recent exact parents only. This lane never scans another source on Home. */
+ export function useVodSequence(tv: TvModel) {
+@@ -58,7 +61,7 @@
+                 episode,
+                 parent: seriesForEpisode(episode, parents),
+             });
+-            if (result.size === 3) break;
++            if (result.size === HOME_LOOKUP_LIMIT) break;
+         }
+         return result;
+     }, [
+@@ -115,10 +118,19 @@
+             ([id]) => !cache.current.lists.has(id)
+         );
+         setBusy(!!missing.length);
++        const priority = new Set([...targets.keys()].slice(0, 3));
+         // Sequential loading bounds provider pressure; duplicate parents share one request.
+         void (async () => {
+             for (const [id, target] of missing) {
+                 if (!lane.current.owns(job)) break;
++                // Finished series consume a lookup, but leave a free card.
++                // Keep looking through recent history until the row is full.
++                if (
++                    home &&
++                    !priority.has(id) &&
++                    continueWatching(latest.current.data, 8, cache.current.lists).length >= 8
++                )
++                    break;
+                 const { episode } = target;
+                 try {
+                     let parent = target.parent;
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml
