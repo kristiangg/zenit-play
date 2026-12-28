@@ -4,6 +4,9 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
+- [tele] Las categorías de Películas y Series aparecen a la izquierda, junto a las carátulas.
+- Películas y Series vuelven a ordenarse por «Añadidos recientemente» al entrar de nuevo.
+- En Ajustes puedes subir o bajar las secciones de Inicio de tu perfil y restablecer su orden.
 - 💡 «Recomendaciones para ti» en Inicio, también en la tele, el móvil y el iPhone: películas y series parecidas a lo último que has visto, solo con lo que está en tu lista.
 
 ## Compilación 82

@@ -19,7 +19,8 @@ const TIPS: [string, string][] = [
     ['♥', 'Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).'],
     ['◀', 'Desde el borde izquierdo, ◀ abre el menú. Atrás vuelve a lo anterior.'],
     ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
-    ['▼', 'En Inicio, baja para ver tus canales recientes, tus favoritos y lo último que ha llegado.'],
+    ['▼', 'En Ajustes → Inicio puedes subir o bajar las filas de tu perfil.'],
+    ['▤', 'En Películas o Series, elige una categoría a la izquierda. Al volver a entrar, se muestran primero los títulos añadidos recientemente.'],
     ['+', 'Si tenías una serie al día y sale un capítulo nuevo, vuelve sola a «Seguir viendo» con «Capítulo nuevo».'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
     ...(ZENIT_DOWNLOADS

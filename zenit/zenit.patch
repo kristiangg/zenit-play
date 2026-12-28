@@ -541,7 +541,7 @@ index 7473fc3..1035b67 100644
      private readonly isChoosingFile = signal(false);
      readonly isBusy = computed(
 diff --git a/apps/web/src/app/settings/settings-dashboard-section.component.html b/apps/web/src/app/settings/settings-dashboard-section.component.html
-index 2f64e8b..e650473 100644
+index 2f64e8b..017632a 100644
 --- a/apps/web/src/app/settings/settings-dashboard-section.component.html
 +++ b/apps/web/src/app/settings/settings-dashboard-section.component.html
 @@ -139,27 +139,6 @@
@@ -572,6 +572,39 @@ index 2f64e8b..e650473 100644
              <div class="setting-item" data-setting-id="dashboard-rail-xtream-added">
                  <div class="setting-item__meta">
                      <h4 id="dashboard-rail-xtream-added-label">
+@@ -233,4 +212,32 @@
+             </div>
+         </div>
+     </section>
++    <section class="settings-section" aria-labelledby="zenit-home-order-label">
++        <div class="settings-section__header">
++            <h3 id="zenit-home-order-label">Orden de las secciones de Inicio</h3>
++        </div>
++        <div class="settings-card">
++            @for (id of homeRailOrder(); track id; let first = $first, last = $last) {
++                <div class="setting-item home-order-row">
++                    <span>{{ homeRailLabels[id] }}</span>
++                    <button type="button" mat-stroked-button
++                        [id]="'zenit-home-' + id + '--1'"
++                        [attr.aria-label]="'Subir ' + homeRailLabels[id]"
++                        [attr.aria-disabled]="first" (click)="moveRail(id, -1)">↑</button>
++                    <button type="button" mat-stroked-button
++                        [id]="'zenit-home-' + id + '-1'"
++                        [attr.aria-label]="'Bajar ' + homeRailLabels[id]"
++                        [attr.aria-disabled]="last" (click)="moveRail(id, 1)">↓</button>
++                </div>
++            }
++            <div class="setting-item">
++                <button type="button" mat-stroked-button (click)="restoreOrder()">
++                    Restablecer el orden
++                </button>
++            </div>
++            @if (orderError()) {
++                <p class="setting-item" role="alert">No se ha podido guardar el orden.</p>
++            }
++        </div>
++    </section>
+ </section>
 diff --git a/apps/web/src/app/settings/settings-options.ts b/apps/web/src/app/settings/settings-options.ts
 index c29fb24..94ef940 100644
 --- a/apps/web/src/app/settings/settings-options.ts
@@ -3379,12 +3412,13 @@ index 272bdb4..fa588d8 100644
                          {current?.kind !== 'live' ? (
                              <label class="seek">
 diff --git a/libs/tv/feature/src/navigation.ts b/libs/tv/feature/src/navigation.ts
-index d480260..a174ae3 100644
+index d480260..61ec6ec 100644
 --- a/libs/tv/feature/src/navigation.ts
 +++ b/libs/tv/feature/src/navigation.ts
 @@ -1,7 +1,9 @@
+-import type { Kind, Media } from '@iptvnator/tv/util';
 +import { ZENIT_DOWNLOADS } from '@iptvnator/shared/interfaces';
- import type { Kind, Media } from '@iptvnator/tv/util';
++import type { CatalogSort, Kind, Media } from '@iptvnator/tv/util';
  export type View =
      | 'home'
      | 'live'
@@ -3392,7 +3426,7 @@ index d480260..a174ae3 100644
      | 'movies'
      | 'series'
      | 'favorites'
-@@ -9,23 +11,31 @@ export type View =
+@@ -9,29 +11,38 @@ export type View =
      | 'search'
      | 'sources'
      | 'settings'
@@ -3426,6 +3460,13 @@ index d480260..a174ae3 100644
  export interface Route {
      view: View;
      kind: Kind;
+     category: string;
+     page: number;
+     query: string;
++    catalogSort?: CatalogSort;
+     item?: Media;
+     person?: { tmdbId: number; name: string; sourceId: string };
+ }
 diff --git a/libs/tv/feature/src/page-header.tsx b/libs/tv/feature/src/page-header.tsx
 index ed1807d..6a88f3a 100644
 --- a/libs/tv/feature/src/page-header.tsx
@@ -3493,10 +3534,12 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
-index 9549f9f..1f7811a 100644
+index 9549f9f..b346c74 100644
 --- a/libs/tv/feature/src/screens.tsx
 +++ b/libs/tv/feature/src/screens.tsx
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,9 @@
++import type { HomeRail } from '@iptvnator/shared/interfaces';
++import { useHomeRails } from './zenit-home-settings';
  import { RecentChannels } from './recent-channels';
 +import { newEpisodeSeries } from './zenit-new-episodes';
 +import { useZenitRecommended } from './zenit-recommended';
@@ -3504,64 +3547,178 @@ index 9549f9f..1f7811a 100644
  import type { HomeFeature } from './use-home-feature';
  import { storedMediaPoster } from '@iptvnator/tv/data-access';
  import { CatalogOrder, CatalogSortNotice } from './catalog-order';
-@@ -32,10 +35,14 @@ export function Home({
+@@ -32,49 +37,72 @@ export function Home({
          tv.data.sources.find((s) => s.id === item.sourceId)?.name ??
          'Source unavailable';
      const history = feature.history;
++    const order = useHomeRails();
 +    const recommended = useZenitRecommended(tv);
 +    const trending = useZenitTrending(tv);
      const catalogSource =
          tv.data.sources.find((s) => s.id === tv.data.activeId)?.name ??
          'Selected source';
-     const rails: [string, string, Media[]][] = [
+-    const rails: [string, string, Media[]][] = [
++    const favorites = tv.favoriteItems();
++    const rails = new Map<HomeRail, [string, Media[]]>([
 +        // Zenit Play: series de tus favoritos con capítulos nuevos.
-+        ['new-episodes', 'Nuevos capítulos en tus series', newEpisodeSeries(tv.favoriteItems())],
++        ['new-episodes', ['Nuevos capítulos en tus series', newEpisodeSeries(favorites)]],
          [
              'favorite-channels',
-             'Favorite channels',
-@@ -59,16 +66,21 @@ export function Home({
-                 .slice(-12)
-                 .reverse(),
+-            'Favorite channels',
+-            tv.favoriteItems()
+-                .filter((m) => m.kind === 'live')
+-                .slice(0, 8),
++            [
++                'Favorite channels',
++                favorites
++                    .filter((m) => m.kind === 'live')
++                    .slice(0, 8),
++            ],
+         ],
+         [
+             'saved-movies',
+-            'Saved films',
+-            tv.favoriteItems()
+-                .filter((m) => m.kind === 'movie')
+-                .slice(-12)
+-                .reverse(),
++            [
++                'Saved films',
++                favorites
++                    .filter((m) => m.kind === 'movie')
++                    .slice(-12)
++                    .reverse(),
++            ],
+         ],
+         [
+             'saved-series',
+-            'Saved series',
+-            tv.favoriteItems()
+-                .filter((m) => m.kind === 'series' || m.kind === 'episode')
+-                .slice(-12)
+-                .reverse(),
++            [
++                'Saved series',
++                favorites
++                    .filter((m) => m.kind === 'series' || m.kind === 'episode')
++                    .slice(-12)
++                    .reverse(),
++            ],
          ],
 +        // Zenit Play: lo último que ha llegado a tu lista.
          [
              'catalog-movies',
 -            `Films · ${catalogSource}`,
-+            'Películas recién añadidas',
-             tv.home.filter((m) => m.kind === 'movie'),
+-            tv.home.filter((m) => m.kind === 'movie'),
++            [
++                'Películas recién añadidas',
++                tv.home.filter((m) => m.kind === 'movie'),
++            ],
          ],
          [
              'catalog-series',
 -            `Series · ${catalogSource}`,
-+            'Series con novedades',
-             tv.home.filter((m) => m.kind === 'series'),
+-            tv.home.filter((m) => m.kind === 'series'),
++            [
++                'Series con novedades',
++                tv.home.filter((m) => m.kind === 'series'),
++            ],
          ],
 +        // Zenit Play: según lo último que ha visto este perfil.
-+        ['recommended', 'Recomendaciones para ti', recommended],
++        ['recommended', ['Recomendaciones para ti', recommended]],
 +        // Zenit Play: lo más visto de la semana que esté en tu lista.
-+        ['trending', 'Tendencias de la semana', trending],
++        ['trending', ['Tendencias de la semana', trending]],
          [
              'catalog-live',
-             `On television · ${catalogSource}`,
-@@ -90,7 +102,7 @@ export function Home({
+-            `On television · ${catalogSource}`,
+-            tv.home.filter((m) => m.kind === 'live'),
++            [
++                `On television · ${catalogSource}`,
++                tv.home.filter((m) => m.kind === 'live'),
++            ],
+         ],
+-    ];
++    ]);
+     return (
+         <>
+             <Hero
+@@ -89,28 +117,31 @@ export function Home({
+                 detailsBusy={detailsBusy}
                  compact={tv.data.layout === 'shelf'}
              />
-             {history.length ? (
+-            {history.length ? (
 -                <section>
-+                <section data-rail="continue">
-                     <h2>Continue watching</h2>
-                     <HorizontalRail label="Continue watching">
-                         <div class="rail" data-tv-horizontal>
-@@ -110,7 +122,7 @@ export function Home({
-             {rails
-                 .filter(([, , list]) => list.length)
-                 .map(([railId, title, list]) => (
+-                    <h2>Continue watching</h2>
+-                    <HorizontalRail label="Continue watching">
+-                        <div class="rail" data-tv-horizontal>
+-                            {history.map((p) => (
+-                                <ViewingCard
+-                                    key={p.item.id}
+-                                    tv={tv}
+-                                    progress={p}
+-                                    actions={actions}
+-                                />
+-                            ))}
+-                        </div>
+-                    </HorizontalRail>
+-                </section>
+-            ) : null}
+-            <RecentChannels data={tv.data} play={actions.play} />
+-            {rails
+-                .filter(([, , list]) => list.length)
+-                .map(([railId, title, list]) => (
 -                    <section key={railId}>
++            {order.map((railId) => {
++                if (railId === 'continue') return history.length ? (
++                    <section key={railId} data-rail="continue">
++                        <h2>Continue watching</h2>
++                        <HorizontalRail label="Continue watching">
++                            <div class="rail" data-tv-horizontal>
++                                {history.map((p) => (
++                                    <ViewingCard
++                                        key={p.item.id}
++                                        tv={tv}
++                                        progress={p}
++                                        actions={actions}
++                                    />
++                                ))}
++                            </div>
++                        </HorizontalRail>
++                    </section>
++                ) : null;
++                if (railId === 'recent-channels')
++                    return <RecentChannels key={railId} data={tv.data} play={actions.play} />;
++                const rail = rails.get(railId);
++                if (!rail?.[1].length) return null;
++                const [title, list] = rail;
++                return (
 +                    <section key={railId} data-rail={railId}>
                          <h2>{title}</h2>
                          <HorizontalRail label={title}>
                              <div class="rail" data-tv-horizontal>
-@@ -168,7 +180,7 @@ export function Home({
+@@ -133,7 +164,7 @@ export function Home({
+                                                 ),
+                                                 [
+                                                     ...tv.home,
+-                                                    ...tv.favoriteItems(),
++                                                    ...favorites,
+                                                 ]
+                                             ),
+                                         }}
+@@ -144,9 +175,10 @@ export function Home({
+                             </div>
+                         </HorizontalRail>
+                     </section>
+-                ))}
++                );
++            })}
+             {!history.length &&
+-            !tv.favoriteItems().length &&
++            !favorites.length &&
+             !tv.home.length &&
+             !tv.busy ? (
+                 <Empty>
+@@ -168,7 +200,7 @@ export function Home({
                              <h2>Your screen, your sources.</h2>
                              <button
                                  class="primary"
@@ -3570,11 +3727,125 @@ index 9549f9f..1f7811a 100644
                              >
                                  Add your first source
                              </button>
+@@ -182,8 +214,18 @@ export function Home({
+ export function CatalogScreen({ tv }: { tv: TvModel }) {
+     const r = tv.route;
+     const list = tv.catalog.items;
++    const sidebar = r.view === 'movies' || r.view === 'series';
++    const categories = [
++        { value: '', label: 'All categories' },
++        ...tv.catalog.categories.map((c) => ({ value: c.id, label: c.name })),
++    ];
++    function selectCategory(category: string) {
++        if (category === r.category) return;
++        tv.setRoute({ ...r, category, page: 0 });
++        document.querySelector('main')?.scrollTo(0, 0);
++    }
+     return (
+-        <>
++        <div class={sidebar ? 'zenit-catalog' : undefined}>
+             <div class="catalog-filters">
+                 <label>
+                     Search this source
+@@ -217,50 +259,62 @@ export function CatalogScreen({ tv }: { tv: TvModel }) {
+                                     kind: value as typeof r.kind,
+                                     page: 0,
+                                     category: '',
++                                    catalogSort: undefined,
+                                 })
+                             }
+                         />
+                     </label>
+                 ) : null}
+-                <label>
++                <label class={sidebar ? 'zenit-catalog-compact' : undefined}>
+                     Category
+                     <TvSelect
+                         label="Category"
+                         value={r.category}
+-                        options={[
+-                            { value: '', label: 'All categories' },
+-                            ...tv.catalog.categories.map((c) => ({
+-                                value: c.id,
+-                                label: c.name,
+-                            })),
+-                        ]}
+-                        onChange={(value) =>
+-                            tv.setRoute({ ...r, category: value, page: 0 })
+-                        }
++                        options={categories}
++                        onChange={selectCategory}
+                     />
+                 </label>
+                 {r.kind === 'movie' || r.kind === 'series' ? (
+-                    <CatalogOrder tv={tv} kind={r.kind} />
++                    <CatalogOrder tv={tv} />
+                 ) : null}
+             </div>
+-            <CatalogSortNotice tv={tv} />
+-            <VirtualCollection
+-                key={tv.catalogKey}
+-                layout={r.kind === 'live' ? 'stations' : 'posters'}
+-                items={list}
+-                more={tv.hasMore}
+-                busy={tv.catalogBusy}
+-                error={tv.catalogError}
+-                loadMore={tv.loadMore}
+-                restoreKey={tv.restoreKey}
+-                restoreScroll={tv.restoreScroll}
+-                render={(item) => <Poster item={item} open={tv.open} />}
+-            />
+-            {!tv.busy && !list.length ? (
+-                <Empty>
+-                    No titles in this category. Try another category or search.
+-                </Empty>
+-            ) : null}
+-        </>
++            <div class={sidebar ? 'zenit-catalog-layout' : undefined}>
++                {sidebar ? (
++                    <aside class="zenit-catalog-sidebar" aria-label="Categorías">
++                        <h2>Categorías</h2>
++                        <div class="zenit-catalog-folders">
++                            {categories.map(({ value, label }) => (
++                                <button
++                                    key={value}
++                                    data-focus={JSON.stringify(['catalog-category', r.kind, value])}
++                                    aria-pressed={r.category === value}
++                                    onClick={() => selectCategory(value)}
++                                >{label}</button>
++                            ))}
++                        </div>
++                    </aside>
++                ) : null}
++                <div class="zenit-catalog-results">
++                    <CatalogSortNotice tv={tv} />
++                    <VirtualCollection
++                        key={tv.catalogKey}
++                        layout={r.kind === 'live' ? 'stations' : 'posters'}
++                        items={list}
++                        more={tv.hasMore}
++                        busy={tv.catalogBusy}
++                        error={tv.catalogError}
++                        loadMore={tv.loadMore}
++                        restoreKey={tv.restoreKey}
++                        restoreScroll={tv.restoreScroll}
++                        render={(item) => <Poster item={item} open={tv.open} />}
++                    />
++                    {!tv.busy && !list.length ? (
++                        <Empty>
++                            No titles in this category. Try another category or search.
++                        </Empty>
++                    ) : null}
++                </div>
++            </div>
++        </div>
+     );
+ }
 diff --git a/libs/tv/feature/src/settings-navigation.ts b/libs/tv/feature/src/settings-navigation.ts
-index 984ca05..17fb768 100644
+index 984ca05..9889db6 100644
 --- a/libs/tv/feature/src/settings-navigation.ts
 +++ b/libs/tv/feature/src/settings-navigation.ts
-@@ -4,11 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+@@ -4,11 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
  import type { JSX } from 'preact';
  
  export const settingsCategories = [
@@ -3584,13 +3855,14 @@ index 984ca05..17fb768 100644
 +    ['guide', 'Cómo funciona', 'Guía rápida y en el móvil'],
      ['appearance', 'Appearance', 'Home composition'],
      ['epg', 'Programme guide', 'Provider schedules'],
++    ['home-order', 'Inicio', 'Orden de las secciones'],
      ['playback', 'Playback', 'Autoplay next episode'],
 +    ['subtitles', 'Audio y subtítulos', 'Idioma, tamaño y color'],
 +    ['organize', 'Organizar y control parental', 'Ocultar, PIN y Mis categorías'],
      ['metadata', 'Metadata · TMDB', 'Artwork & descriptions'],
      ['remote', 'Your remote', 'Buttons & navigation'],
      ['diagnostics', 'Diagnostics', 'Activity log'],
-@@ -118,7 +120,13 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -118,7 +121,13 @@ export function useSettingsNavigation(memory: SettingsMemory) {
          ) {
              event.preventDefault();
              event.stopPropagation();
@@ -3605,7 +3877,7 @@ index 984ca05..17fb768 100644
          } else if (
              inPanel &&
              key === 'Enter' &&
-@@ -143,7 +151,17 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -143,7 +152,17 @@ export function useSettingsNavigation(memory: SettingsMemory) {
              event.stopPropagation();
              const candidates = controls();
              const index = candidates.indexOf(target);
@@ -3624,7 +3896,7 @@ index 984ca05..17fb768 100644
              if (next) {
                  next.focus();
                  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-@@ -188,3 +206,41 @@ export function useSettingsNavigation(memory: SettingsMemory) {
+@@ -188,3 +207,41 @@ export function useSettingsNavigation(memory: SettingsMemory) {
      };
      return { root, category, select, onFocus, onKeyDown };
  }
@@ -3667,18 +3939,19 @@ index 984ca05..17fb768 100644
 +    return row[0]?.el;
 +}
 diff --git a/libs/tv/feature/src/settings.tsx b/libs/tv/feature/src/settings.tsx
-index c2c25a8..cff6bfe 100644
+index c2c25a8..e8e4590 100644
 --- a/libs/tv/feature/src/settings.tsx
 +++ b/libs/tv/feature/src/settings.tsx
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  import { useState } from 'preact/hooks';
 +import { ZenitSubtitleSettings } from './zenit-subtitle-settings';
++import { ZenitHomeSettings } from './zenit-home-settings';
 +import { ZenitGuide } from './zenit-guide';
 +import { ZenitOrganize } from './zenit-organize';
  import { LibrarySettings } from './library-settings';
  import { PhoneSetup } from './phone-setup';
  import { BackendConnection } from './backend-connection';
-@@ -108,6 +111,12 @@ export function Settings({
+@@ -108,6 +112,14 @@ export function Settings({
                                  tv={tv}
                                  category="playback"
                              />
@@ -3686,6 +3959,8 @@ index c2c25a8..cff6bfe 100644
 +                            <ZenitSubtitleSettings />
 +                        ) : id === 'guide' ? (
 +                            <ZenitGuide />
++                        ) : id === 'home-order' ? (
++                            <ZenitHomeSettings />
 +                        ) : id === 'organize' ? (
 +                            <ZenitOrganize />
                          ) : id === 'metadata' ? (
@@ -3801,10 +4076,18 @@ index 9923a3c..c709430 100644
                              OK to play · Back to hide
                          </span>
 diff --git a/libs/tv/feature/src/use-content.ts b/libs/tv/feature/src/use-content.ts
-index 746ff61..ace5bf2 100644
+index 746ff61..3fb8bf2 100644
 --- a/libs/tv/feature/src/use-content.ts
 +++ b/libs/tv/feature/src/use-content.ts
-@@ -11,6 +11,7 @@ import { exceedsSizeLimit } from '@iptvnator/tv/data-access';
+@@ -1,7 +1,6 @@
+ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+ import {
+     Kind,
+-    CatalogSortPreferences,
+     LatestRequest,
+     Media,
+     Program,
+@@ -11,6 +10,7 @@ import { exceedsSizeLimit } from '@iptvnator/tv/data-access';
  import { restoreFocus } from '@iptvnator/tv/ui';
  import type { Route } from './navigation';
  import { SIZE_LIMIT_ADVICE, useCatalog } from './use-catalog';
@@ -3812,7 +4095,17 @@ index 746ff61..ace5bf2 100644
  export function useContent(
      route: Route,
      provider: { current?: ProviderClient },
-@@ -90,11 +91,21 @@ export function useContent(
+@@ -21,8 +21,7 @@ export function useContent(
+     setError: (message: string, retryable?: boolean) => void,
+     pendingFocus: { current: string },
+     sourceId: string,
+-    pendingScroll: { current?: number },
+-    sorts: CatalogSortPreferences
++    pendingScroll: { current?: number }
+ ) {
+     const key = JSON.stringify([
+         sourceId,
+@@ -90,11 +89,21 @@ export function useContent(
          const load = async () => {
              if (route.view === 'home') {
                  const failures: unknown[] = [];
@@ -3835,7 +4128,7 @@ index 746ff61..ace5bf2 100644
                              .catch((error: unknown) => {
                                  failures.push(error);
                                  return [];
-@@ -129,6 +140,7 @@ export function useContent(
+@@ -129,6 +138,7 @@ export function useContent(
              } else if (route.view === 'detail' && route.item) {
                  const detail = await client.details(route.item, job.signal);
                  if (lane.owns(job)) setSelected(detail);
@@ -3843,7 +4136,7 @@ index 746ff61..ace5bf2 100644
                  if (detail.kind === 'series') {
                      const items = await client.episodes(detail, job.signal);
                      if (lane.owns(job)) setEpisodes(items);
-@@ -198,10 +210,18 @@ export function useContent(
+@@ -198,14 +208,22 @@ export function useContent(
              lane.cancel();
          };
      }, [selected?.id, epgEnabled, ready]);
@@ -3863,6 +4156,11 @@ index 746ff61..ace5bf2 100644
          sourceId,
          finishFocus,
          route.kind === 'movie' || route.kind === 'series'
+-            ? sorts[route.kind]
++            ? route.catalogSort ?? 'recent'
+             : 'provider',
+         setError
+     );
 diff --git a/libs/tv/feature/src/use-favorites-sync.ts b/libs/tv/feature/src/use-favorites-sync.ts
 index 0cb9a58..e4009e5 100644
 --- a/libs/tv/feature/src/use-favorites-sync.ts
@@ -3888,7 +4186,7 @@ index 0cb9a58..e4009e5 100644
          bindings: {
              favorite: async (item: Media) => {
 diff --git a/libs/tv/feature/src/use-tv.ts b/libs/tv/feature/src/use-tv.ts
-index 938e72b..6b421d0 100644
+index 938e72b..296581b 100644
 --- a/libs/tv/feature/src/use-tv.ts
 +++ b/libs/tv/feature/src/use-tv.ts
 @@ -4,7 +4,7 @@ import { useReconnect } from './use-reconnect';
@@ -3900,7 +4198,17 @@ index 938e72b..6b421d0 100644
  import { useRouteHistory, type NavigationOrigin } from './use-route-history';
  import { usePlaybackOrigin, type FailedPlayback } from './use-playback-origin';
  import { useUserData } from './user-data';
-@@ -87,8 +87,8 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -77,8 +77,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+         reportConnection,
+         pendingFocus,
+         data.activeId,
+-        pendingScroll,
+-        data.catalogSort
++        pendingScroll
+     );
+     function retryConnection() {
+         recovery.resetReconnect();
+@@ -87,8 +86,8 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
      useEffect(() => {
          if (!storageReady) return;
          if (!data.sources.length) {
@@ -3911,7 +4219,7 @@ index 938e72b..6b421d0 100644
          } else restoreFocus('nav:home');
      }, [storageReady]);
      const recovery = useReconnect({
-@@ -236,6 +236,47 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -236,6 +235,47 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
              signal?.removeEventListener('abort', cancel);
          }
      }
@@ -3959,7 +4267,7 @@ index 938e72b..6b421d0 100644
      function retryPlayback() {
          if (!ready) return;
          const failed = failedResolution.current;
-@@ -308,7 +349,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -308,7 +348,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
          stop,
          update,
          selected: () => {
@@ -3968,7 +4276,7 @@ index 938e72b..6b421d0 100644
              else if (route.view === 'detail' || route.view === 'person') {
                  navigate(
                      (route.item?.kind ?? route.kind) === 'movie'
-@@ -361,7 +402,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -361,7 +401,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
          restoreScroll: pendingScroll.current,
          backend,
          route,
@@ -3977,7 +4285,7 @@ index 938e72b..6b421d0 100644
          error,
          errorRetry,
          errorRetryLabel,
-@@ -384,6 +425,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
+@@ -384,6 +424,7 @@ export function useTv(video: { current: HTMLVideoElement | null }) {
          open,
          openPerson,
          play,
@@ -6685,10 +6993,22 @@ index 5ccf659..d5510d2 100644
          });
      });
 diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
-index 1677972..8e8348d 100644
+index 1677972..17690cd 100644
 --- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
 +++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.ts
-@@ -19,7 +19,11 @@ import { stalkerFavoriteReference } from '@iptvnator/shared/interfaces/favorites
+@@ -6,7 +6,11 @@ import {
+     inject,
+     untracked,
+ } from '@angular/core';
++import { toSignal } from '@angular/core/rxjs-interop';
++import { fromEvent, map, merge } from 'rxjs';
+ import {
++    HOME_RAILS_CHANGED,
++    readHomeRails,
+     getPlaylistSourceIcon,
+     isStalkerAccountPlaylist,
+     isXtreamAccountPlaylist,
+@@ -19,7 +23,11 @@ import { stalkerFavoriteReference } from '@iptvnator/shared/interfaces/favorites
  import { MatDialog } from '@angular/material/dialog';
  import { NotificationService } from '@iptvnator/services/notifications';
  import { Router } from '@angular/router';
@@ -6701,8 +7021,16 @@ index 1677972..8e8348d 100644
  import { Store } from '@ngrx/store';
  import { TranslatePipe, TranslateService } from '@ngx-translate/core';
  import {
-@@ -143,9 +147,13 @@ export class WorkspaceDashboardRailsComponent {
+@@ -141,11 +149,21 @@ export class WorkspaceDashboardRailsComponent {
+     readonly xtreamPlaylistCount = this.data.xtreamPlaylistCount;
+     readonly isElectron = this.runtime.isElectron;
  
++    readonly homeRailOrder = toSignal(
++        merge(fromEvent(window, HOME_RAILS_CHANGED), fromEvent(window, 'zenit-profiles-changed')).pipe(
++            map(() => readHomeRails('web'))
++        ),
++        { initialValue: readHomeRails('web') }
++    );
      readonly skeletonRails = SKELETON_RAILS;
      readonly liveRailTitleKeyForSource = liveRailTitleKeyForSource;
 -    readonly dashboardRails = computed(() =>
@@ -6718,7 +7046,27 @@ index 1677972..8e8348d 100644
  
      private readonly continueWatchingItems = computed(() =>
          this.data
-@@ -352,7 +360,8 @@ export class WorkspaceDashboardRailsComponent {
+@@ -292,19 +310,6 @@ export class WorkspaceDashboardRailsComponent {
+             .map((item) => this.toRecommendationCard(item));
+     });
+ 
+-    readonly recommendationsRailLabel = computed<string>(() => {
+-        this.languageTick();
+-        const seeds = this.recommendationsService.seedTitles();
+-        // A single contributing seed earns the honest Netflix-style header;
+-        // a mixed rail falls back to the generic one.
+-        return seeds.length === 1
+-            ? this.translate.instant(
+-                  'WORKSPACE.DASHBOARD.TMDB_RECOMMENDED_BECAUSE',
+-                  { title: seeds[0] }
+-              )
+-            : this.t('WORKSPACE.DASHBOARD.TMDB_RECOMMENDED');
+-    });
+-
+     // resolveSourceExpiryBadge reads the wall clock, so a dashboard left
+     // open needs a reactive clock to cross a day-countdown or expiration
+     // boundary. It moves only at those boundaries, not on a polling tick.
+@@ -352,7 +357,8 @@ export class WorkspaceDashboardRailsComponent {
          // populates the rail without a manual dashboard reload. The Xtream
          // recently-added query can be the slowest dashboard worker request on
          // startup, so let favorites claim the worker first.
@@ -6728,7 +7076,7 @@ index 1677972..8e8348d 100644
              if (
                  this.xtreamPlaylistCount() === 0 ||
                  !this.data.globalFavoritesLoaded()
-@@ -360,7 +369,12 @@ export class WorkspaceDashboardRailsComponent {
+@@ -360,7 +366,12 @@ export class WorkspaceDashboardRailsComponent {
                  return;
              }
  
@@ -6742,7 +7090,7 @@ index 1677972..8e8348d 100644
          });
  
          // Reload playback positions when the VOD/series recent set changes.
-@@ -445,6 +459,9 @@ export class WorkspaceDashboardRailsComponent {
+@@ -445,6 +456,9 @@ export class WorkspaceDashboardRailsComponent {
              case 'resume':
                  this.resumeRecentItem(item);
                  break;
@@ -6752,7 +7100,7 @@ index 1677972..8e8348d 100644
              case 'mark-watched':
                  this.runContinueWatchingMutation(() =>
                      this.data.markRecentItemWatched(item)
-@@ -458,6 +475,35 @@ export class WorkspaceDashboardRailsComponent {
+@@ -458,6 +472,35 @@ export class WorkspaceDashboardRailsComponent {
          }
      }
  
@@ -6788,7 +7136,7 @@ index 1677972..8e8348d 100644
      private resumeRecentItem(item: GlobalRecentItem): void {
          const navigation = this.data.getRecentItemResumeNavigation(item);
          if (!navigation) {
-@@ -524,6 +570,7 @@ export class WorkspaceDashboardRailsComponent {
+@@ -524,6 +567,7 @@ export class WorkspaceDashboardRailsComponent {
                            canResume:
                                this.data.getRecentItemResumeNavigation(item) !==
                                null,
@@ -7251,7 +7599,7 @@ index 146cc17..e8ab09d 100644
          actions.push({
              id: 'mark-watched',
 diff --git a/libs/shared/interfaces/src/index.ts b/libs/shared/interfaces/src/index.ts
-index 1c8d663..934426e 100644
+index 1c8d663..0103b00 100644
 --- a/libs/shared/interfaces/src/index.ts
 +++ b/libs/shared/interfaces/src/index.ts
 @@ -97,6 +97,8 @@ export * from './lib/xtream-restore-state.util';
@@ -7263,6 +7611,11 @@ index 1c8d663..934426e 100644
  export * from './lib/xtream-content-stream-fields';
  export * from './lib/xtream-performance-marker.interface';
  export * from './lib/xtream-serie-details.interface';
+@@ -145,3 +147,4 @@ export type {
+ 
+ export * from './lib/m3u-favorite-mutation';
+ export * from './lib/m3u-history-mutation';
++export * from './lib/zenit-home-order';
 diff --git a/apps/electron-backend/src/app/database/operations/title-match.operations.ts b/apps/electron-backend/src/app/database/operations/title-match.operations.ts
 index d4a6b9e..6ce7f25 100644
 --- a/apps/electron-backend/src/app/database/operations/title-match.operations.ts
@@ -7973,6 +8326,712 @@ index 5d00b5c..1e5903e 100644
                  {
                      provide: DashboardDataService,
                      useValue: {
+diff --git a/apps/web/src/app/settings/settings-dashboard-section.component.ts b/apps/web/src/app/settings/settings-dashboard-section.component.ts
+index 173b5fa..c545686 100644
+--- a/apps/web/src/app/settings/settings-dashboard-section.component.ts
++++ b/apps/web/src/app/settings/settings-dashboard-section.component.ts
+@@ -2,10 +2,23 @@ import { CommonModule } from '@angular/common';
+ import {
+     Component,
+     input,
++    signal,
+     ViewEncapsulation,
+     ChangeDetectionStrategy,
+ } from '@angular/core';
++import { toSignal } from '@angular/core/rxjs-interop';
++import { fromEvent, map, merge } from 'rxjs';
++import {
++    defaultHomeRails,
++    HOME_RAIL_LABELS,
++    HOME_RAILS_CHANGED,
++    moveHomeRail,
++    readHomeRails,
++    saveHomeRails,
++    type HomeRail,
++} from '@iptvnator/shared/interfaces';
+ import { FormGroup, ReactiveFormsModule } from '@angular/forms';
++import { MatButtonModule } from '@angular/material/button';
+ import { MatIconModule } from '@angular/material/icon';
+ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+ import { TranslateModule } from '@ngx-translate/core';
+@@ -15,6 +28,7 @@ import { markSectionForCheckOnFormEvents } from './settings-section-form-render'
+     selector: 'app-settings-dashboard-section',
+     imports: [
+         CommonModule,
++        MatButtonModule,
+         MatIconModule,
+         MatSlideToggleModule,
+         ReactiveFormsModule,
+@@ -23,11 +37,43 @@ import { markSectionForCheckOnFormEvents } from './settings-section-form-render'
+     templateUrl: './settings-dashboard-section.component.html',
+     encapsulation: ViewEncapsulation.None,
+     changeDetection: ChangeDetectionStrategy.OnPush,
+-    styles: [':host { display: contents; }'],
++    styles: [
++        ':host { display: contents; }',
++        '.home-order-row { display: flex; align-items: center; gap: 8px; }',
++        '.home-order-row span { flex: 1; }',
++        '.home-order-row button { min-width: 40px; min-height: 40px; padding: 0 8px; }',
++        '.home-order-row button[aria-disabled="true"] { opacity: 0.55; }',
++    ],
+ })
+ export class SettingsDashboardSectionComponent {
+     readonly form = input.required<FormGroup>();
+ 
++    readonly homeRailLabels = HOME_RAIL_LABELS;
++    readonly homeRailOrder = toSignal(
++        merge(fromEvent(window, HOME_RAILS_CHANGED), fromEvent(window, 'zenit-profiles-changed')).pipe(
++            map(() => readHomeRails('web'))
++        ),
++        { initialValue: readHomeRails('web') }
++    );
++    readonly orderError = signal(false);
++
++    moveRail(id: HomeRail, by: -1 | 1): void {
++        const order = readHomeRails('web');
++        const index = order.indexOf(id);
++        if (index < 0 || !order[index + by]) return;
++        const control = `zenit-home-${id}-${by}`;
++        const hadFocus = document.activeElement?.id === control;
++        const saved = saveHomeRails('web', moveHomeRail(order, id, by));
++        this.orderError.set(!saved);
++        if (saved && hadFocus) {
++            requestAnimationFrame(() => document.getElementById(control)?.focus());
++        }
++    }
++
++    restoreOrder(): void {
++        this.orderError.set(!saveHomeRails('web', defaultHomeRails('web')));
++    }
++
+     constructor() {
+         // Parent patches (Discard, backup import) change the form outside
+         // this OnPush section's events.
+diff --git a/libs/portal/catalog/feature/src/lib/category-content-view/category-content-view.component.ts b/libs/portal/catalog/feature/src/lib/category-content-view/category-content-view.component.ts
+index 9933491..5bd7383 100644
+--- a/libs/portal/catalog/feature/src/lib/category-content-view/category-content-view.component.ts
++++ b/libs/portal/catalog/feature/src/lib/category-content-view/category-content-view.component.ts
+@@ -223,6 +223,7 @@ export class CategoryContentViewComponent implements OnInit, OnDestroy {
+     private initializedRoute: {
+         category: { id: string | null };
+         playlistId: string | null;
++        contentType: string | null | undefined;
+         relatedEntry: string | null;
+     } | null = null;
+ 
+@@ -251,9 +252,11 @@ export class CategoryContentViewComponent implements OnInit, OnDestroy {
+             const relatedEntry = fragment?.startsWith(STALKER_SIMILAR_FRAGMENT)
+                 ? fragment
+                 : null;
+-            const sameCategory =
+-                this.initializedRoute?.category === category &&
+-                this.initializedRoute.playlistId === playlistId;
++            const contentType = this.catalog.contentType();
++            const previous = this.initializedRoute;
++            const sameCatalog = previous !== null && previous.playlistId === playlistId &&
++                previous.contentType === contentType;
++            const sameCategory = sameCatalog && previous.category === category;
+             // A related detail can be a new history entry in the same category.
+             if (
+                 sameCategory &&
+@@ -261,13 +264,17 @@ export class CategoryContentViewComponent implements OnInit, OnDestroy {
+             ) {
+                 return;
+             }
+-            this.initializedRoute = { category, playlistId, relatedEntry };
++            this.initializedRoute = { category, playlistId, contentType, relatedEntry };
+             untracked(() => {
+                 this.stalkerHandoff.reset();
+                 if (sameCategory) {
+                     this.catalog.clearSelectedItem();
+                 } else {
+-                    this.catalog.initialize(category.id);
++                    if (sameCatalog && this.catalog.provider === 'xtream') {
++                        this.catalog.initialize(category.id, true);
++                    } else {
++                        this.catalog.initialize(category.id);
++                    }
+                     this.catalog.setSearchQuery?.(this.searchTerm());
+                 }
+                 this.stalkerHandoff.open(
+diff --git a/libs/portal/shared/util/src/lib/portal-catalog-facade.ts b/libs/portal/shared/util/src/lib/portal-catalog-facade.ts
+index 599cd4c..9dd6291 100644
+--- a/libs/portal/shared/util/src/lib/portal-catalog-facade.ts
++++ b/libs/portal/shared/util/src/lib/portal-catalog-facade.ts
+@@ -112,7 +112,7 @@ export interface PortalCatalogFacade<
+     retryWatchFilterPositions?(): void;
+     readonly hideWatched?: PortalCatalogHideWatched;
+ 
+-    initialize(categoryId?: string | null): void;
++    initialize(categoryId?: string | null, preserveSort?: boolean): void;
+     setSearchQuery?(query: string): void;
+     clearSelectedItem(): void;
+     setContentSortMode(mode: PortalCatalogSortMode): void;
+diff --git a/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.spec.ts b/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.spec.ts
+index 596d758..a7286f2 100644
+--- a/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.spec.ts
++++ b/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.spec.ts
+@@ -223,19 +223,23 @@ describe('XtreamCatalogFacadeService', () => {
+         expect(service.appendError()).toBe(false);
+     });
+ 
+-    it('restores saved sort mode, sets the selected category, and refreshes positions on each catalog entry', () => {
++    it('resets stored movie and series sort on entry and refreshes positions across category changes', () => {
+         localStorage.setItem('xtream-category-sort-mode', 'name-asc');
+ 
+         service.initialize('42');
+-        service.initialize('77');
++        expect(service.contentSortMode()).toBe('date-desc');
++        service.setContentSortMode('name-desc');
++        service.initialize('77', true);
+ 
+-        expect(xtreamStore.setContentSortMode).toHaveBeenCalledWith('name-asc');
++        expect(service.contentSortMode()).toBe('name-desc');
+         expect(xtreamStore.setSelectedCategory).toHaveBeenLastCalledWith(77);
+         expect(xtreamStore.loadAllPositions).toHaveBeenCalledTimes(2);
+         expect(xtreamStore.loadAllPositions).toHaveBeenCalledWith('playlist-1');
+ 
+         currentPlaylist.set(PLAYLIST_TWO);
++        contentType.set('series');
+         service.initialize('88');
++        expect(service.contentSortMode()).toBe('date-desc');
+ 
+         expect(xtreamStore.loadAllPositions).toHaveBeenCalledTimes(3);
+         expect(xtreamStore.loadAllPositions).toHaveBeenLastCalledWith(
+@@ -285,14 +289,15 @@ describe('XtreamCatalogFacadeService', () => {
+         expect(xtreamStore.loadAllPositions).not.toHaveBeenCalled();
+     });
+ 
+-    it('persists sort mode changes and delegates them to the store', () => {
++    it('delegates movie sort changes without updating the saved live preference', () => {
++        localStorage.setItem('xtream-category-sort-mode', 'date-asc');
+         service.setContentSortMode('name-desc');
+ 
+         expect(xtreamStore.setContentSortMode).toHaveBeenCalledWith(
+             'name-desc'
+         );
+         expect(localStorage.getItem('xtream-category-sort-mode')).toBe(
+-            'name-desc'
++            'date-asc'
+         );
+     });
+ 
+@@ -318,9 +323,7 @@ describe('XtreamCatalogFacadeService', () => {
+         expect(xtreamStore.setContentSortMode).toHaveBeenCalledWith(
+             'rating-asc'
+         );
+-        expect(localStorage.getItem('xtream-category-sort-mode')).toBe(
+-            'rating-asc'
+-        );
++        expect(localStorage.getItem('xtream-category-sort-mode')).toBeNull();
+     });
+ 
+     it('does not restore saved rating sort modes for live content', () => {
+diff --git a/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.ts b/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.ts
+index 110cf9a..146f3bf 100644
+--- a/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.ts
++++ b/libs/portal/xtream/feature/src/lib/xtream-catalog-facade.service.ts
+@@ -105,10 +105,16 @@ export class XtreamCatalogFacadeService implements PortalCatalogFacade<
+         };
+     });
+ 
+-    initialize(categoryId?: string | null): void {
+-        const savedSortMode = localStorage.getItem(SORT_STORAGE_KEY);
+-        if (isValidSortMode(savedSortMode)) {
+-            this.setContentSortMode(savedSortMode);
++    initialize(categoryId?: string | null, preserveSort = false): void {
++        if (this.supportsRatingSort) {
++            if (!preserveSort) this.xtreamStore.setContentSortMode('date-desc');
++        } else {
++            const savedSortMode = localStorage.getItem(SORT_STORAGE_KEY);
++            if (isValidSortMode(savedSortMode) && !isRatingSortMode(savedSortMode)) {
++                this.setContentSortMode(savedSortMode);
++            } else if (this.xtreamStore.contentSortMode() !== 'date-desc') {
++                this.xtreamStore.setContentSortMode('date-desc');
++            }
+         }
+ 
+         // Every genuine catalog entry (including Back from inline playback)
+@@ -154,7 +160,7 @@ export class XtreamCatalogFacadeService implements PortalCatalogFacade<
+         }
+ 
+         this.xtreamStore.setContentSortMode(mode);
+-        localStorage.setItem(SORT_STORAGE_KEY, mode);
++        if (!this.supportsRatingSort) localStorage.setItem(SORT_STORAGE_KEY, mode);
+     }
+ 
+     setMinRating(value: number | null): void {
+diff --git a/libs/tv/feature/src/catalog-order.tsx b/libs/tv/feature/src/catalog-order.tsx
+index da871b4..84bf02c 100644
+--- a/libs/tv/feature/src/catalog-order.tsx
++++ b/libs/tv/feature/src/catalog-order.tsx
+@@ -1,16 +1,8 @@
+ import { TvSelect } from '@iptvnator/tv/ui';
+-import { useState } from 'preact/hooks';
+ import { normalizeCatalogSort } from '@iptvnator/tv/util';
+ import { TvModel } from './use-tv';
+-export function CatalogOrder({
+-    tv,
+-    kind,
+-}: {
+-    tv: TvModel;
+-    kind: 'movie' | 'series';
+-}) {
+-    const [saving, setSaving] = useState(false);
+-    const sort = tv.data.catalogSort[kind];
++export function CatalogOrder({ tv }: { tv: TvModel }) {
++    const sort = tv.route.catalogSort ?? 'recent';
+     return (
+         <label>
+             Sort by
+@@ -18,30 +10,9 @@ export function CatalogOrder({
+                 label="Sort by"
+                 focusKey="catalog-sort"
+                 value={sort}
+-                disabled={saving}
+-                onChange={async (value, control) => {
+-                    const next = normalizeCatalogSort(value);
+-                    setSaving(true);
+-                    try {
+-                        await tv.update((data) => ({
+-                            ...data,
+-                            catalogSort: { ...data.catalogSort, [kind]: next },
+-                        }));
+-                        document.querySelector('main')?.scrollTo(0, 0);
+-                    } catch {
+-                        tv.setError(
+-                            'Sort order was not saved. Free TV storage and retry.'
+-                        );
+-                    } finally {
+-                        setSaving(false);
+-                        requestAnimationFrame(() => {
+-                            if (
+-                                control.isConnected &&
+-                                document.activeElement === document.body
+-                            )
+-                                control.focus();
+-                        });
+-                    }
++                onChange={(value) => {
++                    tv.setRoute({ ...tv.route, catalogSort: normalizeCatalogSort(value), page: 0 });
++                    document.querySelector('main')?.scrollTo(0, 0);
+                 }}
+                 options={[
+                     { value: 'recent', label: 'Recently added' },
+@@ -56,7 +27,7 @@ export function CatalogSortNotice({ tv }: { tv: TvModel }) {
+     const kind = tv.route.kind;
+     if (
+         (kind !== 'movie' && kind !== 'series') ||
+-        tv.data.catalogSort[kind] !== 'recent'
++        (tv.route.catalogSort ?? 'recent') !== 'recent'
+     )
+         return null;
+     const provider = tv.data.sources.find(
+diff --git a/libs/tv/feature/src/recent-channels.tsx b/libs/tv/feature/src/recent-channels.tsx
+index ad9a8d6..a4b7179 100644
+--- a/libs/tv/feature/src/recent-channels.tsx
++++ b/libs/tv/feature/src/recent-channels.tsx
+@@ -11,7 +11,7 @@ export function RecentChannels({
+     const channels = recentChannels(data);
+     if (!channels.length) return null;
+     return (
+-        <section aria-label="Recent channels">
++        <section data-rail="recent-channels" aria-label="Recent channels">
+             <h2>Recent channels</h2>
+             <HorizontalRail label="Recent channels">
+                 <div class="rail" data-tv-horizontal>
+diff --git a/libs/tv/feature/src/use-catalog.ts b/libs/tv/feature/src/use-catalog.ts
+index 8e92aa0..3f9a230 100644
+--- a/libs/tv/feature/src/use-catalog.ts
++++ b/libs/tv/feature/src/use-catalog.ts
+@@ -6,6 +6,7 @@ import {
+ } from '@iptvnator/tv/data-access';
+ import {
+     Catalog,
++    Category,
+     CatalogSort,
+     ProviderClient,
+     LatestRequest,
+@@ -36,6 +37,10 @@ export function useCatalog(
+         sort,
+         ready,
+     ]);
++    // Las carpetas pertenecen al catálogo completo. Conserva sus botones y el
++    // foco mientras se carga una carpeta, búsqueda u orden de esa misma lista.
++    const categoryScope = JSON.stringify([source, route.kind, ready]);
++    const categories = useRef<{ scope: string; items: Category[] }>();
+     const [state, setState] = useState({
+         key: '',
+         catalog: empty(),
+@@ -59,6 +64,7 @@ export function useCatalog(
+         finishFocus,
+         sort,
+         reportConnection,
++        categoryScope,
+     });
+     latest.current = {
+         key,
+@@ -69,6 +75,7 @@ export function useCatalog(
+         finishFocus,
+         sort,
+         reportConnection,
++        categoryScope,
+     };
+     /** Changes when the whole list behind the shown kind was replaced. */
+     const listRevision = (current: typeof latest.current) =>
+@@ -146,6 +153,7 @@ export function useCatalog(
+                 // The list these rows came from; appends never change it.
+                 revision: used || shown,
+             };
++            categories.current = { scope: current.categoryScope, items: result.categories };
+             snapshot.current = next;
+             setState(next);
+             if (!page) refused.current = false;
+@@ -186,7 +194,12 @@ export function useCatalog(
+         }
+         const initial = {
+             key,
+-            catalog: empty(),
++            catalog: {
++                ...empty(),
++                categories: categories.current?.scope === categoryScope
++                    ? categories.current.items
++                    : [],
++            },
+             busy: true,
+             error: '',
+             more: false,
+@@ -202,7 +215,15 @@ export function useCatalog(
+         };
+     }, [key, active]);
+     return {
+-        catalog: state.key === key ? state.catalog : empty(),
++        catalog:
++            state.key === key
++                ? state.catalog
++                : {
++                      ...empty(),
++                      categories: categories.current?.scope === categoryScope
++                          ? categories.current.items
++                          : [],
++                  },
+         catalogBusy: active && state.busy,
+         catalogError: state.key === key ? state.error : '',
+         hasMore: state.key === key && state.more,
+diff --git a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.html b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.html
+index 033a6bf..48a0161 100644
+--- a/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.html
++++ b/libs/workspace/dashboard/feature/src/lib/rails/workspace-dashboard-rails.component.html
+@@ -23,96 +23,160 @@
+             <lib-dashboard-hero />
+         }
+ 
+-        <!-- Continue watching (movies + series) -->
+-        @if (
+-            dashboardRails().continueWatching &&
+-            continueWatchingCards().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="'WORKSPACE.DASHBOARD.CONTINUE_WATCHING' | translate"
+-                [items]="continueWatchingCards()"
+-                [totalCount]="data.continueWatchingItems().length"
+-                [seeAllLink]="['/workspace/global-recent']"
+-                [seeAllState]="continueWatchingSeeAllState()"
+-                [testId]="'dashboard-continue-watching-rail'"
+-                [reserveMetaLine]="true"
+-                [observeCardsInViewport]="true"
+-                [manageImageFailures]="false"
+-                (visibleCardsChanged)="
+-                    continueWatchingPosters.setVisibleCards($event)
+-                "
+-                (imageFailed)="continueWatchingPosters.markFailed($event)"
+-                (actionSelected)="onContinueWatchingActionSelected($event)"
+-            />
+-        }
+-
+-        <!-- Live favorites: no fallback. Recently watched live gets its own rail. -->
+-        @if (
+-            dashboardRails().liveFavorites &&
+-            !showLiveFavoritesSkeleton() &&
+-            liveFavoriteCardsEnriched().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="liveRailTitleKeyForSource('favorites') | translate"
+-                [items]="liveFavoriteCardsEnriched()"
+-                [totalCount]="data.globalFavoriteLiveItems().length"
+-                [seeAllLink]="['/workspace/global-favorites']"
+-                [seeAllState]="liveSeeAllState"
+-                layout="channel"
+-                [testId]="'dashboard-live-favorites-rail'"
+-                (visibleCardsChanged)="
+-                    liveEpg.setVisibleCards('favorites', $event)
+-                "
+-            />
+-        } @else if (railSkeletons.liveFavorites()) {
+-            <lib-dashboard-rail-skeleton
+-                layout="channel"
+-                testId="dashboard-live-favorites-rail-skeleton"
+-            />
+-        }
+-
+-        @if (
+-            dashboardRails().recentlyWatchedLive &&
+-            recentLiveCardsEnriched().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="liveRailTitleKeyForSource('recent') | translate"
+-                [items]="recentLiveCardsEnriched()"
+-                [totalCount]="data.globalRecentLiveItems().length"
+-                [seeAllLink]="['/workspace/global-recent']"
+-                [seeAllState]="liveSeeAllState"
+-                layout="channel"
+-                [testId]="'dashboard-recent-live-rail'"
+-                (visibleCardsChanged)="
+-                    liveEpg.setVisibleCards('recent', $event)
+-                "
+-            />
+-        }
+-
+-        @if (
+-            dashboardRails().favoriteMoviesAndSeries &&
+-            favoriteMoviesAndSeriesCards().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="
+-                    'WORKSPACE.DASHBOARD.FAVORITE_MOVIES_AND_SERIES' | translate
+-                "
+-                [items]="favoriteMoviesAndSeriesCards()"
+-                [totalCount]="
+-                    data.globalFavoriteItems().length -
+-                    data.globalFavoriteLiveItems().length
+-                "
+-                [seeAllLink]="['/workspace/global-favorites']"
+-                [seeAllState]="favoriteMoviesAndSeriesSeeAllState()"
+-                [testId]="'dashboard-favorite-vod-rail'"
+-            />
+-        }
+-
+-        @if (railSkeletons.recentContent()) {
+-            <lib-dashboard-rail-skeleton
+-                [layout]="recentContentSkeletonLayout()"
+-                testId="dashboard-recent-content-rail-skeleton"
+-            />
++        @for (rail of homeRailOrder(); track rail) {
++            @switch (rail) {
++                @case ('continue') {
++                    <!-- Continue watching (movies + series) -->
++                    @if (
++                        dashboardRails().continueWatching &&
++                        continueWatchingCards().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="'WORKSPACE.DASHBOARD.CONTINUE_WATCHING' | translate"
++                            [items]="continueWatchingCards()"
++                            [totalCount]="data.continueWatchingItems().length"
++                            [seeAllLink]="['/workspace/global-recent']"
++                            [seeAllState]="continueWatchingSeeAllState()"
++                            [testId]="'dashboard-continue-watching-rail'"
++                            [reserveMetaLine]="true"
++                            [observeCardsInViewport]="true"
++                            [manageImageFailures]="false"
++                            (visibleCardsChanged)="
++                                continueWatchingPosters.setVisibleCards($event)
++                            "
++                            (imageFailed)="continueWatchingPosters.markFailed($event)"
++                            (actionSelected)="onContinueWatchingActionSelected($event)"
++                        />
++                    }
++                }
++                @case ('favorite-channels') {
++                    <!-- Live favorites: no fallback. Recently watched live gets its own rail. -->
++                    @if (
++                        dashboardRails().liveFavorites &&
++                        !showLiveFavoritesSkeleton() &&
++                        liveFavoriteCardsEnriched().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="liveRailTitleKeyForSource('favorites') | translate"
++                            [items]="liveFavoriteCardsEnriched()"
++                            [totalCount]="data.globalFavoriteLiveItems().length"
++                            [seeAllLink]="['/workspace/global-favorites']"
++                            [seeAllState]="liveSeeAllState"
++                            layout="channel"
++                            [testId]="'dashboard-live-favorites-rail'"
++                            (visibleCardsChanged)="
++                                liveEpg.setVisibleCards('favorites', $event)
++                            "
++                        />
++                    } @else if (railSkeletons.liveFavorites()) {
++                        <lib-dashboard-rail-skeleton
++                            layout="channel"
++                            testId="dashboard-live-favorites-rail-skeleton"
++                        />
++                    }
++                }
++                @case ('recent-channels') {
++                    @if (
++                        dashboardRails().recentlyWatchedLive &&
++                        recentLiveCardsEnriched().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="liveRailTitleKeyForSource('recent') | translate"
++                            [items]="recentLiveCardsEnriched()"
++                            [totalCount]="data.globalRecentLiveItems().length"
++                            [seeAllLink]="['/workspace/global-recent']"
++                            [seeAllState]="liveSeeAllState"
++                            layout="channel"
++                            [testId]="'dashboard-recent-live-rail'"
++                            (visibleCardsChanged)="
++                                liveEpg.setVisibleCards('recent', $event)
++                            "
++                        />
++                    }
++                }
++                @case ('saved-vod') {
++                    @if (
++                        dashboardRails().favoriteMoviesAndSeries &&
++                        favoriteMoviesAndSeriesCards().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="
++                                'WORKSPACE.DASHBOARD.FAVORITE_MOVIES_AND_SERIES' | translate
++                            "
++                            [items]="favoriteMoviesAndSeriesCards()"
++                            [totalCount]="
++                                data.globalFavoriteItems().length -
++                                data.globalFavoriteLiveItems().length
++                            "
++                            [seeAllLink]="['/workspace/global-favorites']"
++                            [seeAllState]="favoriteMoviesAndSeriesSeeAllState()"
++                            [testId]="'dashboard-favorite-vod-rail'"
++                        />
++                    }
++                }
++                @case ('recently-added') {
++                    @if (railSkeletons.recentContent()) {
++                        <lib-dashboard-rail-skeleton
++                            [layout]="recentContentSkeletonLayout()"
++                            testId="dashboard-recent-content-rail-skeleton"
++                        />
++                    }
++                    <!-- Xtream recently-added rail (only relevant if there are Xtream playlists) -->
++                    @if (
++                        dashboardRails().xtreamRecentlyAdded &&
++                        xtreamRecentlyAddedCards().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="
++                                'WORKSPACE.DASHBOARD.XTREAM_RECENTLY_ADDED' | translate
++                            "
++                            [items]="xtreamRecentlyAddedCards()"
++                            [totalCount]="data.xtreamRecentlyAddedItems().length"
++                            [testId]="'dashboard-xtream-recently-added-rail'"
++                            [reserveMetaLine]="true"
++                        />
++                    } @else if (railSkeletons.xtreamRecentlyAdded()) {
++                        <lib-dashboard-rail-skeleton
++                            testId="dashboard-xtream-recently-added-rail-skeleton"
++                        />
++                    }
++                }
++                @case ('recommended') {
++                    <!-- TMDB recommendations rail ("Because you watched"; opt-in; Electron only) -->
++                    @if (
++                        dashboardRails().tmdbRecommendations &&
++                        recommendationCards().length > 0
++                    ) {
++                        <lib-dashboard-rail
++                            [label]="'WORKSPACE.DASHBOARD.TMDB_RECOMMENDED' | translate"
++                            [items]="recommendationCards()"
++                            [totalCount]="recommendationCards().length"
++                            [testId]="'dashboard-tmdb-recommendations-rail'"
++                            [reserveMetaLine]="true"
++                        />
++                    } @else if (railSkeletons.tmdbRecommendations()) {
++                        <lib-dashboard-rail-skeleton
++                            testId="dashboard-tmdb-recommendations-rail-skeleton"
++                        />
++                    }
++                }
++                @case ('trending') {
++                    <!-- TMDB trending rail (opt-in; Electron only — needs title matching) -->
++                    @if (dashboardRails().tmdbTrending && trendingCards().length > 0) {
++                        <lib-dashboard-rail
++                            [label]="'WORKSPACE.DASHBOARD.TMDB_TRENDING' | translate"
++                            [items]="trendingCards()"
++                            [totalCount]="trendingCards().length"
++                            [testId]="'dashboard-tmdb-trending-rail'"
++                            [reserveMetaLine]="true"
++                        />
++                    } @else if (railSkeletons.tmdbTrending()) {
++                        <lib-dashboard-rail-skeleton
++                            testId="dashboard-tmdb-trending-rail-skeleton"
++                        />
++                    }
++                }
++            }
+         }
+ 
+         <!-- Sources rail -->
+@@ -133,58 +197,5 @@
+                 testId="dashboard-recent-sources-rail-skeleton"
+             />
+         }
+-
+-        <!-- Xtream recently-added rail (only relevant if there are Xtream playlists) -->
+-        @if (
+-            dashboardRails().xtreamRecentlyAdded &&
+-            xtreamRecentlyAddedCards().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="
+-                    'WORKSPACE.DASHBOARD.XTREAM_RECENTLY_ADDED' | translate
+-                "
+-                [items]="xtreamRecentlyAddedCards()"
+-                [totalCount]="data.xtreamRecentlyAddedItems().length"
+-                [testId]="'dashboard-xtream-recently-added-rail'"
+-                [reserveMetaLine]="true"
+-            />
+-        } @else if (railSkeletons.xtreamRecentlyAdded()) {
+-            <lib-dashboard-rail-skeleton
+-                testId="dashboard-xtream-recently-added-rail-skeleton"
+-            />
+-        }
+-
+-        <!-- TMDB recommendations rail ("Because you watched"; opt-in; Electron only) -->
+-        @if (
+-            dashboardRails().tmdbRecommendations &&
+-            recommendationCards().length > 0
+-        ) {
+-            <lib-dashboard-rail
+-                [label]="recommendationsRailLabel()"
+-                [items]="recommendationCards()"
+-                [totalCount]="recommendationCards().length"
+-                [testId]="'dashboard-tmdb-recommendations-rail'"
+-                [reserveMetaLine]="true"
+-            />
+-        } @else if (railSkeletons.tmdbRecommendations()) {
+-            <lib-dashboard-rail-skeleton
+-                testId="dashboard-tmdb-recommendations-rail-skeleton"
+-            />
+-        }
+-
+-        <!-- TMDB trending rail (opt-in; Electron only — needs title matching) -->
+-        @if (dashboardRails().tmdbTrending && trendingCards().length > 0) {
+-            <lib-dashboard-rail
+-                [label]="'WORKSPACE.DASHBOARD.TMDB_TRENDING' | translate"
+-                [items]="trendingCards()"
+-                [totalCount]="trendingCards().length"
+-                [testId]="'dashboard-tmdb-trending-rail'"
+-                [reserveMetaLine]="true"
+-            />
+-        } @else if (railSkeletons.tmdbTrending()) {
+-            <lib-dashboard-rail-skeleton
+-                testId="dashboard-tmdb-trending-rail-skeleton"
+-            />
+-        }
+     }
+ </section>
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

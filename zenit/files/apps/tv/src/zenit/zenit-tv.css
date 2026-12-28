@@ -1258,7 +1258,7 @@ html.zenit-video-fs #zenit-net-toast {
     margin-bottom: var(--tv-space-3);
 }
 .home-page > section[data-rail='continue'],
-.home-page > section[data-rail='continue'] + section,
+.home-page > section[data-rail='recent-channels'],
 .home-page > section[data-rail='favorite-channels'] {
     margin-bottom: 28px;
 }
@@ -1337,3 +1337,65 @@ html.zenit-video-fs #zenit-net-toast {
         --zenit-resume-pad: 14px;
     }
 }
+
+/* Carpetas visibles junto al catálogo de Películas y Series. */
+.zenit-catalog .catalog-filters .zenit-catalog-compact {
+    display: none;
+}
+.zenit-catalog-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 15%) minmax(0, 1fr);
+    column-gap: var(--tv-card-gap);
+    align-items: start;
+}
+.zenit-catalog-sidebar {
+    position: sticky;
+    top: 16px;
+    min-width: 0;
+}
+.zenit-catalog-sidebar h2 {
+    margin: 0 0 10px 6px;
+    font-size: var(--tv-type-body);
+}
+.zenit-catalog-folders {
+    max-height: calc(100vh - 94px);
+    overflow-y: auto;
+    padding: 6px;
+}
+.zenit-catalog-folders button {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 6px;
+    padding: 10px 12px;
+    border-left: 3px solid transparent;
+    text-align: left;
+    font-size: var(--tv-type-meta);
+    overflow-wrap: break-word;
+}
+.zenit-catalog-folders button[aria-pressed='true']:not(:focus) {
+    border-left-color: var(--tv-accent);
+    color: var(--tv-accent);
+}
+.zenit-catalog-results {
+    min-width: 0;
+}
+@media (max-width: 900px) {
+    .zenit-catalog .catalog-filters .zenit-catalog-compact { display: block; }
+    .zenit-catalog-layout { display: block; }
+    .zenit-catalog-sidebar { display: none; }
+}
+
+.zenit-home-order {
+    margin: 0 0 16px;
+    padding-left: 0;
+    list-style: none;
+}
+.zenit-home-order li {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+}
+.zenit-home-order li span { flex: 1; }
+.zenit-home-order li button { margin-left: 8px; }
+.zenit-home-order button[aria-disabled='true']:not(:focus) { opacity: 0.55; }
