@@ -3534,12 +3534,12 @@ index b05a132..0adb4f9 100644
                  event.key === 'Enter' &&
                  document.querySelector('.player-controls.dormant')
 diff --git a/libs/tv/feature/src/screens.tsx b/libs/tv/feature/src/screens.tsx
-index 9549f9f..b346c74 100644
+index 9549f9f..a4ac649 100644
 --- a/libs/tv/feature/src/screens.tsx
 +++ b/libs/tv/feature/src/screens.tsx
 @@ -1,4 +1,9 @@
 +import type { HomeRail } from '@iptvnator/shared/interfaces';
-+import { useHomeRails } from './zenit-home-settings';
++import { useTvHomeRails } from './zenit-home-settings';
  import { RecentChannels } from './recent-channels';
 +import { newEpisodeSeries } from './zenit-new-episodes';
 +import { useZenitRecommended } from './zenit-recommended';
@@ -3551,7 +3551,7 @@ index 9549f9f..b346c74 100644
          tv.data.sources.find((s) => s.id === item.sourceId)?.name ??
          'Source unavailable';
      const history = feature.history;
-+    const order = useHomeRails();
++    const { order, hidden } = useTvHomeRails();
 +    const recommended = useZenitRecommended(tv);
 +    const trending = useZenitTrending(tv);
      const catalogSource =
@@ -3642,7 +3642,7 @@ index 9549f9f..b346c74 100644
      return (
          <>
              <Hero
-@@ -89,28 +117,31 @@ export function Home({
+@@ -89,28 +117,32 @@ export function Home({
                  detailsBusy={detailsBusy}
                  compact={tv.data.layout === 'shelf'}
              />
@@ -3669,6 +3669,7 @@ index 9549f9f..b346c74 100644
 -                .map(([railId, title, list]) => (
 -                    <section key={railId}>
 +            {order.map((railId) => {
++                if (hidden.has(railId)) return null;
 +                if (railId === 'continue') return history.length ? (
 +                    <section key={railId} data-rail="continue">
 +                        <h2>Continue watching</h2>
@@ -3696,7 +3697,7 @@ index 9549f9f..b346c74 100644
                          <h2>{title}</h2>
                          <HorizontalRail label={title}>
                              <div class="rail" data-tv-horizontal>
-@@ -133,7 +164,7 @@ export function Home({
+@@ -133,7 +165,7 @@ export function Home({
                                                  ),
                                                  [
                                                      ...tv.home,
@@ -3705,7 +3706,7 @@ index 9549f9f..b346c74 100644
                                                  ]
                                              ),
                                          }}
-@@ -144,9 +175,10 @@ export function Home({
+@@ -144,9 +176,10 @@ export function Home({
                              </div>
                          </HorizontalRail>
                      </section>
@@ -3718,7 +3719,7 @@ index 9549f9f..b346c74 100644
              !tv.home.length &&
              !tv.busy ? (
                  <Empty>
-@@ -168,7 +200,7 @@ export function Home({
+@@ -168,7 +201,7 @@ export function Home({
                              <h2>Your screen, your sources.</h2>
                              <button
                                  class="primary"
@@ -3727,7 +3728,7 @@ index 9549f9f..b346c74 100644
                              >
                                  Add your first source
                              </button>
-@@ -182,8 +214,18 @@ export function Home({
+@@ -182,8 +215,18 @@ export function Home({
  export function CatalogScreen({ tv }: { tv: TvModel }) {
      const r = tv.route;
      const list = tv.catalog.items;
@@ -3747,7 +3748,7 @@ index 9549f9f..b346c74 100644
              <div class="catalog-filters">
                  <label>
                      Search this source
-@@ -217,50 +259,62 @@ export function CatalogScreen({ tv }: { tv: TvModel }) {
+@@ -217,50 +260,62 @@ export function CatalogScreen({ tv }: { tv: TvModel }) {
                                      kind: value as typeof r.kind,
                                      page: 0,
                                      category: '',
