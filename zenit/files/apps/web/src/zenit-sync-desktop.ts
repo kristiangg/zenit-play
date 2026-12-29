@@ -833,10 +833,11 @@ export function installDesktopSync(): void {
         window.addEventListener('zenit-phone-favorites-removed', (event) => {
             const detail = (event as CustomEvent<{ playlistId: string; keys: (string | number)[] }>).detail;
             if (!detail || detail.playlistId !== playlistId() || !user() || wiping) return;
-            const ids = detail.keys.flatMap((key) => {
+            const ids: string[] = [];
+            for (const key of detail.keys) {
                 const match = /^(live|movie|series):(\d+)$/.exec(String(key));
-                return match ? [tvId(match[1], match[2])] : [];
-            });
+                if (match) ids.push(tvId(match[1], match[2]));
+            }
             markPhoneFavoriteRemoved(syncUser(), ids);
         });
     // Espera a que se elija perfil («¿Quién está viendo?», zenit-profiles-desktop.ts).
