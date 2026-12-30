@@ -359,8 +359,8 @@ async function syncSource(fresh: boolean): Promise<void> {
 }
 
 /**
- * Mando en la pantalla de acceso: arriba/abajo cambian de campo y OK abre el
- * teclado si el campo está vacío (o pasa al siguiente si ya tiene texto).
+ * Mando en la pantalla de acceso: arriba/abajo cambian de control. OK pulsa
+ * el botón enfocado o abre el teclado si el campo de texto está vacío.
  */
 function installLoginKeys(): void {
     document.addEventListener(
@@ -384,8 +384,16 @@ function installLoginKeys(): void {
                 next?.focus();
                 return;
             }
-            if (event.key !== 'Enter') return;
             const field = document.activeElement;
+            if (
+                index !== -1 && field instanceof HTMLButtonElement &&
+                (event.key === 'Enter' || event.keyCode === 13 || event.keyCode === 23)
+            ) {
+                event.preventDefault();
+                if (!event.repeat) field.click();
+                return;
+            }
+            if (event.key !== 'Enter') return;
             if (!(field instanceof HTMLInputElement)) return;
             if (!field.value) {
                 // Vacío: solo abrir el teclado (android-shell lo pide).

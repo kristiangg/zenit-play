@@ -90,6 +90,8 @@ Para comprobar la continuidad de favoritos, usa perfiles ficticios. El iPhone y 
 
 Validación del 30-12-2026: con datos ficticios se comprobó el orden por nota en Películas y Series, la búsqueda por carpeta, la paginación, la actualización de la copia antigua y el uso de esa copia sin conexión. Se probó la acción de la tarjeta y su sincronización con un panel simulado, con desfase de reloj y conservación de las posiciones de los episodios. El código de los componentes probados se empaquetó para Chromium 68. Quedan la compilación oficial y la prueba en aparatos reales.
 
+Acceso del 30-12-2026: con un formulario y respuestas de acceso simulados se verificó que el botón conserva lo escrito, cambia de estado con las flechas y OK y oculta la contraseña al enviar o pasar a segundo plano. La prueba cubre un intento rechazado y otro correcto. La capa de Zenit se aplicó sobre IPTVnator v0.26.0 y el formulario de prueba se compiló para Chromium 68. Falta comprobar el teclado en aparatos reales.
+
 - Servidor Xtream de pruebas: `PORT=43331 npx tsx --tsconfig tsconfig.base.json apps/xtream-mock-server/src/main.ts`
   (usuario `user`, contraseña `pass`).
 - Panel local: `npx wrangler pages dev --port 8788` en la carpeta del panel (con `.dev.vars`).
@@ -120,6 +122,7 @@ renombrar la sección a «## Compilación N» y abrir otra «## Próxima versió
 | Qué | Tele | Mac / Windows |
 |---|---|---|
 | Entrada, lista y servidor | `apps/tv/src/zenit/zenit-start.ts` | `apps/web/src/family-playlist-sync.ts`; sin lista, `zenit-no-source.ts` la vuelve a pedir y si no llega enseña «No se ha podido cargar tu lista» (nunca el «Añadir una fuente» de IPTVnator) |
+| Mostrar y ocultar la contraseña al entrar | `family-gate.ts` comparte el formulario con el resto de aparatos. En la tele `installLoginKeys` permite bajar con el mando y pulsar OK sobre el botón. | Mismo botón en Android móvil y tablet, iPhone y iPad, Mac y Windows. La contraseña vuelve a ocultarse al enviar el formulario o al dejar la app en segundo plano. |
 | Cerrar sesión | menú «Mi cuenta» (vista `'account'` en `navigation.ts`; `libs/tv/feature/src/zenit-account.tsx` con `part="account"`: perfil, Simkl, datos, actualizar, cerrar sesión. La vista `'sources'` («Descargas») usa `part="downloads"`: solo descargas y grabaciones) | Ajustes → Acerca de (`app/settings/zenit-about.component.ts` → `signOutFamily()`); quitar la lista en el menú de fuentes («Cerrar sesión», texto en `apply.mjs`) también cierra sesión (`zenit-no-source.ts`). Los botones de añadir fuente se ocultan con `html.zenit-installed` (`styles.scss`) |
 | Favoritos, por dónde vas, historial (cifrado, panel `/api/sync`) | `apps/tv/src/zenit/zenit-sync.ts` | `apps/web/src/zenit-sync-desktop.ts` |
 | Borrar historial / caducidad (2 semanas; a medias, 2 meses) | `apps/web/src/zenit-history.ts` | igual |

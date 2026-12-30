@@ -4,6 +4,7 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
+- Puedes mostrar y ocultar la contraseña al entrar para comprobar que la has escrito bien.
 - [tele] En Películas y Series puedes elegir «Mejor valorados» en «Ordenar por».
 - [tele] Quita una película o serie de «Seguir viendo» desde el menú de su tarjeta. El cambio se sincroniza con tus aparatos.
 - Los favoritos se conservan si el móvil, el iPhone o Simkl los cargan de forma incompleta.

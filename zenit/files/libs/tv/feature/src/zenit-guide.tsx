@@ -10,6 +10,7 @@ const guideUrl = () =>
     (window as unknown as { __zenitGuideUrl?: string }).__zenitGuideUrl ?? '';
 
 const TIPS: [string, string][] = [
+    ['🔑', 'Al entrar, baja con la flecha a «Mostrar contraseña» y pulsa OK para comprobar lo que has escrito. Pulsa «Ocultar contraseña» para taparla de nuevo.'],
     ['👥', 'Perfiles (en Mi cuenta → Perfil): hasta 5 por cuenta, cada uno con sus favoritos, «Seguir viendo» e historial. Al abrir eliges quién está viendo.'],
     ['🏟', 'En el menú, «Deportes hoy»: elige el deporte y pulsa OK en un evento para verlo a pantalla completa (Atrás te devuelve a la lista).'],
     ['⇄', 'En «Deportes hoy», mantén pulsado OK en un partido para verlo por otro de sus canales. El que elijas se recuerda para la próxima vez.'],

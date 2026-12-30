@@ -121,13 +121,13 @@ function showLoginScreen(): Promise<void> {
     return new Promise((resolve) => {
         const overlay = el(
             'div',
-            'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#1f1f23;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f7;padding:20px;'
+            'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;background:#1f1f23;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#f5f5f7;padding:20px;'
         );
         overlay.id = 'family-login';
 
         const card = el(
             'form',
-            'width:100%;max-width:380px;background:#27272c;border:1px solid #34343c;border-radius:14px;padding:28px;box-shadow:0 10px 40px rgba(0,0,0,.4);'
+            'width:100%;max-width:380px;margin:auto 0;background:#27272c;border:1px solid #34343c;border-radius:14px;padding:28px;box-shadow:0 10px 40px rgba(0,0,0,.4);'
         );
         card.noValidate = true;
 
@@ -152,19 +152,42 @@ function showLoginScreen(): Promise<void> {
 
         const passLabel = el('label', LABEL_STYLE, 'Contraseña');
         const pass = el('input', INPUT_STYLE);
+        pass.id = 'family-login-password';
         pass.type = 'password';
         pass.autocomplete = 'current-password';
+        pass.autocapitalize = 'none';
+        pass.spellcheck = false;
+        pass.setAttribute('autocorrect', 'off');
         pass.required = true;
         passLabel.appendChild(pass);
 
+        const visibilityButton = el(
+            'button',
+            'display:block;margin:8px 0 0 auto;min-height:44px;padding:8px 14px;border:1px solid #52525b;border-radius:8px;background:#27272c;color:#f5f5f7;font-size:15px;font-weight:600;cursor:pointer;',
+            'Mostrar contraseña'
+        );
+        visibilityButton.type = 'button';
+        visibilityButton.setAttribute('aria-controls', pass.id);
+        const setPasswordVisible = (visible: boolean) => {
+            pass.type = visible ? 'text' : 'password';
+            visibilityButton.textContent = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+        };
+        visibilityButton.addEventListener('click', () => {
+            setPasswordVisible(pass.type === 'password');
+        });
+        const hideWhenAway = () => {
+            if (document.hidden && pass.type === 'text') setPasswordVisible(false);
+        };
+        document.addEventListener('visibilitychange', hideWhenAway);
+
         const button = el(
             'button',
-            'width:100%;margin-top:22px;padding:13px;border:0;border-radius:8px;background:#6d5dfc;color:#fff;font-size:15px;font-weight:600;cursor:pointer;',
+            'width:100%;margin-top:14px;padding:13px;border:0;border-radius:8px;background:#6d5dfc;color:#fff;font-size:15px;font-weight:600;cursor:pointer;',
             'Entrar'
         );
         button.type = 'submit';
 
-        card.append(title, sub, error, userLabel, passLabel, button);
+        card.append(title, sub, error, userLabel, passLabel, visibilityButton, button);
         overlay.appendChild(card);
         document.body.appendChild(overlay);
         markShellReady();
@@ -181,6 +204,7 @@ function showLoginScreen(): Promise<void> {
                 showError('Escribe tu usuario y tu contraseña.');
                 return;
             }
+            setPasswordVisible(false);
             button.disabled = true;
             button.textContent = 'Entrando…';
             error.style.display = 'none';
@@ -200,6 +224,7 @@ function showLoginScreen(): Promise<void> {
                     return;
                 }
                 saveSession(data.token, user.value.trim());
+                document.removeEventListener('visibilitychange', hideWhenAway);
                 overlay.remove();
                 resolve();
             } catch {
