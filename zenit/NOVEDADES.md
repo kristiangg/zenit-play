@@ -4,6 +4,8 @@ Lo que hay bajo «## Próxima versión» sale en el aviso de actualizar.
 
 ## Próxima versión
 
+- [tele] En Películas y Series puedes elegir «Mejor valorados» en «Ordenar por».
+- [tele] Quita una película o serie de «Seguir viendo» desde el menú de su tarjeta. El cambio se sincroniza con tus aparatos.
 - Los favoritos se conservan si el móvil, el iPhone o Simkl los cargan de forma incompleta.
 - [tele] «Seguir viendo» busca más series cuando todavía quedan huecos en la fila.
 - [tele] Las categorías de Películas y Series aparecen a la izquierda, junto a las carátulas.

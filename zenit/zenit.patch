@@ -2258,10 +2258,25 @@ index ca4e5d0..a23b2bc 100644
                          tmdbId: details.id,
                          cast: enrichedCast(
 diff --git a/libs/tv/data-access/src/xtream-rows.ts b/libs/tv/data-access/src/xtream-rows.ts
-index 5f1de9b..2c1a2bf 100644
+index 5f1de9b..fa5cede 100644
 --- a/libs/tv/data-access/src/xtream-rows.ts
 +++ b/libs/tv/data-access/src/xtream-rows.ts
-@@ -32,6 +32,9 @@ const LIST_FIELDS = [
+@@ -1,9 +1,11 @@
++import { readProviderRating } from '@iptvnator/shared/interfaces';
++
+ type Row = Record<string, unknown>;
+
+ /**
+- * Every field the TV reads from an Xtream list row. Providers also send
+- * ratings, cast, trailers and plot text the TV never shows from a list (a
+- * title's details bring its plot), and keeping them made a large provider's
++ * Every original field the TV reads from an Xtream list row. Cast,
++ * trailers and plot text come from the title's details. Keeping them in
++ * the list made a large provider's
+  * three lists outgrow a TV's storage: 135 MB of rows for 304,000 titles.
+  */
+ const LIST_FIELDS = [
+@@ -32,16 +34,28 @@ const LIST_FIELDS = [
      'genre',
      'genres_str',
      'country',
@@ -2271,8 +2286,41 @@ index 5f1de9b..2c1a2bf 100644
  ] as const;
  
  const own = Object.prototype.hasOwnProperty;
+
++function listRating(row: Row): number | undefined {
++    const info = row.info as Row | undefined;
++    for (const value of [row.rating_imdb, info?.rating_imdb, row.rating, info?.rating]) {
++        const rating = Number(readProviderRating(value)?.replace(',', '.'));
++        if (rating > 0 && rating <= 10) return rating;
++    }
++    return undefined;
++}
++
+ /**
+  * Keeps only {@link LIST_FIELDS} of each row, replacing the rows in place so
+  * each original can be freed as the next is copied. A list of backdrops keeps
+  * the first, the only one a list shows.
+  */
+-export function slimXtreamRows(rows: Row[]) {
++export function slimXtreamRows(rows: Row[], withRatings = false) {
+     for (let index = 0; index < rows.length; index++) {
+         const row = rows[index];
+         const slim: Row = {};
+@@ -52,6 +66,12 @@ export function slimXtreamRows(rows: Row[]) {
+                 slim[field] = value;
+             else if (value[0] !== undefined) slim[field] = value[0];
+         }
++        if (withRatings) {
++            const rating = listRating(row);
++            if (rating !== undefined) slim.zenitRating = rating;
++            // A first row with null distinguishes a current unrated list from an old cache.
++            else if (index === 0) slim.zenitRating = null;
++        }
+         rows[index] = slim;
+     }
+     return rows;
 diff --git a/libs/tv/data-access/src/xtream.ts b/libs/tv/data-access/src/xtream.ts
-index b75e1bd..05a7b9e 100644
+index b75e1bd..2eb44ac 100644
 --- a/libs/tv/data-access/src/xtream.ts
 +++ b/libs/tv/data-access/src/xtream.ts
 @@ -16,7 +16,11 @@ import {
@@ -2299,7 +2347,25 @@ index b75e1bd..05a7b9e 100644
  export class XtreamProvider implements ProviderClient {
      readonly capabilities = {
          live: true,
-@@ -95,14 +103,31 @@ export class XtreamProvider implements ProviderClient {
+@@ -39,6 +47,7 @@ export class XtreamProvider implements ProviderClient {
+     private client: XtreamClient;
+     private lists: CatalogLists;
+     private order = new XtreamCatalogOrder();
++    private ratingRefreshes = new WeakMap<Row[], Promise<boolean>>();
+     constructor(
+         private source: Source,
+         transport: ProviderGateway,
+@@ -59,7 +68,8 @@ export class XtreamProvider implements ProviderClient {
+                             {},
+                             signal
+                         )
+-                    )
++                    ),
++                    type === 'vod' || type === 'series'
+                 ),
+             cache
+         );
+@@ -95,14 +105,31 @@ export class XtreamProvider implements ProviderClient {
       * the provider fails them, a stored list still opens with the categories
       * it answered last, or none.
       */
@@ -2331,7 +2397,25 @@ index b75e1bd..05a7b9e 100644
              return value;
          } catch (error) {
              if (signal.aborted) throw error;
-@@ -160,12 +185,35 @@ export class XtreamProvider implements ProviderClient {
+@@ -152,20 +179,52 @@ export class XtreamProvider implements ProviderClient {
+     ): Promise<Catalog> {
+         const type = kind === 'movie' ? 'vod' : kind;
+         // A first page may adopt a list refreshed in the background; later pages keep theirs.
+-        const [data, categoryRows] = await Promise.all([
++        let [data, categoryRows] = await Promise.all([
+             this.lists.get(type, page === 0, signal),
+             this.categories(type, signal),
+         ]);
++        // Older versions saved lists without ratings. Use the existing refresh
++        // flow on the first rated sort and keep the saved list if it fails.
++        if (sort === 'rating-desc' && page === 0 && data[0] &&
++            data[0].zenitRating === undefined && !signal.aborted) {
++            const refresh = this.ratingRefreshes.get(data) ?? this.lists.update(type);
++            this.ratingRefreshes.set(data, refresh);
++            await refresh;
++            data = this.lists.peek(type) ?? data;
++        }
+         const categories = rows(categoryRows).map((r) => ({
              id: text(r.category_id),
              name: text(r.category_name),
          }));
@@ -2373,7 +2457,7 @@ index b75e1bd..05a7b9e 100644
          const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
          return {
              items: sorted
-@@ -182,6 +230,70 @@ export class XtreamProvider implements ProviderClient {
+@@ -182,6 +241,70 @@ export class XtreamProvider implements ProviderClient {
              categories,
          };
      }
@@ -2444,7 +2528,7 @@ index b75e1bd..05a7b9e 100644
      async details(item: Media, signal: AbortSignal): Promise<Media> {
          if (item.kind === 'episode') return item;
          const result = (await this.client.request(
-@@ -267,14 +379,32 @@ export class XtreamProvider implements ProviderClient {
+@@ -267,14 +390,32 @@ export class XtreamProvider implements ProviderClient {
                          : this.client.formats[0]
                  ),
              };
@@ -4295,10 +4379,17 @@ index 938e72b..296581b 100644
          replayPending: !!replayRequest && !replayRequest.aborted,
          back,
 diff --git a/libs/tv/feature/src/viewing-card.tsx b/libs/tv/feature/src/viewing-card.tsx
-index edb7abd..8ea652a 100644
+index edb7abd..4c6c3cf 100644
 --- a/libs/tv/feature/src/viewing-card.tsx
 +++ b/libs/tv/feature/src/viewing-card.tsx
-@@ -39,6 +39,12 @@ export function ViewingCard({
+@@ -35,10 +35,19 @@ export function ViewingCard({
+     const { item } = progress;
+     const source = tv.data.sources.find((s) => s.id === item.sourceId);
+     const close = () => setMenu(false);
++    const hide = (window as unknown as {
++        __zenitHistory?: { hide?(id: string): Promise<void> };
++    }).__zenitHistory?.hide;
+     const next =
          date === undefined &&
          item.kind === 'episode' &&
          watchState(progress) === 'unwatched';
@@ -4311,7 +4402,7 @@ index edb7abd..8ea652a 100644
      const playLabel =
          item.kind === 'live'
              ? 'Watch live'
-@@ -50,7 +56,7 @@ export function ViewingCard({
+@@ -50,7 +59,7 @@ export function ViewingCard({
              <ResumeCard
                  progress={progress}
                  date={date}
@@ -4320,7 +4411,7 @@ index edb7abd..8ea652a 100644
                  focusKey={focusKey}
                  sourceName={source?.name ?? 'Source unavailable'}
                  poster={storedMediaPoster(item, source, [
-@@ -84,6 +90,18 @@ export function ViewingCard({
+@@ -84,6 +93,18 @@ export function ViewingCard({
                          >
                              {playLabel}
                          </button>
@@ -4339,7 +4430,7 @@ index edb7abd..8ea652a 100644
                          {item.kind !== 'live' ? (
                              <button
                                  onClick={() => {
-@@ -94,6 +112,23 @@ export function ViewingCard({
+@@ -94,6 +115,51 @@ export function ViewingCard({
                                  Details
                              </button>
                          ) : null}
@@ -4358,6 +4449,34 @@ index edb7abd..8ea652a 100644
 +                                }}
 +                            >
 +                                🗑 Quitar del historial
++                            </button>
++                        ) : null}
++                        {date === undefined && item.kind !== 'live' && hide ? (
++                            <button
++                                onClick={async () => {
++                                    const cards = Array.from(
++                                        document.querySelectorAll<HTMLElement>(
++                                            '[data-rail="continue"] .resume-card[data-focus]'
++                                        ),
++                                        (card) => card.dataset.focus ?? ''
++                                    );
++                                    const at = cards.indexOf(focusKey);
++                                    close();
++                                    actions.leave();
++                                    try {
++                                        await hide(item.id);
++                                        restoreFocus(
++                                            cards[at + 1] ?? cards[at - 1] ?? 'hero-resume',
++                                            'nav:home',
++                                            origin.current.scroll
++                                        );
++                                    } catch {
++                                        tv.setError('No se ha podido quitar de Seguir viendo.');
++                                        restoreFocus(focusKey, 'nav:home', origin.current.scroll);
++                                    }
++                                }}
++                            >
++                                🗑 Quitar de Seguir viendo
 +                            </button>
 +                        ) : null}
                          {item.kind === 'movie' || item.kind === 'episode' ? (
@@ -8563,10 +8682,10 @@ index 110cf9a..146f3bf 100644
  
      setMinRating(value: number | null): void {
 diff --git a/libs/tv/feature/src/catalog-order.tsx b/libs/tv/feature/src/catalog-order.tsx
-index da871b4..84bf02c 100644
+index da871b4..89b690a 100644
 --- a/libs/tv/feature/src/catalog-order.tsx
 +++ b/libs/tv/feature/src/catalog-order.tsx
-@@ -1,16 +1,8 @@
+@@ -1,16 +1,12 @@
  import { TvSelect } from '@iptvnator/tv/ui';
 -import { useState } from 'preact/hooks';
  import { normalizeCatalogSort } from '@iptvnator/tv/util';
@@ -8580,12 +8699,16 @@ index da871b4..84bf02c 100644
 -}) {
 -    const [saving, setSaving] = useState(false);
 -    const sort = tv.data.catalogSort[kind];
++
 +export function CatalogOrder({ tv }: { tv: TvModel }) {
 +    const sort = tv.route.catalogSort ?? 'recent';
++    const supportsRatings = tv.data.sources.some(
++        (source) => source.id === tv.data.activeId && source.provider === 'xtream'
++    );
      return (
          <label>
              Sort by
-@@ -18,30 +10,9 @@ export function CatalogOrder({
+@@ -18,35 +14,17 @@ export function CatalogOrder({
                  label="Sort by"
                  focusKey="catalog-sort"
                  value={sort}
@@ -8619,7 +8742,15 @@ index da871b4..84bf02c 100644
                  }}
                  options={[
                      { value: 'recent', label: 'Recently added' },
-@@ -56,7 +27,7 @@ export function CatalogSortNotice({ tv }: { tv: TvModel }) {
+                     { value: 'title', label: 'Title · A–Z' },
+                     { value: 'provider', label: 'Provider order' },
++                    ...(supportsRatings
++                        ? [{ value: 'rating-desc', label: 'Best rated' }]
++                        : []),
+                 ]}
+             />
+         </label>
+@@ -56,7 +34,7 @@ export function CatalogSortNotice({ tv }: { tv: TvModel }) {
      const kind = tv.route.kind;
      if (
          (kind !== 'movie' && kind !== 'series') ||
@@ -9108,6 +9239,63 @@ diff --git a/libs/tv/feature/src/use-vod-sequence.ts b/libs/tv/feature/src/use-v
                  const { episode } = target;
                  try {
                      let parent = target.parent;
+diff --git a/libs/tv/data-access/src/xtream-order.ts b/libs/tv/data-access/src/xtream-order.ts
+index 150e088..651cf2c 100644
+--- a/libs/tv/data-access/src/xtream-order.ts
++++ b/libs/tv/data-access/src/xtream-order.ts
+@@ -57,6 +57,9 @@ export class XtreamCatalogOrder {
+             matching.push({
+                 raw,
+                 title,
++                rating: order === 'rating-desc' && typeof raw.zenitRating === 'number'
++                    ? raw.zenitRating
++                    : undefined,
+                 addedAt:
+                     order === 'recent'
+                         ? xtreamCatalogTimestamp(raw, kind === 'series')
+diff --git a/libs/tv/util/src/catalog-sort.ts b/libs/tv/util/src/catalog-sort.ts
+index 56358c9..fa1bfeb 100644
+--- a/libs/tv/util/src/catalog-sort.ts
++++ b/libs/tv/util/src/catalog-sort.ts
+@@ -1,14 +1,16 @@
+-export type CatalogSort = 'recent' | 'title' | 'provider';
++export type CatalogSort = 'recent' | 'title' | 'provider' | 'rating-desc';
+ export type CatalogSortPreferences = Record<'movie' | 'series', CatalogSort>;
+ export function normalizeCatalogSort(value: unknown): CatalogSort {
+-    return value === 'title' || value === 'provider' ? value : 'recent';
++    return value === 'title' || value === 'provider' || value === 'rating-desc'
++        ? value
++        : 'recent';
+ }
+ const collator = new Intl.Collator(undefined, {
+     numeric: true,
+     sensitivity: 'base',
+ });
+ /** Explicit ordinal tie-break: Chromium 68 does not guarantee stable Array.sort. */
+-export function sortCatalog<T extends { title: string; addedAt?: number }>(
++export function sortCatalog<T extends { title: string; addedAt?: number; rating?: number }>(
+     items: T[],
+     sort: CatalogSort
+ ): T[] {
+@@ -16,10 +18,16 @@ export function sortCatalog<T extends { title: string; addedAt?: number }>(
+     return items
+         .map((item, index) => ({ item, index }))
+         .sort((a, b) => {
+-            const order =
+-                sort === 'title'
++            let order: number;
++            if (sort === 'rating-desc') {
++                order =
++                    (b.item.rating ?? 0) - (a.item.rating ?? 0) ||
++                    collator.compare(a.item.title, b.item.title);
++            } else {
++                order = sort === 'title'
+                     ? collator.compare(a.item.title, b.item.title)
+                     : (b.item.addedAt || 0) - (a.item.addedAt || 0);
++            }
+             return order || a.index - b.index;
+         })
+         .map(({ item }) => item);
 diff --git a/tv-shell/android/app/src/main/AndroidManifest.xml b/tv-shell/android/app/src/main/AndroidManifest.xml
 index 96cb60e..05a1e55 100644
 --- a/tv-shell/android/app/src/main/AndroidManifest.xml

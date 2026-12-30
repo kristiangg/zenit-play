@@ -85,6 +85,7 @@ export const EXACT: Record<string, string> = {
     'Recently added': 'Añadidos recientemente',
     'Title · A–Z': 'Título · A–Z',
     'Provider order': 'Orden de la lista',
+    'Best rated': 'Mejor valorados',
     'Uses update dates when added dates are unavailable.':
         'Si no hay fecha de alta, se usa la de actualización.',
     'Sort order was not saved. Free TV storage and retry.':

@@ -18,9 +18,9 @@ const TIPS: [string, string][] = [
     ['🔔', 'En la guía de programación, «Recordar» te avisa cuando empieza un programa y te cambia de canal (también en tus otros aparatos).'],
     ['♥', 'Mantén pulsado OK sobre una película, serie o canal para añadirlo a favoritos (o quitarlo).'],
     ['◀', 'Desde el borde izquierdo, ◀ abre el menú. Atrás vuelve a lo anterior.'],
-    ['▶', '«Seguir viendo» sigue donde lo dejaste, también en tus otros aparatos.'],
+    ['▶', 'En «Seguir viendo», pulsa OK sobre una tarjeta para continuar o quitarla de la fila en tus aparatos.'],
     ['↕', 'En Ajustes → Inicio, pulsa OK en «Visible» u «Oculta» para elegir qué filas aparecen. Usa ↑ o ↓ para moverlas y «Restablecer el orden» para recuperar el orden original. Se guarda para tu perfil en esta tele.'],
-    ['▤', 'En Películas o Series, elige una categoría a la izquierda. Al volver a entrar, se muestran primero los títulos añadidos recientemente.'],
+    ['▤', 'En Películas o Series, elige una categoría a la izquierda. En «Ordenar por» puedes elegir «Mejor valorados». Al volver a entrar, salen primero los añadidos recientemente.'],
     ['+', 'Si tenías una serie al día y sale un capítulo nuevo, vuelve sola a «Seguir viendo» con «Capítulo nuevo».'],
     ['⏪', 'En TV en directo, «Lo emitido» deja ver programas de días anteriores.'],
     ...(ZENIT_DOWNLOADS

@@ -153,6 +153,7 @@ let running: Promise<void> | null = null;
 let dirty = false;
 let lastPush = 0;
 let pushTimer: number | undefined;
+let hideTimer: number | undefined;
 const status = { last: 0, error: '' };
 
 // ---------------------------------------------------------------- cambios locales
@@ -261,7 +262,7 @@ function localDoc(data: UserData): SyncDoc {
         favorites,
         positions,
         history: data.history
-            .filter((p) => !expired(p) && !forgotten(tombs, p.item.id, p.updated))
+            .filter((p) => !expired(p) && !forgottenHistory(tombs, p.item.id, p.updated))
             .slice(0, HISTORY_MAX)
             .map(slimProgress),
         ...(org.at ? { org } : {}),
@@ -297,7 +298,7 @@ function merge(a: SyncDoc, b: SyncDoc): SyncDoc {
         favorites,
         positions,
         history: [...history.values()]
-            .filter((p) => !expired(p) && !forgotten(tombs, p.item.id, p.updated))
+            .filter((p) => !expired(p) && !forgottenHistory(tombs, p.item.id, p.updated))
             .sort((x, y) => y.updated - x.updated)
             .slice(0, HISTORY_MAX),
         ...(org ? { org } : {}),
@@ -454,10 +455,17 @@ async function syncProfile(repo: Repo): Promise<void> {
         applyRemoteExtras(merged);
         // Simkl (si este perfil lo ha vinculado), en segundo plano.
         simklAfterSync(merged as unknown as SimklDoc);
-        if (replace || fingerprint(merged) !== fingerprint(mine)) {
+        // El historial local puede seguir pendiente de guardar aunque localDoc ya haya filtrado la baja.
+        const staleHistory = merged.tombs && repo.data.history.some(
+            ({ item, updated }) => forgottenHistory(merged.tombs, item.id, updated)
+        );
+        if (replace || staleHistory || fingerprint(merged) !== fingerprint(mine)) {
             applying = true;
             try {
-                await repo.update((d) => apply(d, merged, replace));
+                await repo.update((d) => apply(d, {
+                    ...merged,
+                    tombs: mergeTombs(merged.tombs, readTombs()),
+                }, replace));
             } finally {
                 applying = false;
             }
@@ -466,7 +474,7 @@ async function syncProfile(repo: Repo): Promise<void> {
                 meta[id] = { on: m.on, at: m.at };
             writeMeta(meta);
         }
-        writeTombs(merged.tombs ?? emptyTombs());
+        writeTombs(mergeTombs(merged.tombs, readTombs()));
         try {
             localStorage.setItem('zenit.sync.user', syncUser());
         } catch {
@@ -513,7 +521,15 @@ export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
     const now = Date.now();
     const tombs = readTombs();
     if (ids === 'all') tombs.cleared = now;
-    else for (const id of ids) tombs.removed[id] = now;
+    else {
+        const removed = new Set(ids);
+        for (const id of removed) tombs.removed[id] = Math.max(now, tombs.removed[id] ?? 0);
+        // Otro aparato puede haber guardado el progreso con un reloj adelantado.
+        for (const { item, updated } of [...repo.data.history, ...Object.values(repo.data.positions)]) {
+            const id = removed.has(item.id) ? item.id : seriesKey(item.id);
+            if (id && removed.has(id)) tombs.removed[id] = Math.max(tombs.removed[id], updated);
+        }
+    }
     writeTombs(mergeTombs(tombs));
     await repo.update((d) => {
         const positions = { ...d.positions };
@@ -522,11 +538,20 @@ export async function forgetHistory(ids: string[] | 'all'): Promise<void> {
         return {
             ...d,
             positions,
-            history: d.history.filter((p) => !forgotten(tombs, p.item.id, p.updated)),
+            history: d.history.filter((p) => !forgottenHistory(tombs, p.item.id, p.updated)),
         };
     });
     dirty = true;
     schedulePush();
+}
+
+async function hideFromContinue(id: string): Promise<void> {
+    const profile = syncUser();
+    await forgetHistory([seriesKey(id) ?? id]);
+    clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => {
+        if (syncUser() === profile) void flushSync();
+    }, 5000);
 }
 
 /** Sube lo pendiente ya; false si no se ha podido (sin conexión). */
@@ -592,6 +617,7 @@ export function installSync(): void {
     };
     (window as unknown as { __zenitHistory?: unknown }).__zenitHistory = {
         remove: (ids: string[]) => forgetHistory(ids),
+        hide: hideFromContinue,
         clearAll: () => forgetHistory('all'),
     };
     w.__zenitSyncChanged = onLocalChange;
